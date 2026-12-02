@@ -6,10 +6,12 @@ from PySide6.QtWidgets import (QComboBox, QFormLayout, QFrame, QHBoxLayout, QLab
                                QLineEdit, QMessageBox, QPlainTextEdit, QPushButton,
                                QScrollArea, QSpinBox, QVBoxLayout, QWidget)
 
+from GUI.components.flow_layout import FlowLayout
 from GUI.components.recipe_view import clear_layout
 from Meals.ingredient import Ingredient
 from Meals.meal import Meal
 from Meals.servings import MAX_SERVINGS, MIN_SERVINGS, format_number, parse_amount
+from Profile.cooking_preferences import APPLIANCES, appliances_needed
 from GUI.components.text import title_case
 
 UNITS = ["pcs", "g", "kg", "ml", "l", "tsp", "tbsp", "cup", "cloves", "slices", "pinch"]
@@ -94,6 +96,137 @@ class IngredientRow(QFrame):
         unit = self.unit.currentText().strip() if quantity is not None else ""
         return Ingredient(name, " ".join(self.product.text().split()), round(price, 2),
                           quantity=quantity, unit=unit, agar_agar=self._agar_agar)
+
+
+# the equipment a recipe needs, as pills: the appliances My Kitchen knows (so plans can
+# check them) plus anything else, added with "+ Add other equipment".
+# The recipe's own words are kept, e.g. "wok" stays "wok" while Stovetop is ticked
+class EquipmentPicker(QWidget):
+    def __init__(self):
+        super().__init__()
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(10)
+        self._row = FlowLayout(spacing=10)
+        layout.addLayout(self._row)
+        self._appliance_buttons = {}
+        for key, (name, _words) in APPLIANCES.items():
+            button = self._chip(name)
+            self._appliance_buttons[key] = button
+            self._row.addWidget(button)
+        self._others = []                      # chips for other equipment
+        self.add_button = QPushButton("+ Add other equipment")
+        self.add_button.setObjectName("addChip")
+        self.add_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.add_button.setToolTip("e.g. knife, mixing bowl, mortar and pestle")
+        self.add_button.clicked.connect(self._open_form)
+        self._row.addWidget(self.add_button)
+
+        self.form = QFrame()
+        self.form.setObjectName("customForm")
+        form = QHBoxLayout(self.form)
+        form.setContentsMargins(14, 10, 14, 10)
+        self.other_input = QLineEdit()
+        self.other_input.setPlaceholderText("e.g. mixing bowl, mortar and pestle")
+        self.other_input.setMaxLength(40)
+        self.other_input.returnPressed.connect(self._add_other)
+        form.addWidget(self.other_input, 1)
+        add = QPushButton("Add")
+        add.setObjectName("secondaryButton")
+        add.clicked.connect(self._add_other)
+        form.addWidget(add)
+        self.form.hide()
+        layout.addWidget(self.form)
+        self.note = QLabel()
+        self.note.setObjectName("questionDescription")
+        self.note.setWordWrap(True)
+        self.note.hide()
+        layout.addWidget(self.note)
+        self._words = []           # (the recipe's word, the appliance keys it needs)
+
+    @staticmethod
+    def _chip(text):
+        button = QPushButton(text)
+        button.setObjectName("choiceChip")
+        button.setCheckable(True)
+        button.setCursor(Qt.CursorShape.PointingHandCursor)
+        return button
+
+    def set_equipment(self, equipment):
+        for button in self._appliance_buttons.values():
+            button.setChecked(False)
+            button.setToolTip("")
+        for chip in self._others:
+            self._row.removeWidget(chip)
+            chip.deleteLater()
+        self._others, self._words = [], []
+        self.form.hide()
+        self.note.hide()
+        for item in equipment:
+            self._add(item)
+
+    # a known appliance ticks its pill; anything else becomes its own pill
+    def _add(self, item):
+        item = " ".join(str(item).split())
+        if not item:
+            return None
+        keys = appliances_needed(item)
+        if keys:
+            self._words.append((item, keys))
+            for key in keys:
+                button = self._appliance_buttons[key]
+                button.setChecked(True)
+                words = [word for word, needs in self._words if key in needs]
+                button.setToolTip("In this recipe: " + ", ".join(words))
+            return keys
+        if item.lower() in (chip.text().lower() for chip in self._others):
+            next(c for c in self._others if c.text().lower() == item.lower()).setChecked(True)
+            return set()
+        chip = self._chip(item[:1].upper() + item[1:])
+        chip.setChecked(True)
+        chip.setToolTip("Untick to remove")
+        self._others.append(chip)
+        self._row.insertWidget(self._row.count() - 1, chip)
+        return set()
+
+    def _open_form(self):
+        self.form.show()
+        self.other_input.setFocus()
+
+    def _add_other(self):
+        name = " ".join(self.other_input.text().split())
+        if not name:
+            return
+        keys = self._add(name)
+        self.other_input.clear()
+        self.form.hide()
+        if keys:
+            names = " and ".join(APPLIANCES[key][0] for key in keys)
+            self.note.setText(f"{name[:1].upper() + name[1:]} counts as {names}, "
+                              "so that pill is ticked.")
+            self.note.show()
+        else:
+            self.note.hide()
+
+    # the recipe's equipment: its own words where their pills are still ticked, the
+    # appliance's usual name for a pill ticked here, then the other equipment ticked
+    def equipment(self):
+        ticked = {key for key, button in self._appliance_buttons.items() if button.isChecked()}
+        result, covered = [], set()
+        for word, keys in self._words:
+            if keys <= ticked:
+                result.append(word)
+                covered |= keys
+        for key in APPLIANCES:
+            if key in ticked and key not in covered:
+                result.append(APPLIANCES[key][1][0])
+        result += [chip.text() for chip in self._others if chip.isChecked()]
+        seen, unique = set(), []
+        for item in result:
+            if item.lower() not in seen:
+                seen.add(item.lower())
+                unique.append(item)
+        return unique
 
 
 class StepEditRow(QFrame):
@@ -193,12 +326,18 @@ class RecipeEditor(QWidget):
         self.difficulty_input = QComboBox()
         self.difficulty_input.addItems(DIFFICULTY)
         form.addRow("Difficulty", self.difficulty_input)
-        self.equipment_input = QLineEdit()
-        self.equipment_input.setPlaceholderText("Comma-separated, e.g. wok, rice cooker")
-        self.equipment_input.setToolTip("Plans skip recipes that need equipment "
-                                        "My Kitchen doesn't list")
-        form.addRow("Equipment", self.equipment_input)
         layout.addLayout(form)
+        body.addWidget(card)
+
+        # equipment
+        card, layout = self._card("Equipment")
+        hint = QLabel("Tap what this recipe needs. Plans skip it if My Kitchen doesn't "
+                      "have the appliance.")
+        hint.setObjectName("questionDescription")
+        hint.setWordWrap(True)
+        layout.addWidget(hint)
+        self.equipment_picker = EquipmentPicker()
+        layout.addWidget(self.equipment_picker)
         body.addWidget(card)
 
         # ingredients
@@ -275,7 +414,7 @@ class RecipeEditor(QWidget):
             self.minutes_input.setValue(0)
             self.spice_input.setCurrentIndex(0)
             self.difficulty_input.setCurrentIndex(0)
-            self.equipment_input.clear()
+            self.equipment_picker.set_equipment([])
             for _ in range(3):
                 self._add_ingredient()
             for _ in range(2):
@@ -294,7 +433,7 @@ class RecipeEditor(QWidget):
             self.minutes_input.setValue(meal.total_minutes or 0)
             self.spice_input.setCurrentIndex(max(0, min(3, meal.spice_level or 0)))
             self.difficulty_input.setCurrentIndex(meal.difficulty or 0)
-            self.equipment_input.setText(", ".join(meal.equipment))
+            self.equipment_picker.set_equipment(meal.equipment)
             for ingredient in meal.ingredients:
                 self._add_ingredient(ingredient)
             for step in meal.steps or [""]:
@@ -371,8 +510,7 @@ class RecipeEditor(QWidget):
             self.error_label.show()
             return None
         original = self._original
-        equipment = [item.strip() for item in self.equipment_input.text().split(",")
-                     if item.strip()]
+        equipment = self.equipment_picker.equipment()
         return Meal(
             name, ingredients,
             servings=self.servings_input.value(),

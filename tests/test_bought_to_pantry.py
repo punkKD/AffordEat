@@ -32,6 +32,18 @@ class BoughtToPantryTests(unittest.TestCase):
         return [(item.quantity, item.unit) for item in self.pantry.items
                 if item.name == name]
 
+    def test_editing_can_change_the_unit_and_amount_together(self):
+        self.pantry.add_item(PantryItem("rice", 1, "pack", TODAY, None))
+        (rice,) = [item for item in self.pantry.items if item.name == "rice"]
+        self.pantry.update_amount("rice", 500, "g", item_id=rice.item_id)
+        self.assertEqual(self.packs("rice"), [(500, "g")])
+        self.pantry = self.make()                    # saved, not only in memory
+        self.assertEqual(self.packs("rice"), [(500, "g")])
+        (rice,) = self.pantry.items
+        with self.assertRaises(ValueError):          # count units take whole numbers
+            self.pantry.update_amount("rice", 0.5, "pcs", item_id=rice.item_id)
+        self.assertEqual(self.packs("rice"), [(500, "g")])
+
     def test_ticking_adds_one_pack_with_a_guessed_expiry(self):
         expiry = self.pantry.add_bought("spinach", TODAY)
         self.assertEqual(self.packs("spinach"), [(1, "pack")])

@@ -282,7 +282,14 @@ class PantryPage(QWidget):
 
         updated_item = dialog.get_item()
         try:
-            if updated_item.quantity != item.quantity:
+            if updated_item.unit != item.unit:
+                self._pantry.update_amount(
+                    name,
+                    updated_item.quantity,
+                    updated_item.unit,
+                    item_id=item_id,
+                )
+            elif updated_item.quantity != item.quantity:
                 self._pantry.update_quantity(
                     name,
                     updated_item.quantity,

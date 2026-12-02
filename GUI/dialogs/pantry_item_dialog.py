@@ -59,8 +59,13 @@ class PantryItemDialog(QDialog):
         self.unit_input.addItems(units)
         if item is not None:
             self.unit_input.setCurrentText(item.unit)
-            self.unit_input.setEnabled(False)
         form.addRow("Unit", self.unit_input)
+        if item is not None:
+            unit_note = QLabel("Changing the unit? Change the quantity to match, "
+                               "e.g. 1 pack → 500 g.")
+            unit_note.setObjectName("questionDescription")
+            unit_note.setWordWrap(True)
+            form.addRow("", unit_note)
 
         self.purchase_date_input = QDateEdit()
         self.purchase_date_input.setCalendarPopup(True)

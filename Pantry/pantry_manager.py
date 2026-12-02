@@ -109,6 +109,24 @@ class PantryManager:
         self.__set_quantity(item, new_quantity)
         return
 
+    # changes the amount and its unit together, e.g. "1 pack" -> "500 g", because a count
+    # unit needs a whole number while grams don't
+    def update_amount(self, name: str, new_quantity: float, new_unit: str, *,
+                      item_id: int | None = None) -> None:
+        item = self.find_item(name, item_id=item_id)
+        if item is None:
+            raise ValueError(f"'{name}' is not in the pantry.")
+        quantity = PantryItem.validate_quantity(new_quantity, new_unit)
+        old_unit = item.unit
+        item.unit = new_unit
+        try:
+            self.__storage.update_data(self.__db_name, self.TABLE_NAME,
+                                       "unit", item.unit, item.item_id)
+        except Exception:
+            item.unit = old_unit
+            raise
+        self.__set_quantity(item, quantity)
+
     # changes this exact row, so stacking never updates a same-named row with another unit
     def __set_quantity(self, item: PantryItem, new_quantity) -> None:
         quantity = PantryItem.validate_quantity(new_quantity, item.unit)

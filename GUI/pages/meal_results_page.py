@@ -1,7 +1,7 @@
 import sqlite3
 from datetime import datetime
 
-from PySide6.QtCore import QSignalBlocker
+from PySide6.QtCore import QSignalBlocker, Qt
 from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QFrame,
     QScrollArea, QProgressBar, QMessageBox, QCheckBox, QTabWidget
@@ -38,7 +38,7 @@ class MealResultsMixin:
 
         self.budget_status_label = QLabel()
         self.budget_status_label.setObjectName("budgetStatus")
-        header.addWidget(self.budget_status_label)
+        header.addWidget(self.budget_status_label, alignment=Qt.AlignmentFlag.AlignVCenter)
 
         self.new_plan_button = QPushButton("New meal plan")
         self.new_plan_button.setObjectName("secondaryButton")

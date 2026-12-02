@@ -139,6 +139,25 @@ class RecipeEditorTests(unittest.TestCase):
         self.assertEqual(self.names, [])
         self.assertTrue(row.amount.property("invalid"))
 
+    def test_equipment_pills_keep_the_recipes_own_words(self):
+        picker = self.editor.equipment_picker
+        picker.set_equipment(["wok", "rice cooker", "knife"])
+        buttons = picker._appliance_buttons
+        self.assertTrue(buttons["stovetop"].isChecked())
+        self.assertTrue(buttons["rice_cooker"].isChecked())
+        self.assertFalse(buttons["oven"].isChecked())
+        self.assertEqual(picker.equipment(), ["wok", "rice cooker", "Knife"])
+        buttons["stovetop"].setChecked(False)        # no wok after all
+        buttons["oven"].setChecked(True)
+        self.assertEqual(picker.equipment(), ["rice cooker", "oven", "Knife"])
+        picker.other_input.setText("frying pan")     # an appliance word ticks its pill
+        picker._add_other()
+        self.assertTrue(buttons["stovetop"].isChecked())
+        self.assertIn("frying pan", picker.equipment())
+        picker.other_input.setText("mortar and pestle")
+        picker._add_other()
+        self.assertEqual(picker.equipment()[-1], "Mortar and pestle")
+
     def test_editing_an_ai_recipe_saves_a_copy(self):
         self.store.record([Meal.from_dict(recipe("Egg Rice"))])
         self.editor.edit(self.store.library()[0])

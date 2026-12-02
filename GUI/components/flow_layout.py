@@ -1,5 +1,5 @@
 from PySide6.QtCore import QPoint, QRect, QSize, Qt
-from PySide6.QtWidgets import QLayout
+from PySide6.QtWidgets import QLayout, QWidgetItem
 
 
 # lays widgets out left to right and wraps onto a new line when there is no more room,
@@ -14,6 +14,12 @@ class FlowLayout(QLayout):
 
     def addItem(self, item):
         self.__items.append(item)
+
+    # puts a widget at a position, e.g. before an "+ Add" chip that stays last
+    def insertWidget(self, index, widget):
+        self.addChildWidget(widget)
+        self.__items.insert(max(0, min(index, len(self.__items))), QWidgetItem(widget))
+        self.invalidate()
 
     def count(self):
         return len(self.__items)
