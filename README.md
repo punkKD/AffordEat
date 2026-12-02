@@ -52,6 +52,15 @@ Asked the first time the app starts (terminal and GUI), saved in the `user_profi
 | `spice_tolerance` | int | 2 | `0` no chilli, `1` mild, `2` medium, `3` hot |
 | `max_difficulty` | int | 1 | Cooking skill: `1` beginner, `2` home cook, `3` confident |
 
+**My Kitchen inputs** (GUI page "My Kitchen", terminal menu option 9)
+
+| Variable Name | Data Type | Example | Validation |
+|---|---|---|---|
+| `appliance_kind` | str | "microwave" | One of the eight appliance kinds above; `other` for equipment the app doesn't list |
+| `brand`, `model` | str | "Panasonic", "NN-CD87" | Up to 40 characters each. A model is looked up online once (one AI call) and saved in the appliance catalogue, so adding the same model again needs no AI call |
+| `best_for`, `can_do` | list | ["microwave", "bake"], ["grill"] | Feature keys only (boil, stir_fry, bake, steam, cook_rice, ...). `best_for` is what the appliance is designed for, `can_do` what it can also do. The user can tick or untick features before adding; their edits are kept for them and the catalogue keeps what was found online |
+| `other_equipment` | str | "Bread maker" | Up to 40 characters, added with "+ Add other equipment" |
+
 **Recipe inputs**
 
 | Variable Name | Data Type | Example | Validation |
@@ -116,7 +125,7 @@ The logic manager will apply the following rules to the AI-generated outputs to 
 12. **<span style="color:green">Validate pantry item details (new)</span>** — The item name cannot be empty, the quantity must be greater than 0 and a whole number for pieces, and the expiry date cannot be before the purchase date.
 13. **<span style="color:green">Remind the user about expired items once (new)</span>** — The user is asked about an expired pantry item the first time it expires. Updating its expiry date resets the reminder.
 14. **Remove meals containing the user's allergens or custom restrictions** — The saved allergies (with the foods that contain them) and custom restrictions are sent to the AI, and any meal whose ingredient name or product contains one of those foods (including hidden sources, such as satay sauce for peanuts or belacan for crustaceans) is removed. This is a best-effort word match, so users should still check product labels.
-15. **<span style="color:green">Use only the user's appliances (new)</span>** — If the user picked their appliances, remove recipes whose equipment needs one they don't have (for example an oven bake for someone with a stove and a rice cooker). A steamer or slow cooker can be replaced by the stovetop.
+15. **<span style="color:green">Use only the user's appliances (new)</span>** — If the user picked their appliances, remove recipes whose equipment needs one they don't have (for example an oven bake for someone with a stove and a rice cooker). A steamer or slow cooker can be replaced by the stovetop. Exact models in My Kitchen add what their features cover, so a convection microwave that bakes also counts as an oven. Adding a model never narrows a kitchen where no appliances are picked.
 16. **<span style="color:green">Respect spice tolerance (new)</span>** — Remove recipes spicier than the user's spice tolerance.
 17. **<span style="color:green">Respect cooking skill (new)</span>** — Remove recipes whose beginner difficulty (hardest technique or ingredient) is above the user's cooking skill.
 
@@ -158,13 +167,14 @@ Write values without quotes or spaces around `=`. Save the file as `.env`, not `
 
 #### Choosing and switching AI providers
 
-`ai_providers.toml` lists the AI services in the order they are tried. If one fails or returns an unusable answer, the next one is used. There are three lists:
+`ai_providers.toml` lists the AI services in the order they are tried. If one fails or returns an unusable answer, the next one is used. There are four lists:
 
 | List | Used for | Default order |
 |---|---|---|
 | `[[meal_planner]]` | Writing the meal plan | OpenRouter, Groq (with web search for prices), Gemini |
 | `[[message_reader]]` | Reading a typed one-sentence request | Gemini, OpenRouter, Groq |
 | `[[vision]]` | Finding ingredients in a photo | OpenRouter (Qwen-VL), Gemini |
+| `[[appliance_lookup]]` | Looking up an exact appliance model (My Kitchen), once per model | Groq (with web search), Gemini |
 
 Any service with an OpenAI-compatible API (OpenRouter, Groq, Together, Cerebras, DeepSeek, Mistral, OpenAI, or a local Ollama or LM Studio server) is added with `type = "openai"` and its `base_url`; Gemini uses `type = "gemini"`. To change a model without editing the file, set the variable named by its `model_env`, such as `OPENROUTER_MODEL`, `GROQ_MODEL`, `GEMINI_MODEL`, `OPENROUTER_VISION_MODEL` or `GEMINI_VISION_MODEL`. Model IDs must be available to the corresponding API account. The file also contains disabled entries for free local models through Ollama; set `enabled = true` to use them. To use a config file elsewhere, set `SMART_GROCER_AI_CONFIG` to its path.
 
@@ -202,7 +212,7 @@ The minimum budget is SGD 5, and the meal count must be between 1 and 21. AI out
 
 ### Saved Data and Photos
 
-Both Docker versions store meal history, pantry items and the diet and allergy profile in `/data/smart_grocer.db` on the named volume `smart-grocer-data`. The two versions share that volume on the same computer. A new computer creates its own volume on first run. Docker image archives contain the application and its dependencies, while each computer keeps its own saved data and credentials.
+Both Docker versions store meal history, pantry items, the diet and allergy profile, recipes and My Kitchen appliances in `/data/smart_grocer.db` on the named volume `smart-grocer-data`. The two versions share that volume on the same computer. A new computer creates its own volume on first run. Docker image archives contain the application and its dependencies, while each computer keeps its own saved data and credentials.
 
 The terminal container is removed automatically when it exits. Stopping the GUI with `docker compose -f compose.gui.yaml down` removes its container and keeps the data volume. Use `down` without the `--volumes` flag to retain saved data.
 

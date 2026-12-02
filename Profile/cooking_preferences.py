@@ -85,6 +85,21 @@ class CookingPreferences:
             raise ValueError("Cooking skill must be 1 (beginner) to 3 (confident).")
         self.__spice_tolerance = spice_tolerance
         self.__max_difficulty = max_difficulty
+        # descriptions of the user's exact appliances from My Kitchen, for the AI only;
+        # added for each plan (see Kitchen/appliance_store.py), never saved here
+        self.__kitchen = []
+
+    # a copy that also covers the appliance categories of the user's kitchen
+    # (e.g. a convection microwave covers "oven") and describes each appliance
+    def with_kitchen(self, categories, descriptions):
+        copy = CookingPreferences(sorted(set(self.__appliances) | set(categories)),
+                                  self.__spice_tolerance, self.__max_difficulty)
+        copy.__kitchen = list(descriptions)
+        return copy
+
+    @property
+    def kitchen(self):
+        return list(self.__kitchen)
 
     @property
     def appliances(self):
@@ -109,12 +124,15 @@ class CookingPreferences:
 
     # what the AI is told, so it suggests recipes the user can actually make
     def to_prompt(self):
-        return {
+        prompt = {
             "appliances_available": ([APPLIANCES[key][0] for key in self.__appliances]
                                      or "not specified: assume a basic stovetop kitchen"),
             "spice_tolerance": f"{self.__spice_tolerance} ({SPICE_NAMES[self.__spice_tolerance]})",
             "max_difficulty": f"{self.__max_difficulty} ({LEVEL_NAMES[self.__max_difficulty]})",
         }
+        if self.__kitchen:
+            prompt["kitchen"] = self.kitchen
+        return prompt
 
     def to_dict(self):
         return {"appliances": self.appliances, "spice_tolerance": self.__spice_tolerance,

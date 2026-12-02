@@ -2,6 +2,7 @@ import sqlite3
 
 from AI.provider_factory import ProviderConfigError
 from IO.io_manager import IOManager
+from Kitchen.kitchen_io import KitchenIO
 from Meals.meal_plan_request import MealPlanRequest
 from Pantry.pantry_io import PantryIO
 from Profile.profile_io import ProfileIO
@@ -20,6 +21,9 @@ class SmartGrocerApp:
         self.__profiles = context.profile_store
         self.__recipe_io = RecipeIO(self.__io)
         self.__recipes = context.recipe_store       # My saved recipes
+        self.__kitchen_io = KitchenIO(self.__io)
+        self.__appliances = context.appliance_store  # My Kitchen
+        self.__appliance_lookup = context.appliance_lookup
         self.__data = context.data_manager
         self.__pantry = context.pantry_manager
         self.__parser = context.prompt_parser
@@ -64,6 +68,8 @@ class SmartGrocerApp:
             self.__recipe_io.manage_saved(self.__recipes)
         elif choice == "8":
             self.__plan_from_saved_recipes()
+        elif choice == "9":
+            self.__kitchen_io.manage(self.__appliances, self.__appliance_lookup)
 
     # ---------- getting the request ----------
 

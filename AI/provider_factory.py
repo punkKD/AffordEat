@@ -15,11 +15,14 @@ from AI.openai_compatible_vision_provider import OpenAICompatibleVisionProvider
 #   [[message_reader]] text models that read a typed one-sentence request (optional;
 #                      the meal_planner list is used when it is left out)
 #   [[vision]]         image models that find ingredients in a photo
+#   [[appliance_lookup]] text models (ideally with web search) that find what an
+#                      appliance model can do (optional; message_reader is used
+#                      when it is left out)
 #
 # An entry is skipped when its API key is not set in the environment, so a provider is
 # switched on just by adding its key to .env.
 
-SECTIONS = ("meal_planner", "message_reader", "vision")
+SECTIONS = ("meal_planner", "message_reader", "vision", "appliance_lookup")
 
 
 class ProviderConfigError(ValueError):

@@ -6,6 +6,7 @@ from PySide6.QtWidgets import (
     QFrame, QStackedWidget, QMessageBox
 )
 from GUI.pages.dashboard_page import DashboardPage
+from GUI.pages.kitchen_page import KitchenPage
 from GUI.pages.meal_planner_page import MealPlannerPage
 from GUI.pages.my_recipes_page import MyRecipesPage
 from GUI.pages.pantry_page import PantryPage
@@ -60,6 +61,7 @@ class MainWindow(QMainWindow):
             ("scan_items", "▣  Scan Items"),
             ("my_pantry", "☷  My Pantry"),
             ("my_recipes", "♨  My Recipes"),
+            ("kitchen", "⌂  My Kitchen"),
             ("profile", "♥  Diet && Allergies"),
         ]
 
@@ -118,6 +120,10 @@ class MainWindow(QMainWindow):
         self.__profile_page = ProfilePage(self.__profile_store, self.pantry_manager)
         self.__profile_page.navigate.connect(self.show_page)
         self.add_page("profile", self.__profile_page)
+        self.__kitchen_page = KitchenPage(
+            self.__profile_store, context.appliance_store, context.appliance_lookup)
+        self.__kitchen_page.navigate.connect(self.show_page)
+        self.add_page("kitchen", self.__kitchen_page)
 
         self.apply_styles()
         self.show_page("dashboard")
@@ -133,6 +139,14 @@ class MainWindow(QMainWindow):
                 self,
                 "Image scan in progress",
                 "Please wait for the image scan to finish before closing.",
+            )
+            event.ignore()
+            return
+        if self.__kitchen_page.is_busy:
+            QMessageBox.information(
+                self,
+                "Appliance lookup in progress",
+                "Please wait for the appliance lookup to finish before closing.",
             )
             event.ignore()
             return
@@ -176,7 +190,7 @@ class MainWindow(QMainWindow):
 
         self.stack.setCurrentWidget(self.pages[page_id])
         page = self.pages[page_id]
-        if isinstance(page, (PantryPage, ProfilePage, MyRecipesPage)):
+        if isinstance(page, (PantryPage, ProfilePage, MyRecipesPage, KitchenPage)):
             page.refresh()
         elif page is self.__meal_planner_page:
             page.sync_saved_recipes()

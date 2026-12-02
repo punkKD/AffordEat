@@ -551,7 +551,7 @@ class IOManager:
 
     # main menu; returns the choice as text, or None if cancelled
     def show_main_menu(self) -> str:
-        options = ["0", "1", "2", "3", "4", "5", "6", "7", "8"]
+        options = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"]
         print("\n" + "SMART GROCER".center(69))
         print("  [1] Plan meals (step by step)")
         print("  [2] Plan meals (describe in one message)")
@@ -561,12 +561,13 @@ class IOManager:
         print("  [6] My diet, allergies & kitchen")
         print("  [7] My saved recipes")
         print("  [8] Plan meals from my saved recipes (no AI)")
+        print("  [9] My kitchen: exact appliance models & other equipment")
         print("  [0] Exit")
         while True:
             choice = self.get_user_input("Choose an option: ")
             if choice is None or choice in options:
                 return choice
-            print("Please enter a number from 0 to 8.")
+            print("Please enter a number from 0 to 9.")
 
     # lists the photos in the scans folder so the user picks one by number.
     # This also works in Docker, where the container can't see the rest of your computer:

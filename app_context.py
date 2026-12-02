@@ -29,6 +29,8 @@ from Logic.spice_rule import SpiceRule
 from Logic.variety_rule import VarietyRule
 from meal_plan_service import MealPlanService
 from Pantry.pantry_manager import PantryManager
+from Kitchen.appliance_lookup import ApplianceLookup
+from Kitchen.appliance_store import ApplianceStore
 from Profile.profile_store import ProfileStore
 from Recipes.recipe_store import RecipeStore
 
@@ -67,6 +69,8 @@ class AppContext:
     pantry_manager: PantryManager
     profile_store: ProfileStore
     recipe_store: RecipeStore
+    appliance_store: ApplianceStore
+    appliance_lookup: ApplianceLookup
     logic_manager: LogicManager
     meal_swapper: MealSwapper
     meal_plan_service: MealPlanService
@@ -108,12 +112,15 @@ def build_app_context(paths: AppPaths | None = None, env=None) -> AppContext:
     pantry_manager = PantryManager(DBStorage("sqlite", db_name, PANTRY_TABLE), db_name)
     profile_store = ProfileStore(db_name)
     recipe_store = RecipeStore(db_name)
+    appliance_store = ApplianceStore(db_name)
 
     config = load_provider_config(paths.provider_config)
     planners = build_text_providers(config.get("meal_planner", []), env)
     readers = (build_text_providers(config["message_reader"], env)
                if "message_reader" in config else planners)
     vision = build_vision_providers(config.get("vision", []), env)
+    lookups = (build_text_providers(config["appliance_lookup"], env)
+               if "appliance_lookup" in config else readers)
 
     ai_manager = AIManager(planners, PromptBuilder(PROJECT_DIR / "meal_plan_prompt.txt"))
     logic_manager = build_logic_manager()
@@ -126,10 +133,13 @@ def build_app_context(paths: AppPaths | None = None, env=None) -> AppContext:
         pantry_manager=pantry_manager,
         profile_store=profile_store,
         recipe_store=recipe_store,
+        appliance_store=appliance_store,
+        appliance_lookup=ApplianceLookup(
+            appliance_store, ProviderChain(lookups).get_response if lookups else None),
         logic_manager=logic_manager,
         meal_swapper=MealSwapper(logic_manager),
         meal_plan_service=MealPlanService(ai_manager, logic_manager, data_manager,
-                                          profile_store, recipe_store),
+                                          profile_store, recipe_store, appliance_store),
         prompt_parser=prompt_parser,
         scanner=IngredientImageScanner(vision) if vision else None,
         annotator=ImageAnnotator(str(paths.scan_dir / "detected")),

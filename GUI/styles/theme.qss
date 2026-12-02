@@ -96,6 +96,8 @@ QLabel#itemName { color: #111827; font-size: 16px; font-weight: 700; background:
 QLabel#itemSummary { color: #4B5563; background: transparent; }
 QLabel#itemDetail { color: #1F2937; background: transparent; }
 QLabel#kindTag { background: #E0F2FE; border-radius: 8px; color: #075985; font-size: 12px; font-weight: 600; padding: 2px 8px; }
+QLabel#verifiedTag { background: #DCFCE7; border-radius: 8px; color: #166534; font-size: 12px; font-weight: 600; padding: 2px 8px; }
+QLabel#unverifiedTag { background: #FFE4D6; border-radius: 8px; color: #9A3412; font-size: 12px; font-weight: 600; padding: 2px 8px; }
 QLabel#pantryWarning { background: #FFE4D6; border-radius: 8px; color: #9A3412; padding: 6px 10px; }
 QPushButton#removeButton { background: transparent; border: 0; color: #B42318; padding: 4px 8px; }
 QPushButton#removeButton:hover { color: #7F1D1D; text-decoration: underline; }

@@ -141,3 +141,26 @@ box_format = "xyxy_pixels"
 attempts = 1
 timeout_seconds = 180
 enabled = false
+
+
+# ---------------------------------------------------------------------------
+# Appliance lookup (My Kitchen): finds what an exact appliance model can do.
+# One call per NEW model only: every result is saved, so the same model is never
+# looked up twice. Groq first because its browser_search tool reads real web pages;
+# the others answer from memory, and the app marks those results "not verified".
+[[appliance_lookup]]
+name = "Groq"
+type = "openai"
+base_url = "https://api.groq.com/openai/v1"
+api_key_env = "GROQ_API_KEY"
+model = "openai/gpt-oss-20b"
+model_env = "GROQ_MODEL"
+api = "responses"
+tools = [{ type = "browser_search" }]
+
+[[appliance_lookup]]
+name = "Gemini"
+type = "gemini"
+api_key_env = "GEMINI_API_KEY"
+model = "gemini-3.1-flash-lite"
+model_env = "GEMINI_MODEL"
