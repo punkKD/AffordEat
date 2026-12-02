@@ -123,7 +123,7 @@ body.locked .bottom-nav { display: none; }
 .segmented button[aria-pressed="true"] { background: var(--card); color: var(--green); }
 
 /* ---------- forms ---------- */
-label.field { display: block; margin-bottom: 14px; }
+.field { display: block; margin-bottom: 14px; }
 label.field > span { display: block; font-weight: 600; margin-bottom: 6px; }
 input[type=text], input[type=number], input[type=date], input[type=search], select {
   width: 100%; min-height: 46px; padding: 0 12px; border-radius: 12px;
@@ -223,6 +223,24 @@ input:focus, select:focus { outline: 2px solid var(--green); outline-offset: 0; 
   background: var(--text); color: white; font-size: 0.92rem; box-shadow: 0 6px 20px rgba(0,0,0,.2);
 }
 .toast.error { background: var(--red); }
+
+/* ---------- kitchen, diet ---------- */
+.chip.add { border-style: dashed; border-color: var(--green); color: var(--green); background: transparent; }
+.list-row {
+  display: flex; align-items: flex-start; gap: 10px; padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+.list-row:last-of-type { border-bottom: 0; }
+button.list-row.pick {
+  width: 100%; border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px;
+  background: white; align-items: center; color: var(--green); font-weight: 600; cursor: pointer;
+}
+button.list-row.pick b { color: var(--text); }
+.icon-button {
+  flex: none; width: 36px; height: 36px; border-radius: 999px; border: 1px solid var(--line);
+  background: var(--card); color: var(--muted); cursor: pointer;
+}
+.warning a { color: inherit; font-weight: 700; margin-left: 4px; }
 
 @media (prefers-reduced-motion: reduce) {
   .pan, .sheet { animation: none; }

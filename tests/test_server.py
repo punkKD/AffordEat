@@ -38,7 +38,8 @@ class FakeAI:
         pass
 
 
-class ServerTests(unittest.TestCase):
+# a server on an empty database in a temporary folder, with a fake AI
+class ServerTestCase(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
@@ -64,6 +65,8 @@ class ServerTests(unittest.TestCase):
         job = self.client.get(f"/api/plan/jobs/{response.json()['id']}").json()
         return job
 
+
+class ServerTests(ServerTestCase):
     def test_token_is_needed(self):
         anonymous = TestClient(self.client.app)
         self.assertEqual(anonymous.get("/api/summary").status_code, 401)

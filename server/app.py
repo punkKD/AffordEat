@@ -16,6 +16,7 @@ from Pantry.pantry_item import PantryItem
 from Pantry.shelf_life import estimate_expiry
 from Recipes.recipe_facts import work_out_facts
 from server.plan_state import Busy, PlanState
+from server.profile_routes import add_profile_routes
 from server.to_json import meal_json, pantry_item_json, plan_json, profile_json
 
 # The JSON API the phone uses. Every route is under /api and needs the server's access
@@ -343,6 +344,8 @@ def create_app(context, *, token: str | None, run_job=None) -> FastAPI:
         pantry_item(item_id)
         pantry.remove_item_by_id(item_id)
         return list_pantry()
+
+    add_profile_routes(app, context, locked)   # My Kitchen, Diet & Allergies
 
     # ---------- the phone screens ----------
 

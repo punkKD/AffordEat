@@ -191,11 +191,17 @@ async function showHome() {
       <a class="card" href="#/pantry" style="flex:1;text-decoration:none;color:inherit">
         <h2>${s.pantry_count}</h2><p class="muted small">items in your pantry</p></a>
     </div>
-    ${profile ? `<section class="card">
+    <section class="card">
       <h3>You</h3>
-      <p class="small"><b>Diet:</b> ${esc(profile.diet)}<br><b>Allergies:</b> ${esc(profile.allergy_text)}
-      <br><b>Kitchen:</b> ${esc(profile.appliance_text)}</p>
-      <p class="muted small">Change these in the desktop app for now.</p></section>` : ""}
+      ${profile ? `<p class="small"><b>Diet:</b> ${esc(profile.diet)}<br><b>Allergies:</b> ${esc(profile.allergy_text)}
+      <br><b>Kitchen:</b> ${esc(profile.appliance_text)}<br><b>Cookware:</b> ${esc(profile.cookware_text)}</p>`
+      : `<p class="muted small">Tell AffordEat your diet, allergies and kitchen, so plans only
+         suggest meals you can eat and make.</p>`}
+      <div class="actions">
+        <a class="button secondary small" href="#/diet">Diet &amp; Allergies</a>
+        <a class="button secondary small" href="#/kitchen">My Kitchen</a>
+      </div>
+    </section>
   `);
 }
 
@@ -573,7 +579,8 @@ async function showRecipe(name) {
         ${recipe.difficulty_label ? `<span class="tag plain">${esc(recipe.difficulty_label)}</span>` : ""}
         <span class="tag ${recipe.spice_level ? "amber" : "plain"}">${SPICE[recipe.spice_level || 0]}</span>
       </div>
-      ${(recipe.warnings || []).map((w) => `<p class="warning">Plans skip it: ${esc(w)}</p>`).join("")}
+      ${(recipe.warnings || []).map((w) => `<p class="warning">Plans skip it: ${esc(w)}
+        <a href="${/kitchen/i.test(w) ? "#/kitchen" : "#/diet"}">${/kitchen/i.test(w) ? "Open My Kitchen" : "Open Diet &amp; Allergies"}</a></p>`).join("")}
       ${recipe.advance_prep_minutes ? `<p class="warning">Prep ahead: ${esc(recipe.advance_prep_note || `${recipe.advance_prep_minutes} min before cooking`)}</p>` : ""}
       <section class="card">
         <div class="row between"><h2 style="margin:0">Ingredients</h2>
@@ -712,6 +719,8 @@ async function route() {
     else if (name === "recipes") await showRecipes();
     else if (name === "recipe") await showRecipe(decodeURIComponent(rest.join("/")));
     else if (name === "pantry") await showPantry();
+    else if (name === "kitchen") await showKitchen();
+    else if (name === "diet") await showDiet();
     else await showHome();
     document.body.classList.remove("locked");
   } catch (error) {
