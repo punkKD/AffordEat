@@ -1,0 +1,20 @@
+services:
+  smart-grocer:
+    build: .
+    image: smart-grocer:latest
+    env_file:
+      - .env
+    environment:
+      SMART_GROCER_DATA_DIR: /data
+      SMART_GROCER_SCAN_DIR: /app/scans
+    volumes:
+      - history:/data
+      # the project's scans/ folder, shared with the container: copy photos in here
+      # to scan them, and the boxed copies appear in scans/detected/
+      - ./scans:/app/scans
+    stdin_open: true
+    tty: true
+
+volumes:
+  history:
+    name: smart-grocer-data

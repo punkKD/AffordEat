@@ -1,0 +1,34 @@
+feat: configurable AI providers, saved diet & allergy profile, tidy-up
+
+AI providers
+- Add ai_providers.toml: ordered fallback lists for meal planning, message
+  reading and photo scanning. A provider is used only when its API key is set,
+  so services are switched in .env or the config file, with no code changes.
+- Add OpenAICompatibleProvider and OpenAICompatibleVisionProvider, covering
+  OpenRouter, Groq, Together, DeepSeek, OpenAI and local Ollama/LM Studio.
+- Add provider_factory and ProviderChain; AIManager now takes any number of
+  providers instead of a fixed Groq -> Gemini pair, and accepts fenced JSON.
+- Default order: OpenRouter, Groq (with browser_search), Gemini. Vision:
+  OpenRouter Qwen3-VL, then Gemini. Local Ollama entries included, disabled.
+- Scanner supports yxyx_1000, xyxy_1000 and xyxy_pixels box formats.
+- Remove GroqProvider (replaced by a config entry).
+
+Diet and allergy profile
+- Ask for diet and allergies on first launch (terminal and GUI), save them
+  in a user_profile table, and apply them to every meal plan.
+- Terminal: new menu option 6 "My diet & allergies"; the diet is no longer
+  asked on every plan. GUI: Diet & Allergies sidebar button and dialog; the
+  plan form's diet step is pre-filled from the profile and saves back to it.
+- Send allergies to the AI and add AllergyRule (business rule 14) to remove
+  meals with allergens, including hidden sources such as satay or oyster sauce.
+
+Tidy-up
+- Add app_context.py so main.py and the GUI share one composition root;
+  the terminal now uses MealPlanService like the GUI.
+- Remove dead code (sqlite_DB_buildscript.py, unused GUI placeholder,
+  commented-out helpers, unused imports).
+- Fix .env.example quoting for docker --env-file; ignore archives in git.
+- Update README for provider configuration and the profile.
+
+Tests: 91 passing (was 60), covering the provider factory, profile storage
+and prompts, allergy filtering and the new box formats.

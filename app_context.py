@@ -1,0 +1,125 @@
+import os
+from dataclasses import dataclass
+from pathlib import Path
+
+from dotenv import load_dotenv
+
+from AI.ai_manager import AIManager
+from AI.prompt_builder import PromptBuilder
+from AI.provider_chain import ProviderChain
+from AI.provider_factory import (build_text_providers, build_vision_providers,
+                                 load_provider_config)
+from Data.DBStorage import DBStorage
+from Data.DataManager import DataManager, create_history_table
+from Data.pantry_table import create_pantry_table
+from IO.PromptParser.prompt_parser import PromptParser
+from ImageScanner.image_annotator import ImageAnnotator
+from ImageScanner.ingredient_image_scanner import IngredientImageScanner
+from Logic.allergy_rule import AllergyRule
+from Logic.dietary_rule import DietaryRule
+from Logic.duplicate_rule import DuplicateRule
+from Logic.expiring_first_rule import ExpiringFirstRule
+from Logic.logic_manager import LogicManager
+from Logic.meal_swapper import MealSwapper
+from Logic.rank_by_cost_rule import RankByCostRule
+from Logic.remove_home_rule import RemoveHomeRule
+from Logic.variety_rule import VarietyRule
+from meal_plan_service import MealPlanService
+from Pantry.pantry_manager import PantryManager
+from Profile.profile_store import ProfileStore
+
+# builds every object the app needs, once, for both the terminal (main.py) and the
+# GUI (main_gui.py), so the two can't drift apart
+
+PROJECT_DIR = Path(__file__).resolve().parent
+HISTORY_TABLE = "meal_plans"
+PANTRY_TABLE = "pantry_items"
+
+
+@dataclass(frozen=True)
+class AppPaths:
+    data_dir: Path          # holds smart_grocer.db; the Docker /data volume
+    scan_dir: Path          # photos to scan; boxed copies go in scan_dir/detected
+    provider_config: Path   # ai_providers.toml
+
+    @property
+    def db_name(self) -> str:
+        return str(self.data_dir / "smart_grocer")   # DBStorage adds ".db"
+
+    @classmethod
+    def from_env(cls) -> "AppPaths":
+        return cls(
+            data_dir=Path(os.getenv("SMART_GROCER_DATA_DIR") or PROJECT_DIR),
+            scan_dir=Path(os.getenv("SMART_GROCER_SCAN_DIR") or PROJECT_DIR / "scans"),
+            provider_config=Path(os.getenv("SMART_GROCER_AI_CONFIG")
+                                 or PROJECT_DIR / "ai_providers.toml"),
+        )
+
+
+@dataclass
+class AppContext:
+    paths: AppPaths
+    data_manager: DataManager
+    pantry_manager: PantryManager
+    profile_store: ProfileStore
+    logic_manager: LogicManager
+    meal_swapper: MealSwapper
+    meal_plan_service: MealPlanService
+    prompt_parser: PromptParser
+    scanner: IngredientImageScanner | None   # None when no vision provider has a key
+    annotator: ImageAnnotator
+
+
+# rule order matters: filter, rank cheapest first, move meals using expiring
+# pantry items to the front, then cut down to the number of meals asked for
+def build_logic_manager() -> LogicManager:
+    return LogicManager(
+        meal_rules=[
+            DietaryRule(),                       # rule 1
+            AllergyRule(),                       # rule 14
+            RankByCostRule(),                    # rule 6
+            ExpiringFirstRule(),                 # rule 8
+            VarietyRule(),                       # rule 4
+        ],
+        grocery_rules=[
+            RemoveHomeRule(),                    # rule 2
+            DuplicateRule(),                     # rule 3
+        ],
+    )
+
+
+def build_app_context(paths: AppPaths | None = None, env=None) -> AppContext:
+    load_dotenv(PROJECT_DIR / ".env")
+    paths = paths or AppPaths.from_env()
+    paths.data_dir.mkdir(parents=True, exist_ok=True)
+
+    db_name = paths.db_name
+    create_history_table(db_name, HISTORY_TABLE)
+    create_pantry_table(db_name)
+    data_manager = DataManager(DBStorage("sqlite", db_name, HISTORY_TABLE))
+    pantry_manager = PantryManager(DBStorage("sqlite", db_name, PANTRY_TABLE), db_name)
+    profile_store = ProfileStore(db_name)
+
+    config = load_provider_config(paths.provider_config)
+    planners = build_text_providers(config.get("meal_planner", []), env)
+    readers = (build_text_providers(config["message_reader"], env)
+               if "message_reader" in config else planners)
+    vision = build_vision_providers(config.get("vision", []), env)
+
+    ai_manager = AIManager(planners, PromptBuilder(PROJECT_DIR / "meal_plan_prompt.txt"))
+    logic_manager = build_logic_manager()
+    # without any reader, PromptParser still works with its own text matching
+    prompt_parser = PromptParser(ask_ai=ProviderChain(readers).get_response if readers else None)
+
+    return AppContext(
+        paths=paths,
+        data_manager=data_manager,
+        pantry_manager=pantry_manager,
+        profile_store=profile_store,
+        logic_manager=logic_manager,
+        meal_swapper=MealSwapper(logic_manager),
+        meal_plan_service=MealPlanService(ai_manager, logic_manager, data_manager, profile_store),
+        prompt_parser=prompt_parser,
+        scanner=IngredientImageScanner(vision) if vision else None,
+        annotator=ImageAnnotator(str(paths.scan_dir / "detected")),
+    )

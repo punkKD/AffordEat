@@ -1,0 +1,28 @@
+.git
+.vscode
+.venv
+venv
+__pycache__
+**/__pycache__
+*.py[cod]
+.env
+.env.*
+*.csv
+*.log
+scans
+# Runtime data stays on the host or in the /data volume.
+**/*.db
+**/*.db-*
+**/*.sqlite
+**/*.sqlite-*
+**/*.sqlite3
+**/*.sqlite3-*
+
+# Exclude environment files in nested folders as well.
+**/.env
+**/.env.*
+
+# Not needed in the image
+.github
+*.zip
+*.tar

@@ -1,0 +1,454 @@
+import sqlite3
+from PySide6.QtWidgets import (
+    QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QFrame,
+    QScrollArea, QProgressBar, QMessageBox, QCheckBox, QTabWidget
+)
+
+from Meals.meal_plan_notes import get_plan_notes
+
+
+
+class MealResultsMixin:
+    def _build_results(self):
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        layout.setSpacing(14)
+        header = QHBoxLayout()
+
+        heading = QVBoxLayout()
+        title = QLabel("Your Meal Plan")
+        title.setObjectName("pageTitle")
+        heading.addWidget(title)
+        self.meals_summary_label = QLabel()
+        self.meals_summary_label.setObjectName("subtitle")
+        heading.addWidget(self.meals_summary_label)
+        header.addLayout(heading)
+        header.addStretch()
+
+        self.budget_status_label = QLabel()
+        self.budget_status_label.setObjectName("budgetStatus")
+        header.addWidget(self.budget_status_label)
+
+        self.save_plan_button = QPushButton("Save Final Plan")
+        self.save_plan_button.setObjectName("greenButton")
+        self.save_plan_button.clicked.connect(self.save_current_plan)
+        header.addWidget(self.save_plan_button)
+
+        layout.addLayout(header)
+
+        self.save_status_label = QLabel(
+            "Swap meals as desired, then save your final plan."
+        )
+        self.save_status_label.setObjectName("subtitle")
+        self.save_status_label.setWordWrap(True)
+        layout.addWidget(self.save_status_label)
+
+        summary = QFrame()
+        summary.setObjectName("dashboardCard")
+        summary_layout = QVBoxLayout(summary)
+        summary_layout.setContentsMargins(24, 24, 24, 24)
+        summary_layout.setSpacing(12)
+
+        metrics = QHBoxLayout()
+        self.total_label = QLabel()
+        self.total_label.setObjectName("summaryValue")
+        total_card = QFrame()
+        total_card.setObjectName("budgetMetricCard")
+        total_card_layout = QVBoxLayout(total_card)
+        total_card_layout.addWidget(QLabel("Estimated cost"))
+        total_card_layout.addWidget(self.total_label)
+        metrics.addWidget(total_card)
+
+        self.remaining_label = QLabel()
+        self.remaining_label.setObjectName("budgetRemainingValue")
+        remaining_card = QFrame()
+        remaining_card.setObjectName("budgetMetricCard")
+        remaining_card_layout = QVBoxLayout(remaining_card)
+        remaining_card_layout.addWidget(QLabel("Remaining budget"))
+        remaining_card_layout.addWidget(self.remaining_label)
+        metrics.addWidget(remaining_card)
+        summary_layout.addLayout(metrics)
+
+        usage_header = QHBoxLayout()
+        usage_title = QLabel("Budget used")
+        usage_title.setObjectName("budgetMetricCaption")
+        usage_header.addWidget(usage_title)
+        usage_header.addStretch()
+        self.budget_percentage_label = QLabel()
+        self.budget_percentage_label.setObjectName("summaryValue")
+        usage_header.addWidget(self.budget_percentage_label)
+        summary_layout.addLayout(usage_header)
+
+        self.budget_progress = QProgressBar()
+        self.budget_progress.setRange(0, 100)
+        self.budget_progress.setTextVisible(False)
+        summary_layout.addWidget(self.budget_progress)
+        layout.addWidget(summary)
+
+        self.results_tabs = QTabWidget()
+        self.results_tabs.setObjectName("mealResultsTabs")
+
+        planned_page = QWidget()
+        planned_page_layout = QVBoxLayout(planned_page)
+        planned_page_layout.setContentsMargins(8, 8, 8, 8)
+        planned_scroll = QScrollArea()
+        planned_scroll.setWidgetResizable(True)
+        planned_scroll.setFrameShape(QFrame.Shape.NoFrame)
+        self.results_container = QWidget()
+        self.results_layout = QVBoxLayout(self.results_container)
+        self.results_layout.setContentsMargins(4, 4, 4, 8)
+        self.results_layout.setSpacing(12)
+        planned_scroll.setWidget(self.results_container)
+        planned_page_layout.addWidget(planned_scroll)
+        self.results_tabs.addTab(planned_page, "Planned Meals")
+
+        shopping_page = QWidget()
+        shopping_layout = QVBoxLayout(shopping_page)
+        shopping_layout.setContentsMargins(8, 8, 8, 8)
+        shopping_header = QHBoxLayout()
+        self.shopping_total_label = QLabel()
+        self.shopping_total_label.setObjectName("summaryValue")
+        shopping_header.addWidget(self.shopping_total_label)
+        shopping_header.addStretch()
+        self.shopping_progress_label = QLabel()
+        self.shopping_progress_label.setObjectName("subtitle")
+        shopping_header.addWidget(self.shopping_progress_label)
+        shopping_layout.addLayout(shopping_header)
+
+        shopping_scroll = QScrollArea()
+        shopping_scroll.setWidgetResizable(True)
+        shopping_scroll.setFrameShape(QFrame.Shape.NoFrame)
+        self.shopping_list_container = QWidget()
+        self.shopping_list_layout = QVBoxLayout(self.shopping_list_container)
+        self.shopping_list_layout.setContentsMargins(4, 4, 4, 8)
+        self.shopping_list_layout.setSpacing(10)
+        shopping_scroll.setWidget(self.shopping_list_container)
+        shopping_layout.addWidget(shopping_scroll)
+        self.results_tabs.addTab(shopping_page, "Shopping List")
+        layout.addWidget(self.results_tabs, 1)
+
+        self._stack.addWidget(page)
+
+
+    def _show_plan(self, meal_plan):
+        self._current_meal_plan = meal_plan
+        self._plan_saved = False
+        self.save_plan_button.setText("Save Final Plan")
+        self.save_plan_button.setEnabled(True)
+        self.save_status_label.setText(
+            "Swap meals as desired, then save your final plan."
+        )
+        self._render_current_plan()
+        self.status_label.clear()
+        self._stack.setCurrentIndex(self.RESULTS_PAGE)
+
+
+    def _render_current_plan(self):
+        meal_plan = self._current_meal_plan
+        if meal_plan is None:
+            return
+
+        total = meal_plan.total_cost()
+        remaining = meal_plan.budget_remaining()
+        plan_request = getattr(meal_plan, "request", None)
+        budget = self._request_budget or getattr(plan_request, "budget", 0)
+        percentage = int(round(total / budget * 100)) if budget > 0 else 0
+        over_budget = budget > 0 and total > budget
+        within_budget = budget > 0 and not over_budget
+
+        self.meals_summary_label.setText(
+            f"{len(meal_plan.meals)} meals planned for this week"
+        )
+        self.total_label.setText(f"${total:.2f}")
+        self.remaining_label.setText(f"${remaining:.2f}")
+        self.budget_percentage_label.setText(f"{percentage}%")
+        self.budget_progress.setValue(max(0, min(100, percentage)))
+        self.budget_status_label.setText(
+            "Within budget" if within_budget
+            else "Over budget" if over_budget
+            else "Budget unavailable"
+        )
+        self.budget_status_label.setProperty("overBudget", over_budget)
+        style = self.budget_status_label.style()
+        style.unpolish(self.budget_status_label)
+        style.polish(self.budget_status_label)
+
+        self._clear_layout(self.results_layout)
+        self._clear_layout(self.shopping_list_layout)
+
+        for index, meal in enumerate(meal_plan.meals, start=1):
+            self.results_layout.addWidget(
+                self._create_meal_card(index, meal, meal_plan)
+            )
+
+        if not meal_plan.spare_meals:
+            empty_swaps = QLabel("No alternative meals are available to swap in.")
+            empty_swaps.setObjectName("emptyState")
+            self.results_layout.addWidget(empty_swaps)
+
+        notes = get_plan_notes(meal_plan)
+        if notes:
+            notes_card = QFrame()
+            notes_card.setObjectName("planNotesCard")
+            notes_layout = QVBoxLayout(notes_card)
+            notes_title = QLabel("Plan notes")
+            notes_title.setObjectName("sectionTitle")
+            notes_layout.addWidget(notes_title)
+            for note in notes:
+                note_label = QLabel(note)
+                note_label.setWordWrap(True)
+                notes_layout.addWidget(note_label)
+            self.results_layout.addWidget(notes_card)
+        self.results_layout.addStretch()
+        self._render_shopping_list(meal_plan.shopping_list, total)
+
+
+    def _create_meal_card(self, index, meal, meal_plan):
+        card = QFrame()
+        card.setObjectName("dashboardCard")
+        card_layout = QVBoxLayout(card)
+        card_layout.setContentsMargins(20, 16, 20, 16)
+        card_layout.setSpacing(12)
+
+        number = QLabel(f"MEAL {index}")
+        number.setObjectName("mealNumber")
+        card_layout.addWidget(number)
+
+        meal_title = QLabel(meal.name.title())
+        meal_title.setObjectName("mealTitle")
+        meal_title.setWordWrap(True)
+        card_layout.addWidget(meal_title)
+
+        ingredients = list(getattr(meal, "ingredients", []))
+        ingredient_names = [
+            self._ingredient_name(ingredient)
+            for ingredient in ingredients
+            if self._ingredient_name(ingredient)
+        ]
+        preview = QLabel(
+            ", ".join(name.title() for name in ingredient_names)
+            if ingredient_names
+            else "Ingredient details unavailable"
+        )
+        preview.setObjectName("mealIngredientPreview")
+        preview.setWordWrap(True)
+        card_layout.addWidget(preview)
+
+        separator = QFrame()
+        separator.setFrameShape(QFrame.Shape.HLine)
+        separator.setObjectName("mealCardSeparator")
+        card_layout.addWidget(separator)
+
+        details = QWidget()
+        details_layout = QVBoxLayout(details)
+        details_layout.setContentsMargins(0, 0, 0, 0)
+        details_layout.setSpacing(8)
+        if ingredients:
+            for ingredient in ingredients:
+                details_layout.addWidget(self._create_ingredient_row(ingredient))
+        else:
+            details_layout.addWidget(
+                QLabel("Ingredient details are not available for this meal.")
+            )
+        details.hide()
+
+        actions = QHBoxLayout()
+        view_button = QPushButton("View ingredients")
+        view_button.setObjectName("linkButton")
+        view_button.setCheckable(True)
+        view_button.toggled.connect(
+            lambda expanded, panel=details, button=view_button:
+                self._toggle_ingredient_details(expanded, panel, button)
+        )
+        actions.addWidget(view_button)
+        actions.addStretch()
+
+        swap_button = QPushButton("Swap meal")
+        swap_button.setObjectName("secondaryButton")
+        can_swap = (
+            bool(meal_plan.spare_meals)
+            and self._meal_swapper is not None
+            and not self._plan_saved
+            and not getattr(self, "_mock_mode_active", False)
+        )
+        swap_button.setEnabled(can_swap)
+        if not meal_plan.spare_meals:
+            swap_button.setToolTip("No alternative meals are available.")
+        elif self._meal_swapper is None:
+            swap_button.setToolTip("Meal swapping is unavailable.")
+        elif self._plan_saved:
+            swap_button.setToolTip("The final plan has already been saved.")
+        swap_button.clicked.connect(
+            lambda _checked=False, meal_index=index - 1:
+                self._swap_meal(meal_index)
+        )
+        actions.addWidget(swap_button)
+        card_layout.addLayout(actions)
+        card_layout.addWidget(details)
+        return card
+
+
+    def _create_ingredient_row(self, ingredient):
+        row = QFrame()
+        row.setObjectName("ingredientDetailRow")
+        row_layout = QHBoxLayout(row)
+        row_layout.setContentsMargins(10, 8, 10, 8)
+
+        name = self._ingredient_name(ingredient)
+        product = self._ingredient_value(ingredient, "product")
+        price = self._ingredient_value(ingredient, "estimated_price_sgd")
+
+        labels = QVBoxLayout()
+        name_label = QLabel(name.title() if name else "Ingredient")
+        name_label.setObjectName("ingredientName")
+        labels.addWidget(name_label)
+        if product:
+            product_label = QLabel(product)
+            product_label.setObjectName("ingredientProduct")
+            product_label.setWordWrap(True)
+            labels.addWidget(product_label)
+        row_layout.addLayout(labels, 1)
+
+        if isinstance(price, (int, float)):
+            price_label = QLabel(f"${price:.2f}")
+            price_label.setObjectName("ingredientPrice")
+            row_layout.addWidget(price_label)
+        return row
+
+
+    @staticmethod
+    def _ingredient_value(ingredient, field):
+        if isinstance(ingredient, dict):
+            return ingredient.get(field)
+        return getattr(ingredient, field, None)
+
+
+    def _ingredient_name(self, ingredient):
+        name = self._ingredient_value(ingredient, "name")
+        return name if isinstance(name, str) else ""
+
+
+    @staticmethod
+    def _toggle_ingredient_details(expanded, panel, button):
+        panel.setVisible(expanded)
+        button.setText("Hide ingredients" if expanded else "View ingredients")
+
+
+    def _render_shopping_list(self, shopping_items, total):
+        self.shopping_total_label.setText(
+            f"Estimated total: ${total:.2f}"
+        )
+        self.shopping_checkboxes = []
+
+        if not shopping_items:
+            empty_state = QLabel(
+                "Nothing to buy. Your ingredients are covered by your pantry."
+            )
+            empty_state.setObjectName("emptyState")
+            self.shopping_list_layout.addWidget(empty_state)
+            self.shopping_progress_label.setText("0 items to buy")
+            self.shopping_list_layout.addStretch()
+            return
+
+        for item in shopping_items:
+            card = QFrame()
+            card.setObjectName("shoppingItemCard")
+            row_layout = QHBoxLayout(card)
+            row_layout.setContentsMargins(16, 12, 16, 12)
+
+            checkbox = QCheckBox(item.name.title())
+            checkbox.setObjectName("shoppingItemCheck")
+            checkbox.setAccessibleDescription(item.product)
+            checkbox.toggled.connect(self._update_shopping_progress)
+            self.shopping_checkboxes.append(checkbox)
+            row_layout.addWidget(checkbox, 1)
+
+            product = QLabel(item.product)
+            product.setObjectName("shoppingProduct")
+            product.setWordWrap(True)
+            row_layout.addWidget(product, 2)
+
+            price = QLabel(f"${item.estimated_price_sgd:.2f}")
+            price.setObjectName("ingredientPrice")
+            row_layout.addWidget(price)
+            self.shopping_list_layout.addWidget(card)
+
+        self.shopping_list_layout.addStretch()
+        self._update_shopping_progress()
+
+
+    def _update_shopping_progress(self):
+        total = len(self.shopping_checkboxes)
+        checked = sum(item.isChecked() for item in self.shopping_checkboxes)
+        self.shopping_progress_label.setText(
+            f"{checked} of {total} items checked"
+        )
+
+
+    @staticmethod
+    def _clear_layout(layout):
+        while layout.count():
+            item = layout.takeAt(0)
+            widget = item.widget()
+            if widget:
+                widget.deleteLater()
+
+
+    def _swap_meal(self, meal_index):
+        if (
+            self._current_meal_plan is None
+            or self._meal_swapper is None
+            or self._plan_saved
+        ):
+            return
+
+        updated_plan = self._meal_swapper.swap(
+            self._current_meal_plan,
+            meal_index,
+        )
+        if updated_plan is None:
+            QMessageBox.information(
+                self,
+                "No suitable replacement",
+                "No other meal fits your budget and dietary requirements.",
+            )
+            return
+
+        self._current_meal_plan = updated_plan
+        self._render_current_plan()
+
+
+    def save_current_plan(self):
+        if self._current_meal_plan is None:
+            return False
+        if self._plan_saved:
+            return True
+        if getattr(self, "_mock_mode_active", False):
+            QMessageBox.information(self, "Demo mode", "Saving is disabled for mock plans.")
+            return False
+        if self._meal_plan_service is None:
+            QMessageBox.critical(
+                self,
+                "Could not save meal plan",
+                "Meal plan saving is unavailable.",
+            )
+            return False
+
+        try:
+            self._meal_plan_service.save_plan(self._current_meal_plan)
+        except (OSError, RuntimeError, ValueError, sqlite3.Error) as error:
+            QMessageBox.critical(
+                self,
+                "Could not save meal plan",
+                str(error),
+            )
+            return False
+
+        self._plan_saved = True
+        self.save_plan_button.setText("Plan Saved")
+        self.save_plan_button.setEnabled(False)
+        self.save_status_label.setText("Your final meal plan was saved to history.")
+        self._render_current_plan()
+        return True
+
+

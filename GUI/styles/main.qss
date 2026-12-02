@@ -1,0 +1,67 @@
+/* Main application */
+QMainWindow {
+    background-color: #F7F9FC;
+}
+
+/* Sidebar */
+QFrame#sidebar {
+    background-color: #1E293B;
+}
+
+QLabel#logo {
+    color: #F8FAFC;
+    font-size: 23px;
+    font-weight: bold;
+}
+
+/* Navigation */
+QPushButton#navButton {
+    background-color: transparent;
+    color: #D5DCE7;
+    border: none;
+    border-radius: 10px;
+    text-align: left;
+    padding: 12px 16px;
+    font-size: 16px;
+}
+
+QPushButton#navButton:checked {
+    background-color: #3B485E;
+    color: white;
+    font-weight: bold;
+}
+
+/* Page headings */
+QLabel#pageTitle {
+    color: #111827;
+    font-size: 30px;
+    font-weight: bold;
+}
+
+QLabel#subtitle {
+    color: #64748B;
+    font-size: 17px;
+}
+
+/* Cards */
+QFrame#dashboardCard {
+    background-color: white;
+    border: 1px solid #DCE3ED;
+    border-radius: 16px;
+}
+
+/* Primary buttons */
+QPushButton#greenButton {
+    background-color: #27803C;
+    color: white;
+    border: none;
+    border-radius: 10px;
+    padding: 12px 20px;
+    min-height: 28px;
+    font-size: 16px;
+    font-weight: bold;
+}
+
+QPushButton#greenButton:hover {
+    background-color: #216E34;
+}

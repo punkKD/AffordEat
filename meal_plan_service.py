@@ -1,0 +1,46 @@
+from Data.DataManager import DataManager
+from Logic.logic_manager import LogicManager
+from Meals.meal_plan import MealPlan
+from Meals.meal_plan_request import MealPlanRequest
+
+
+# the steps shared by the terminal and the GUI to turn a request into a meal plan:
+# apply the saved diet and allergies, ask the AI, then apply the business rules
+class MealPlanService:
+    def __init__(self, ai_manager, logic_manager: LogicManager, data_manager: DataManager,
+                 profile_store=None):
+        self.__ai_manager = ai_manager
+        self.__logic_manager = logic_manager
+        self.__data_manager = data_manager
+        self.__profile_store = profile_store
+
+    # persist=False lets the caller save later, e.g. after the user swaps meals
+    def generate_plan(self, request: MealPlanRequest, *, persist: bool = True) -> MealPlan:
+        if self.__profile_store is not None:
+            request = self.__profile_store.apply_to(request)
+
+        ai_result = self.__ai_manager.generate_meal_plan(
+            {
+                "weekly_grocery_budget_sgd": request.budget,
+                "number_of_meals": request.number_of_meals,
+                "ingredients_at_home": request.ingredients_at_home,
+                "dietary_requirements": request.dietary_requirements,
+                "allergies": request.allergies,
+            }
+        )
+        meal_plan = self.__logic_manager.build_final_meal_plan(
+            ai_result.get("meals", []),
+            request,
+        )
+        if not meal_plan.meals:
+            raise RuntimeError("No suitable meals were found. Please try again.")
+
+        if persist:
+            self.save_plan(meal_plan)
+        return meal_plan
+
+    def save_plan(self, meal_plan: MealPlan) -> None:
+        self.__data_manager.save_plan(meal_plan)
+
+    def close(self) -> None:
+        self.__ai_manager.close()

@@ -1,0 +1,228 @@
+import sqlite3
+
+
+from PySide6.QtWidgets import (
+    QWidget, QVBoxLayout,
+    QStackedWidget,
+    QMessageBox
+)
+from GUI.components.app_message_box import AppMessageBox
+from GUI.workers.meal_plan_worker import MealPlanWorker
+from Meals.meal_plan_request import MealPlanRequest
+from Meals.meal_plan_validator import MealPlanValidator
+from Profile.user_profile import UserProfile
+
+
+from GUI.pages.planning_mode_page import PlanningModeMixin
+from GUI.pages.meal_form_page import MealFormMixin
+from GUI.pages.meal_results_page import MealResultsMixin
+from GUI.styles.apply_theme import apply_theme
+class MealPlannerPage(PlanningModeMixin, MealFormMixin, MealResultsMixin, QWidget):
+    DIETARY_OPTIONS = MealPlanValidator.DIETARY_OPTIONS
+    MODE_PAGE = 0
+    ONE_SENTENCE_PAGE = 1
+    FORM_PAGE = 2
+    RESULTS_PAGE = 3
+
+    def __init__(
+        self,
+        meal_plan_service,
+        pantry_manager=None,
+        data_manager=None,
+        prompt_parser=None,
+        meal_swapper=None,
+        profile_store=None,
+    ):
+        super().__init__()
+        self._meal_plan_service = meal_plan_service
+        self._pantry_manager = pantry_manager
+        self._data_manager = data_manager
+        self._prompt_parser = prompt_parser
+        self._meal_swapper = meal_swapper
+        self._profile_store = profile_store   # saved diet and allergies
+        self._worker = None
+        self._parser_worker = None
+        self._current_meal_plan = None
+        self._plan_saved = False
+        self._request_budget = None
+        self._validated_ingredients = None
+        self._validated_ingredients_text = None
+        self._confirm_one_sentence_request = False
+        self._one_sentence_errors = []
+
+        self._stack = QStackedWidget()
+        self._form_steps = QStackedWidget()
+        self._form_steps.setObjectName("formSteps")
+        self.dietary_buttons = {}
+
+        main_layout = QVBoxLayout(self)
+        main_layout.setContentsMargins(32, 28, 32, 28)
+        main_layout.addWidget(self._stack)
+
+        self._build_mode_selection()
+        self._build_one_sentence_input()
+        self._build_form()
+        self._build_results()
+        apply_theme(self)
+
+
+    def generate_meal_plan(self):
+        if self.is_generating:
+            return
+        try:
+            budget = self._read_budget()
+        except ValueError as error:
+            self._stack.setCurrentIndex(self.FORM_PAGE)
+            self._go_to_step(0)
+            self._show_validation_error(str(error))
+            return
+
+        meals = self.meals_input.value()
+        try:
+            MealPlanValidator.validate_number_of_meals(meals)
+        except ValueError as error:
+            self._stack.setCurrentIndex(self.FORM_PAGE)
+            self._go_to_step(1)
+            self._show_validation_error(str(error))
+            return
+
+        ingredients = self._get_ingredients()
+        if ingredients is None:
+            self._stack.setCurrentIndex(self.FORM_PAGE)
+            self._form_steps.setCurrentIndex(2)
+            return
+
+        ingredients = self._merge_selected_pantry_ingredients(ingredients)
+
+        try:
+            dietary_requirements = self._get_dietary_requirements()
+        except ValueError as error:
+            self._stack.setCurrentIndex(self.FORM_PAGE)
+            self._go_to_step(3)
+            self._show_validation_error(str(error))
+            return
+
+        request = MealPlanRequest(budget, meals, ingredients, dietary_requirements)
+        if self._confirm_one_sentence_request:
+            answer = AppMessageBox.question(
+                self,
+                "Confirm meal plan details",
+                self._format_request_summary(request),
+                QMessageBox.StandardButton.Yes
+                | QMessageBox.StandardButton.No,
+                QMessageBox.StandardButton.Yes,
+            )
+            if answer != QMessageBox.StandardButton.Yes:
+                self._one_sentence_errors = []
+                self.status_label.setText(
+                    "Review or update your preferences, then generate the plan."
+                )
+                return
+            self._confirm_one_sentence_request = False
+
+        # the diet chosen here becomes the saved diet, used for every later plan too
+        self._remember_dietary_requirements(dietary_requirements)
+        self._start_generation(request)
+
+
+    def _format_request_summary(self, request):
+        ingredients = ", ".join(request.ingredients_at_home) or "None"
+        dietary = ", ".join(
+            self.DIETARY_OPTIONS.get(code, code)
+            for code in request.dietary_requirements
+        ) or "None"
+        return (
+            "Please confirm these details:\n\n"
+            f"Weekly budget: ${request.budget:.2f} SGD\n"
+            f"Number of meals: {request.number_of_meals}\n"
+            f"Ingredients at home: {ingredients}\n"
+            f"Dietary requirements: {dietary}\n"
+            f"Allergies: {self._saved_allergies_text()}"
+            + (
+                "\n\nNote: " + " ".join(self._one_sentence_errors)
+                if self._one_sentence_errors
+                else ""
+            )
+        )
+
+
+    # ---------- saved diet and allergies ----------
+
+    def _saved_profile(self):
+        if self._profile_store is None:
+            return None
+        try:
+            return self._profile_store.load()
+        except sqlite3.Error:
+            return None
+
+    # used to pre-fill the dietary step
+    def _saved_dietary_requirements(self):
+        profile = self._saved_profile()
+        return profile.dietary_requirements if profile is not None else []
+
+    def _saved_allergies_text(self):
+        profile = self._saved_profile()
+        return profile.describe_allergies() if profile is not None else "No allergies"
+
+    def _remember_dietary_requirements(self, dietary_requirements):
+        if self._profile_store is None:
+            return
+        profile = self._saved_profile()
+        if profile is not None and profile.dietary_requirements == dietary_requirements:
+            return
+        updated = (profile or UserProfile()).with_dietary_requirements(dietary_requirements)
+        try:
+            self._profile_store.save(updated)
+        except sqlite3.Error as error:
+            QMessageBox.warning(self, "Diet not saved",
+                                f"Your diet could not be saved for next time: {error}")
+
+
+    def _start_generation(self, request):
+        self._request_budget = request.budget
+        self._mock_mode_active = False
+        self.generate_button.setEnabled(False)
+        self.status_label.setText("Generating your meal plan. Please wait...")
+
+        self._worker = MealPlanWorker(
+            self._meal_plan_service,
+            request,
+            persist=False,
+        )
+        self._worker.plan_ready.connect(self._show_plan)
+        self._worker.failed.connect(self._show_error)
+        self._worker.finished.connect(self._generation_finished)
+        self._worker.start()
+
+
+    def _show_error(self, message):
+        self.status_label.setText("Could not generate the meal plan.")
+        QMessageBox.critical(self, "Meal Plan Error", message)
+
+
+    def _generation_finished(self):
+        self.generate_button.setEnabled(True)
+        self._worker = None
+
+
+    @property
+    def is_generating(self):
+        return self._worker is not None and self._worker.isRunning()
+
+
+    @property
+    def is_parsing(self):
+        return self._parser_worker is not None and self._parser_worker.isRunning()
+
+
+    @property
+    def is_busy(self):
+        return self.is_generating or self.is_parsing
+
+
+    @property
+    def has_unsaved_plan(self):
+        return self._current_meal_plan is not None and not self._plan_saved
+
+

@@ -1,0 +1,644 @@
+from PySide6.QtCore import Qt
+
+from PySide6.QtWidgets import (
+    QWidget, QVBoxLayout, QHBoxLayout, QGridLayout, QLabel,
+    QSlider, QPushButton, QLineEdit, QFrame,
+    QScrollArea, QProgressBar, QMessageBox, QCheckBox, QDialog
+)
+
+from GUI.dialogs.pantry_item_dialog import PantryItemDialog
+from IO.ingredient_input import parse_ingredients
+from Meals.meal_plan_validator import MealPlanValidator
+from Pantry.ingredient_name_matcher import IngredientNameMatcher
+
+
+
+class MealFormMixin:
+    def _clear_form(self):
+        self.budget_input.clear()
+        self.meals_input.setValue(0)
+        self.ingredients_input.clear()
+        self._invalidate_ingredients("")
+        self._set_dietary_buttons(self._saved_dietary_requirements())
+        for _, checkbox in self.pantry_checkboxes:
+            checkbox.setChecked(True)
+        self.status_label.clear()
+        self._one_sentence_errors = []
+
+
+    # reusing a past plan: its budget, meals and ingredients, but the diet saved now
+    def _fill_form(self, request):
+        self._fill_form_values({
+            "budget": request.budget,
+            "number_of_meals": request.number_of_meals,
+            "ingredients_at_home": request.ingredients_at_home,
+            "dietary_requirements": self._saved_dietary_requirements(),
+        })
+
+
+    def _fill_form_values(self, values):
+        budget = values["budget"]
+        self.budget_input.setText("" if budget is None else str(budget))
+
+        meals = values["number_of_meals"]
+        self.meals_input.setValue(
+            meals if isinstance(meals, int) and 1 <= meals <= 21 else 0
+        )
+
+        ingredients = values["ingredients_at_home"]
+        self.ingredients_input.setText(", ".join(ingredients) or "none")
+        for _, checkbox in self.pantry_checkboxes:
+            checkbox.setChecked(True)
+
+        self._set_dietary_buttons(values["dietary_requirements"])
+        self._invalidate_ingredients(self.ingredients_input.text())
+
+
+    def _set_dietary_buttons(self, dietary_requirements):
+        for code, button in self.dietary_buttons.items():
+            button.setChecked(code in dietary_requirements)
+        self.no_restrictions_button.setChecked(not dietary_requirements)
+
+
+    def _build_form(self):
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        layout.setSpacing(18)
+
+        title = QLabel("Plan Your Meals")
+        title.setObjectName("pageTitle")
+        layout.addWidget(title)
+
+        subtitle = QLabel("Tell us your preferences to create your personalized meal plan.")
+        subtitle.setObjectName("subtitle")
+        subtitle.setWordWrap(True)
+        layout.addWidget(subtitle)
+
+        self.step_label = QLabel("Step 1 of 4")
+        self.step_label.setObjectName("stepLabel")
+        layout.addWidget(self.step_label)
+
+        self.step_progress = QProgressBar()
+        self.step_progress.setRange(0, 4)
+        self.step_progress.setValue(1)
+        self.step_progress.setTextVisible(False)
+        layout.addWidget(self.step_progress)
+
+        card = QFrame()
+        card.setObjectName("dashboardCard")
+        card_layout = QVBoxLayout(card)
+        card_layout.setContentsMargins(30, 30, 30, 30)
+        card_layout.setSpacing(18)
+        card_layout.addWidget(self._form_steps)
+        layout.addWidget(card)
+
+        self.status_label = QLabel()
+        self.status_label.setWordWrap(True)
+        self.status_label.setObjectName("formError")
+        layout.addWidget(self.status_label)
+        layout.addStretch()
+
+        self._build_budget_step()
+        self._build_meals_step()
+        self._build_ingredients_step()
+        self._build_dietary_step()
+        self._form_steps.currentChanged.connect(self._update_progress)
+        self._stack.addWidget(page)
+
+
+    def _create_step(self, question, description):
+        page = QWidget()
+        layout = QVBoxLayout(page)
+
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(12)
+        layout.setAlignment(Qt.AlignmentFlag.AlignTop)
+
+        question_label = QLabel(question)
+        question_label.setObjectName("questionTitle")
+        question_label.setWordWrap(True)
+        layout.addWidget(question_label)
+
+        description_label = QLabel(description)
+        description_label.setObjectName("questionDescription")
+        description_label.setWordWrap(True)
+        layout.addWidget(description_label)
+
+        return page, layout
+
+
+    def _add_navigation(self, layout, next_text, next_callback,
+                         previous_step=None, next_button=None,
+                         back_to_mode=False):
+        navigation = QHBoxLayout()
+        navigation.setSpacing(12)
+        if previous_step is not None:
+            back_button = QPushButton("Back")
+            back_button.setObjectName("secondaryButton")
+            back_button.clicked.connect(
+                lambda checked=False, index=previous_step: self._go_to_step(index)
+            )
+            navigation.addWidget(back_button)
+        elif back_to_mode:
+            back_button = QPushButton("Change planning method")
+            back_button.setObjectName("secondaryButton")
+            back_button.clicked.connect(
+                lambda: self._stack.setCurrentIndex(self.MODE_PAGE)
+            )
+            navigation.addWidget(back_button)
+        navigation.addStretch()
+
+        if next_button is None:
+            next_button = QPushButton(next_text)
+        next_button.setObjectName("greenButton")
+        next_button.clicked.connect(next_callback)
+        navigation.addWidget(next_button)
+        layout.addLayout(navigation)
+        return next_button
+
+
+    def _build_budget_step(self):
+        page, layout = self._create_step(
+            "What is your weekly grocery budget?",
+            "Enter the amount you would like to spend on groceries this week. Minimum $5 SGD.",
+        )
+        self.budget_input = QLineEdit()
+        self.budget_input.setPlaceholderText("e.g. 50.00")
+        self.budget_input.setMinimumHeight(48)
+        layout.addWidget(self.budget_input)
+        self._add_navigation(
+            layout,
+            "Continue",
+            self._advance_from_budget,
+            back_to_mode=True,
+        )
+        self._form_steps.addWidget(page)
+
+
+    def _read_budget(self):
+        text = self.budget_input.text().strip()
+        try:
+            budget = float(text)
+        except ValueError:
+            raise ValueError("Enter a valid budget, e.g. 50 or 50.25.") from None
+        MealPlanValidator.validate_budget(budget)
+        return budget
+
+
+    def _advance_from_budget(self):
+        try:
+            self._read_budget()
+        except ValueError as error:
+            self._show_validation_error(str(error))
+            return
+        self._go_to_step(1)
+
+
+    def _build_meals_step(self):
+        page, layout = self._create_step(
+            "How many meals would you like?",
+            "Choose the number of meals to include in your meal plan (1–21).",
+        )
+        self.meals_value_label = QLabel("Choose number of meals")
+        self.meals_value_label.setObjectName("summaryValue")
+        self.meals_value_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        layout.addWidget(self.meals_value_label)
+
+        self.meals_input = QSlider(Qt.Orientation.Horizontal)
+        self.meals_input.setRange(0, 21)
+        self.meals_input.setValue(0)
+        self.meals_input.setSingleStep(1)
+        self.meals_input.setPageStep(3)
+        self.meals_input.setTickPosition(QSlider.TickPosition.TicksBelow)
+        self.meals_input.setTickInterval(5)
+        self.meals_input.setMinimumHeight(40)
+        self.meals_input.valueChanged.connect(self._update_meal_count_label)
+        layout.addWidget(self.meals_input)
+
+        range_labels = QHBoxLayout()
+        range_labels.addWidget(QLabel("1 meal"))
+        range_labels.addStretch()
+        range_labels.addWidget(QLabel("21 meals"))
+        layout.addLayout(range_labels)
+
+        self._add_navigation(layout, "Continue", self._advance_from_meals, previous_step=0)
+        self._form_steps.addWidget(page)
+
+
+    def _update_meal_count_label(self, value):
+        if value == 0:
+            self.meals_value_label.setText("Choose number of meals")
+        elif value == 1:
+            self.meals_value_label.setText("1 meal")
+        else:
+            self.meals_value_label.setText(f"{value} meals")
+
+
+    def _advance_from_meals(self):
+        try:
+            MealPlanValidator.validate_number_of_meals(self.meals_input.value())
+        except ValueError as error:
+            self._show_validation_error(str(error))
+            return
+        self._go_to_step(2)
+
+
+    def _build_ingredients_step(self):
+        page, layout = self._create_step(
+            "What ingredients do you have at home?",
+            "Enter ingredients separated by commas, or type 'none' if you don't have any.",
+        )
+        self.ingredients_input = QLineEdit()
+        self.ingredients_input.setPlaceholderText("e.g. rice, eggs, garlic or none")
+        self.ingredients_input.setMinimumHeight(48)
+        self.ingredients_input.textChanged.connect(self._invalidate_ingredients)
+        layout.addWidget(self.ingredients_input)
+
+        hint = QLabel("Use letters, spaces, hyphens, and apostrophes in ingredient names.")
+        hint.setObjectName("questionDescription")
+        hint.setWordWrap(True)
+        layout.addWidget(hint)
+        self._form_steps.addWidget(page)
+
+        pantry_label = QLabel("Select ingredients from My Pantry to include:")
+        pantry_label.setObjectName("questionDescription")
+        layout.addWidget(pantry_label)
+
+        self.pantry_checklist_area = QScrollArea()
+        self.pantry_checklist_area.setObjectName("pantryChecklistArea")
+        self.pantry_checklist_area.setWidgetResizable(True)
+        self.pantry_checklist_area.setFrameShape(QFrame.Shape.NoFrame)
+        self.pantry_checklist_area.setMaximumHeight(180)
+
+        self.pantry_checklist_widget = QWidget()
+        self.pantry_checklist_widget.setObjectName("pantryChecklistContent")
+        self.pantry_checklist_layout = QVBoxLayout(self.pantry_checklist_widget)
+        self.pantry_checklist_layout.setContentsMargins(0, 0, 0, 0)
+        self.pantry_checklist_layout.setSpacing(6)
+        self.pantry_checklist_area.setWidget(self.pantry_checklist_widget)
+        layout.addWidget(self.pantry_checklist_area)
+
+        self.pantry_checkboxes = []
+
+        self._refresh_pantry_checklist()
+        self._add_navigation(layout, "Continue", self._advance_from_ingredients, previous_step=1)
+
+
+    def _invalidate_ingredients(self, _text):
+        self._validated_ingredients = None
+        self._validated_ingredients_text = None
+
+
+    def _get_ingredients(self):
+        text = self.ingredients_input.text().strip()
+        if self._validated_ingredients is not None and text == self._validated_ingredients_text:
+            return list(self._validated_ingredients)
+
+        # The original CLI uses this same parser. Keep its recognition rules.
+        try:
+            ingredients, unrecognized = parse_ingredients(text or "none")
+        except ValueError as error:
+            self._show_validation_error(str(error))
+            return None
+
+        for item in unrecognized:
+            answer = QMessageBox.question(
+                self,
+                "Unrecognized Ingredient",
+                f"'{item}' is not an ingredient we recognize. Keep it anyway?",
+                QMessageBox.StandardButton.Yes
+                | QMessageBox.StandardButton.No
+                | QMessageBox.StandardButton.Cancel,
+                QMessageBox.StandardButton.Yes,
+            )
+            if answer == QMessageBox.StandardButton.Cancel:
+                return None
+            if answer == QMessageBox.StandardButton.No:
+                self._show_validation_error(
+                    f"'{item}' was not kept. Please update your ingredient list and try again."
+                )
+                return None
+
+        self._validated_ingredients = list(ingredients)
+        self._validated_ingredients_text = text
+        return list(ingredients)
+
+
+    def _refresh_pantry_checklist(self):
+        previous_selection = {
+            self._pantry_item_selection_key(item): checkbox.isChecked()
+            for item, checkbox in self.pantry_checkboxes
+        }
+        self._clear_pantry_checklist()
+
+        if self._pantry_manager is None:
+            self._show_pantry_checklist_status("Pantry is unavailable.")
+            return
+
+        try:
+            self._pantry_manager.load()
+
+            items = [
+                item
+                for item in self._pantry_manager.items
+                if not item.is_expired()
+            ]
+
+        except Exception as error:
+            self._show_pantry_checklist_status(f"Unable to load pantry: {error}")
+            return
+
+        if not items:
+            self._show_pantry_checklist_status(
+                "Your pantry has no usable ingredients."
+            )
+            return
+
+        for item in items:
+            quantity = f"{item.quantity:g}"
+            unit = f" {item.unit}" if item.unit else ""
+            expiry = (
+                item.expiry_date.isoformat()
+                if item.expiry_date
+                else "No expiry date"
+            )
+            checkbox = QCheckBox(
+                f"{item.name.title()} ({quantity}{unit}) - {expiry}"
+            )
+            checkbox.setObjectName("pantryIngredientCheck")
+            checkbox.setChecked(
+                previous_selection.get(
+                    self._pantry_item_selection_key(item), True
+                )
+            )
+            self.pantry_checklist_layout.addWidget(checkbox)
+            self.pantry_checkboxes.append((item, checkbox))
+
+
+    def _clear_pantry_checklist(self):
+        while self.pantry_checklist_layout.count():
+            layout_item = self.pantry_checklist_layout.takeAt(0)
+            widget = layout_item.widget()
+            if widget is not None:
+                widget.deleteLater()
+        self.pantry_checkboxes = []
+
+
+    def _show_pantry_checklist_status(self, message):
+        status = QLabel(message)
+        status.setObjectName("pantryChecklistStatus")
+        status.setWordWrap(True)
+        self.pantry_checklist_layout.addWidget(status)
+
+
+    @staticmethod
+    def _pantry_item_selection_key(item):
+        if item.item_id is not None:
+            return ("id", item.item_id)
+        return (
+            "item",
+            IngredientNameMatcher.normalise(item.name),
+            item.unit,
+            item.expiry_date,
+        )
+
+
+    def _merge_selected_pantry_ingredients(self, ingredients):
+        merged = list(ingredients)
+        included = {
+            IngredientNameMatcher.normalise(name)
+            for name in merged
+        }
+        for item, checkbox in self.pantry_checkboxes:
+            name_key = IngredientNameMatcher.normalise(item.name)
+            if checkbox.isChecked() and name_key not in included:
+                merged.append(item.name)
+                included.add(name_key)
+        return merged
+
+
+    def _save_new_ingredients(self, ingredient_names):
+        if self._pantry_manager is None:
+            return True
+        try:
+            self._pantry_manager.load()
+        except Exception as error:
+            QMessageBox.warning(
+                self,
+                "Pantry error",
+                f"Could not load pantry:\n{error}",
+            )
+            return False
+
+        for name in ingredient_names:
+            name = name.strip()
+
+            if not name:
+                continue
+
+            dialog = PantryItemDialog(name, parent=self)
+
+            if dialog.exec() != QDialog.DialogCode.Accepted:
+                return False
+
+            try:
+                item = dialog.get_item()
+                self._pantry_manager.add_item(item)
+            except (ValueError, TypeError, OSError) as error:
+                QMessageBox.warning(
+                    self,
+                    "Could not save ingredient",
+                    f"Could not save {name}:\n{error}",
+                )
+                return False
+
+        self._refresh_pantry_checklist()
+        return True
+
+
+    def _advance_from_ingredients(self):
+        # Existing ingredient parsing and validation
+        ingredients = self._get_ingredients()
+
+        if ingredients is None:
+            return
+
+        # NEW: Prompt for details and save new ingredients
+        if not self._save_new_ingredients(ingredients):
+            return
+
+        # Existing navigation
+        self._form_steps.setCurrentIndex(3)
+
+
+    def _build_dietary_step(self):
+        page, layout = self._create_step(
+            "Any dietary requirements?",
+            "Select all that apply. Choose at most one main diet: "
+            "Vegetarian, Vegan or Pescatarian. Your choice is saved for future plans; "
+            "allergies are set under Diet & Allergies in the sidebar.",
+        )
+
+        groups = [
+            ("1. Main Diet — Choose up to one", ["vegetarian", "vegan", "pescatarian"]),
+            ("2. Religious Dietary Requirements", ["halal", "kosher"]),
+            ("3. Food Restrictions", ["gluten_free", "dairy_free", "egg_free"]),
+        ]
+
+        # QFrame + a separate heading avoids QGroupBox title/border overlap.
+        # A scroll area prevents the last step from being clipped on smaller screens.
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+
+        sections_widget = QWidget()
+        sections_layout = QVBoxLayout(sections_widget)
+        sections_layout.setContentsMargins(0, 4, 0, 4)
+        sections_layout.setSpacing(16)
+
+        for title, options in groups:
+            section = QFrame()
+            section.setObjectName("dietarySection")
+            section.setStyleSheet("""
+                QFrame#dietarySection {
+                    background-color: #FFFFFF;
+                    border: 1px solid #DCE5EF;
+                    border-radius: 10px;
+                }
+                QFrame#dietarySection QLabel {
+                    border: none;
+                    background: transparent;
+                }
+            """)
+            section_layout = QVBoxLayout(section)
+            section_layout.setContentsMargins(16, 16, 16, 16)
+            section_layout.setSpacing(12)
+
+            heading = QLabel(title)
+            heading.setObjectName("dietarySectionTitle")
+            heading.setStyleSheet("font-size: 15px; font-weight: 600; color: #1F2937;")
+            section_layout.addWidget(heading)
+
+            grid = QGridLayout()
+            grid.setContentsMargins(0, 0, 0, 0)
+            grid.setHorizontalSpacing(12)
+            grid.setVerticalSpacing(12)
+
+            columns = len(options)
+            for index, code in enumerate(options):
+                button = QPushButton(self.DIETARY_OPTIONS[code])
+                button.setCheckable(True)
+                button.setObjectName("dietaryCard")
+                button.setMinimumHeight(60)
+                button.setStyleSheet("""
+                    QPushButton#dietaryCard {
+                        background-color: #FFFFFF;
+                        color: #1F2937;
+                        border: 1px solid #DCE5EF;
+                        border-radius: 8px;
+                        padding: 10px;
+                        font-size: 14px;
+                    }
+                    QPushButton#dietaryCard:hover {
+                        background-color: #F0FDF4;
+                        border: 1px solid #22A05A;
+                    }
+                    QPushButton#dietaryCard:checked {
+                        background-color: #DCFCE7;
+                        color: #166534;
+                        border: 2px solid #22A05A;
+                        font-weight: 600;
+                    }
+                """)
+                grid.addWidget(button, index // columns, index % columns)
+                grid.setColumnStretch(index % columns, 1)
+                self.dietary_buttons[code] = button
+                # Capture the code; QPushButton.clicked otherwise supplies a bool.
+                button.clicked.connect(
+                    lambda checked=False, selected_code=code:
+                        self._update_dietary_selection(selected_code)
+                )
+
+            section_layout.addLayout(grid)
+            sections_layout.addWidget(section)
+
+        sections_layout.addStretch()
+        scroll.setWidget(sections_widget)
+        layout.addWidget(scroll, 1)
+
+        self.no_restrictions_button = QPushButton("No dietary restrictions")
+        self.no_restrictions_button.setObjectName("dietaryCard")
+        self.no_restrictions_button.setCheckable(True)
+        self.no_restrictions_button.setChecked(True)
+        self.no_restrictions_button.setMinimumHeight(48)
+        self.no_restrictions_button.setStyleSheet("""
+            QPushButton#dietaryCard {
+                background-color: #FFFFFF;
+                color: #1F2937;
+                border: 1px solid #DCE5EF;
+                border-radius: 8px;
+                padding: 10px;
+            }
+            QPushButton#dietaryCard:checked {
+                background-color: #DCFCE7;
+                color: #166534;
+                border: 2px solid #22A05A;
+                font-weight: 600;
+            }
+        """)
+        self.no_restrictions_button.clicked.connect(self._select_no_restrictions)
+        layout.addWidget(self.no_restrictions_button)
+
+        self.generate_button = QPushButton("Generate Meal Plan")
+        self._add_navigation(
+            layout, "Generate Meal Plan", self.generate_meal_plan,
+            previous_step=2, next_button=self.generate_button,
+        )
+        self._form_steps.addWidget(page)
+
+
+    def _select_no_restrictions(self):
+        self.no_restrictions_button.setChecked(True)
+        for button in self.dietary_buttons.values():
+            button.setChecked(False)
+        self.status_label.clear()
+
+
+    def _update_dietary_selection(self, selected_code):
+        if (selected_code in MealPlanValidator.MAIN_DIETS
+                and self.dietary_buttons[selected_code].isChecked()):
+            for code in MealPlanValidator.MAIN_DIETS:
+                if code != selected_code and code in self.dietary_buttons:
+                    self.dietary_buttons[code].setChecked(False)
+
+        has_selection = any(
+            button.isChecked() for button in self.dietary_buttons.values()
+        )
+        self.no_restrictions_button.setChecked(not has_selection)
+        self.status_label.clear()
+
+
+    def _get_dietary_requirements(self):
+        selected = [
+            code for code, button in self.dietary_buttons.items()
+            if button.isChecked()
+        ]
+        MealPlanValidator.validate_dietary_requirements(selected)
+        return selected
+
+
+    def _go_to_step(self, index):
+        self.status_label.clear()
+        self._form_steps.setCurrentIndex(index)
+
+
+    def _update_progress(self, index):
+        self.step_label.setText(f"Step {index + 1} of 4")
+        self.step_progress.setValue(index + 1)
+
+
+    def _show_validation_error(self, message):
+        self.status_label.setText(message)
+
+

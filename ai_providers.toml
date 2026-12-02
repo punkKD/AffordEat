@@ -1,0 +1,143 @@
+# AI providers used by Smart-Grocer.
+#
+# Each list is tried from top to bottom; if a provider fails or gives an unusable answer,
+# the next one is used. An entry is SKIPPED when its API key is not set in .env, so you
+# switch providers by adding or removing keys in .env. To change the order, add a new
+# service or turn one off, edit this file. No code changes are needed.
+#
+# Settings for every entry:
+#   name         shown in messages
+#   type         "openai" = any OpenAI-compatible API (OpenRouter, Groq, Together, Cerebras,
+#                DeepSeek, Mistral, OpenAI, a local Ollama or LM Studio server, ...)
+#                "gemini" = Google Gemini through the google-genai package
+#   model        default model ID
+#   model_env    optional .env variable that overrides `model`
+#   api_key_env  .env variable holding the API key (leave out for local servers)
+#   enabled      set to false to turn an entry off
+#
+# Extra settings for type = "openai":
+#   base_url         the service's OpenAI-compatible URL
+#   api              "chat" (default, works everywhere) or "responses"
+#   tools            server-side tools for api = "responses", e.g. Groq's browser_search
+#   json_mode        true asks the server to return a JSON object (api = "chat" only)
+#   timeout_seconds  how long to wait for an answer (default 60)
+#   headers          extra HTTP headers, e.g. { "X-Title" = "Smart-Grocer" } for OpenRouter
+#
+# Extra settings for [[vision]]:
+#   box_format       how the model writes boxes: "yxyx_1000" (Gemini), "xyxy_1000"
+#                    (Qwen3-VL) or "xyxy_pixels" (Qwen2.5-VL)
+#   attempts         tries per photo (default 2)
+#
+# Model IDs change often: check the provider's model list (e.g. openrouter.ai/models)
+# and set the *_MODEL variable in .env if a default below is no longer offered.
+
+
+# ---------- meal planning ----------
+
+# One key for hundreds of models (DeepSeek, Llama, Qwen, Claude, GPT, Gemini, ...).
+# Add ":online" to the model ID to let it search the web for current prices (extra cost).
+[[meal_planner]]
+name = "OpenRouter"
+type = "openai"
+base_url = "https://openrouter.ai/api/v1"
+api_key_env = "OPENROUTER_API_KEY"
+model = "deepseek/deepseek-chat-v3.1"
+model_env = "OPENROUTER_MODEL"
+json_mode = true
+timeout_seconds = 90
+
+# Groq with its browser_search tool, so it can look up current supermarket prices
+[[meal_planner]]
+name = "Groq"
+type = "openai"
+base_url = "https://api.groq.com/openai/v1"
+api_key_env = "GROQ_API_KEY"
+model = "openai/gpt-oss-20b"
+model_env = "GROQ_MODEL"
+api = "responses"
+tools = [{ type = "browser_search" }]
+
+[[meal_planner]]
+name = "Gemini"
+type = "gemini"
+api_key_env = "GEMINI_API_KEY"
+model = "gemini-3.1-flash-lite"
+model_env = "GEMINI_MODEL"
+
+# Free and private, runs on your own computer: install Ollama, run `ollama pull qwen2.5:7b`,
+# then set enabled = true. Put it first to prefer it over the online services.
+[[meal_planner]]
+name = "Ollama (local)"
+type = "openai"
+base_url = "http://localhost:11434/v1"
+model = "qwen2.5:7b"
+model_env = "OLLAMA_MODEL"
+json_mode = true
+timeout_seconds = 180
+enabled = false
+
+
+# ---------- reading a typed one-sentence request ----------
+# Only asked for the budget or meal count when the app's own text matching misses them,
+# so a small, fast model is enough. No web search needed.
+
+[[message_reader]]
+name = "Gemini"
+type = "gemini"
+api_key_env = "GEMINI_API_KEY"
+model = "gemini-3.1-flash-lite"
+model_env = "GEMINI_MODEL"
+
+[[message_reader]]
+name = "OpenRouter"
+type = "openai"
+base_url = "https://openrouter.ai/api/v1"
+api_key_env = "OPENROUTER_API_KEY"
+model = "deepseek/deepseek-chat-v3.1"
+model_env = "OPENROUTER_MODEL"
+json_mode = true
+
+[[message_reader]]
+name = "Groq"
+type = "openai"
+base_url = "https://api.groq.com/openai/v1"
+api_key_env = "GROQ_API_KEY"
+model = "openai/gpt-oss-20b"
+model_env = "GROQ_MODEL"
+json_mode = true
+
+
+# ---------- photo scanning ----------
+
+# Qwen3-VL is trained to locate objects, so its boxes are more accurate than general
+# chat models (Llama 4 can name items but is weaker at boxes)
+[[vision]]
+name = "OpenRouter Qwen-VL"
+type = "openai"
+base_url = "https://openrouter.ai/api/v1"
+api_key_env = "OPENROUTER_API_KEY"
+model = "qwen/qwen3-vl-235b-a22b-instruct"
+model_env = "OPENROUTER_VISION_MODEL"
+box_format = "xyxy_1000"
+attempts = 2
+timeout_seconds = 60
+
+# attempts and timeout come from GEMINI_VISION_ATTEMPTS / GEMINI_VISION_TIMEOUT_SECONDS
+[[vision]]
+name = "Gemini"
+type = "gemini"
+api_key_env = "GEMINI_API_KEY"
+model = "gemini-3.8-flash"
+model_env = "GEMINI_VISION_MODEL"
+
+# Local: `ollama pull qwen2.5vl:7b`, then set enabled = true
+[[vision]]
+name = "Ollama Qwen-VL (local)"
+type = "openai"
+base_url = "http://localhost:11434/v1"
+model = "qwen2.5vl:7b"
+model_env = "OLLAMA_VISION_MODEL"
+box_format = "xyxy_pixels"
+attempts = 1
+timeout_seconds = 180
+enabled = false

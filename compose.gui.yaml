@@ -1,0 +1,22 @@
+services:
+  smart-grocer-gui:
+    build:
+      context: .
+      dockerfile: Dockerfile.gui
+    image: smart-grocer-gui:latest
+    init: true
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      SMART_GROCER_DATA_DIR: /data
+      SMART_GROCER_SCAN_DIR: /app/scans
+    ports:
+      - "127.0.0.1:6080:6080"
+    volumes:
+      - history:/data
+      - ./scans:/app/scans
+
+volumes:
+  history:
+    name: smart-grocer-data

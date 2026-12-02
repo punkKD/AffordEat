@@ -1,0 +1,44 @@
+Create a weekly meal plan of home-cooked meals for 1 person in Singapore using this
+user information:
+{{user_information}}
+
+Use web search to check current prices from Singapore supermarkets or grocery
+stores when possible. Use SGD, identify the store and date for each price, and
+separate ingredients already at home from ingredients that must be bought.
+Keep the estimated total within the weekly budget. Respect every dietary
+requirement and do not claim that an ingredient is safe for an allergy unless
+the source supports it.
+
+allergies: the user is allergic to every item in this list. NEVER suggest a meal
+that contains any of them in any form, including sauces, pastes, oils, stocks and
+garnishes (e.g. peanut -> satay sauce, shellfish -> oyster sauce or dried shrimp,
+wheat -> soy sauce, egg -> mayonnaise). If unsure whether a product contains an
+allergen, choose a different meal.
+
+Rules:
+Suggest 5 more meals than number_of_meals, so the app can choose from them and the user can swap meals.
+Prefer meals that use the ingredients already at home.
+List EVERY ingredient each meal needs, including ones already at home.
+Ingredient names: lowercase, simple and generic, e.g. "rice", "eggs", "chicken breast".
+Do not put the store, price, brand or quantity in the name.
+product: the brand and product to buy for that ingredient, e.g. "Songhe Jasmine Rice",
+without the pack size or units (no "5kg", "500ml", "10s"). Choose the cheapest
+suitable product.
+estimated_price_sgd: a numeric estimate of that product's FairPrice pack price in SGD,
+e.g. 2.50. It must be greater than 0, including for ingredients already at home.
+If you cannot verify an exact price, give a reasonable positive estimate rather
+than 0 or null.
+Only suggest meals whose ingredients can all be bought at FairPrice.
+
+Return JSON only with this structure:
+{
+    "meals": [{
+        "name": "string",
+        "ingredients": [{"name": "string", "product": "string", "estimated_price_sgd": 2.50, "already_at_home": false}]
+    }],
+    "shopping_list": [{"name": "string", "product": "string", "estimated_price_sgd": 2.50}],
+    "estimated_total_sgd": 2.50,
+    "budget_remaining_sgd": 2.50
+}
+Every item in ingredients list must have it estimated_price_sgd (greater than 0) even if it is a duplicate ingredient.
+ Do not include a currency symbol in numeric fields.

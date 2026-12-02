@@ -1,0 +1,220 @@
+import sqlite3
+
+from PySide6.QtWidgets import (
+    QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QFrame,
+    QMessageBox, QTextEdit
+)
+
+from GUI.workers.prompt_parser_worker import PromptParserWorker
+from GUI.components.app_message_box import AppMessageBox
+
+
+class PlanningModeMixin:
+    def _build_mode_selection(self):
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        layout.setSpacing(18)
+
+        title = QLabel("Plan Your Meals")
+        title.setObjectName("pageTitle")
+        layout.addWidget(title)
+
+        subtitle = QLabel(
+            "Choose how you would like to provide your meal-planning preferences."
+        )
+        subtitle.setObjectName("subtitle")
+        subtitle.setWordWrap(True)
+        layout.addWidget(subtitle)
+
+        card = QFrame()
+        card.setObjectName("dashboardCard")
+        card_layout = QVBoxLayout(card)
+        card_layout.setContentsMargins(30, 30, 30, 30)
+        card_layout.setSpacing(16)
+
+        self.step_by_step_button = QPushButton("Plan step by step")
+        self.step_by_step_button.setObjectName("greenButton")
+        self.step_by_step_button.setMinimumHeight(52)
+        self.step_by_step_button.clicked.connect(self._choose_step_by_step)
+        card_layout.addWidget(self.step_by_step_button)
+
+        self.one_sentence_button = QPushButton("Describe your plan in one sentence")
+        self.one_sentence_button.setObjectName("secondaryButton")
+        self.one_sentence_button.setMinimumHeight(52)
+        self.one_sentence_button.clicked.connect(
+            lambda: self._stack.setCurrentIndex(self.ONE_SENTENCE_PAGE)
+        )
+        card_layout.addWidget(self.one_sentence_button)
+        layout.addWidget(card)
+        layout.addStretch()
+        self._stack.addWidget(page)
+
+
+    def _build_one_sentence_input(self):
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        layout.setSpacing(16)
+
+        title = QLabel("Describe Your Meal Plan")
+        title.setObjectName("pageTitle")
+        layout.addWidget(title)
+
+        description = QLabel(
+            "Include your weekly budget and how many meals you need. "
+            "You can also mention ingredients at home and dietary requirements."
+        )
+        description.setObjectName("subtitle")
+        description.setWordWrap(True)
+        layout.addWidget(description)
+
+        self.one_sentence_input = QTextEdit()
+        self.one_sentence_input.setPlaceholderText(
+            "For example: I have $40 for 5 dinners, I'm vegetarian, "
+            "and I already have eggs and rice."
+        )
+        self.one_sentence_input.setMinimumHeight(140)
+        layout.addWidget(self.one_sentence_input)
+
+        self.one_sentence_status = QLabel()
+        self.one_sentence_status.setObjectName("formError")
+        self.one_sentence_status.setWordWrap(True)
+        layout.addWidget(self.one_sentence_status)
+
+        navigation = QHBoxLayout()
+        back_button = QPushButton("Back")
+        back_button.setObjectName("secondaryButton")
+        back_button.clicked.connect(
+            lambda: self._stack.setCurrentIndex(self.MODE_PAGE)
+        )
+        navigation.addWidget(back_button)
+        navigation.addStretch()
+
+        self.parse_message_button = QPushButton("Review Message")
+        self.parse_message_button.setObjectName("greenButton")
+        self.parse_message_button.clicked.connect(self._parse_one_sentence)
+        navigation.addWidget(self.parse_message_button)
+        layout.addLayout(navigation)
+        layout.addStretch()
+        self._stack.addWidget(page)
+
+
+    def _choose_step_by_step(self):
+        self._clear_form()
+        if self._data_manager is not None:
+            try:
+                past_data = self._data_manager.get_past_data()
+            except (OSError, RuntimeError, ValueError, sqlite3.Error) as error:
+                AppMessageBox.warning(
+                    self,
+                    "Previous plan unavailable",
+                    f"The latest saved plan could not be loaded:\n{error}\n\n"
+                    "You can continue with new inputs.",
+                )
+                past_data = None
+
+            if past_data is not None:
+                answer = AppMessageBox.question(
+                    self,
+                    "Reuse latest plan?",
+                    "A previous meal plan is available. Would you like to reuse "
+                    "its budget, number of meals, ingredients, and dietary "
+                    "requirements?",
+                    QMessageBox.StandardButton.Yes
+                    | QMessageBox.StandardButton.No
+                    | QMessageBox.StandardButton.Cancel,
+                    QMessageBox.StandardButton.Yes,
+                )
+                if answer == QMessageBox.StandardButton.Cancel:
+                    return
+                if answer == QMessageBox.StandardButton.Yes:
+                    try:
+                        self._fill_form(past_data.to_request())
+                    except (KeyError, TypeError, ValueError) as error:
+                        QMessageBox.warning(
+                            self,
+                            "Previous plan unavailable",
+                            f"The saved inputs could not be reused:\n{error}",
+                        )
+                        self._clear_form()
+
+        self._confirm_one_sentence_request = False
+        self._stack.setCurrentIndex(self.FORM_PAGE)
+        self._go_to_step(0)
+
+
+    def _parse_one_sentence(self):
+        if self.is_parsing:
+            return
+        if self._prompt_parser is None:
+            self.one_sentence_status.setText(
+                "One-sentence planning is not available right now."
+            )
+            return
+        message = self.one_sentence_input.toPlainText().strip()
+        if not message:
+            self.one_sentence_status.setText("Enter a description to continue.")
+            return
+
+        self.parse_message_button.setEnabled(False)
+        self.one_sentence_status.setText("Reading your request...")
+        self._parser_worker = PromptParserWorker(self._prompt_parser, message)
+        self._parser_worker.parsed.connect(self._handle_parsed_message)
+        self._parser_worker.failed.connect(self._handle_parse_error)
+        self._parser_worker.finished.connect(self._parsing_finished)
+        self._parser_worker.start()
+
+
+    def _handle_parsed_message(self, draft, missing_fields, errors):
+        self.one_sentence_status.clear()
+        try:
+            request_values = {
+                "budget": draft.get("budget"),
+                "number_of_meals": draft.get("number_of_meals"),
+                "ingredients_at_home": draft.get("ingredients_at_home") or [],
+                # a diet in the message wins; otherwise the saved diet is pre-filled
+                "dietary_requirements": (draft.get("dietary_requirements")
+                                         or self._saved_dietary_requirements()),
+            }
+            self._fill_form_values(request_values)
+        except (TypeError, ValueError) as error:
+            self._handle_parse_error(str(error))
+            return
+
+        self._confirm_one_sentence_request = True
+        self._one_sentence_errors = list(errors.values())
+        self._stack.setCurrentIndex(self.FORM_PAGE)
+
+        if missing_fields:
+            first_missing = (
+                0 if "budget" in missing_fields
+                else 1 if "number_of_meals" in missing_fields
+                else 0
+            )
+            self._go_to_step(first_missing)
+            messages = list(self._one_sentence_errors)
+            messages.append(
+                "Please complete the missing required details, then review your plan."
+            )
+            self.status_label.setText(" ".join(messages))
+            return
+
+        self._go_to_step(3)
+        self.generate_meal_plan()
+
+
+    def _handle_parse_error(self, message):
+        self.one_sentence_status.setText(
+            f"Could not read your request: {message}"
+        )
+        QMessageBox.warning(
+            self,
+            "Could not read request",
+            message,
+        )
+
+
+    def _parsing_finished(self):
+        self.parse_message_button.setEnabled(True)
+        self._parser_worker = None
+
+

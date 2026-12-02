@@ -1,0 +1,27 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# secrets: only the example file is shared
+.env
+.env.*
+!.env.example
+
+# editor
+.vscode/
+.idea/
+
+# local data: the database holds your pantry, diet and allergies
+*.db
+*.db-*
+meal_plan_history.csv
+
+# your own photos and the boxed copies stay out of git
+scans/*
+!scans/README.txt
+
+# local archives and backups
+*.zip
+*.tar
