@@ -1,11 +1,13 @@
 import sqlite3
+from contextlib import closing
 
 
 # creates the pantry table if it doesn't exist yet (Kah Ding)
 # call once at start-up, before creating the PantryManager,
 # e.g. create_pantry_table("affordeat")
 def create_pantry_table(db_name: str) -> None:
-    with sqlite3.connect(f"{db_name}.db") as connection:
+    # closing(): "with connect()" alone commits but leaves the file open
+    with closing(sqlite3.connect(f"{db_name}.db")) as connection:
         cursor = connection.cursor()
         cursor.execute("""
             CREATE TABLE IF NOT EXISTS pantry_items (

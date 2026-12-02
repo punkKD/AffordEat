@@ -2,6 +2,7 @@ from datetime import date
 
 from Pantry.ingredient_name_matcher import IngredientNameMatcher
 from Pantry.pantry_item import PantryItem
+from Pantry.shelf_life import estimate_expiry
 
 
 # loads, stores and searches the user's pantry
@@ -74,6 +75,25 @@ class PantryManager:
         self.remove_item_by_id(item.item_id)
 
     # Remove the exact pantry batch, even when other batches share its name (Xie Loong).
+    # ticked as bought on the shopping list: one pack, bought today, with its expiry
+    # guessed from its usual shelf life. Returns the expiry used, to undo it later
+    def add_bought(self, name: str, today: date | None = None) -> date | None:
+        today = today or date.today()
+        expiry = estimate_expiry(name, today)
+        self.add_item(PantryItem(name, 1, "pack", today, expiry))
+        return expiry
+
+    # unticked again: takes that one pack back out. False if it's no longer there
+    def remove_bought(self, name: str, expiry_date: date | None) -> bool:
+        item = self.find_stackable(name, "pack", expiry_date=expiry_date)
+        if item is None:
+            return False
+        if item.quantity > 1:
+            self.__set_quantity(item, item.quantity - 1)
+        else:
+            self.remove_item_by_id(item.item_id)
+        return True
+
     def remove_item_by_id(self, item_id):
         item = next((batch for batch in self.__items if batch.item_id == item_id), None)
         if item is None:

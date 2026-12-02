@@ -59,6 +59,7 @@ class MealPlannerPage(PlanningModeMixin, MealFormMixin, MealResultsMixin, QWidge
         self._one_sentence_errors = []
         self._sentence_read = False       # the one-sentence reader already deciphered it
         self._presenting = False          # showing "Presenting your dishes…"
+        self._bought = {}                 # shopping-list name -> expiry of the pack added
 
         self._stack = QStackedWidget()
         self._form_steps = QStackedWidget()

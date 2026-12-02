@@ -108,7 +108,8 @@ class MainWindow(QMainWindow):
         main_layout.addWidget(content, 1)
 
         # Dashboard page
-        dashboard = DashboardPage()
+        dashboard = DashboardPage(self.pantry_manager, context.recipe_store,
+                                  context.data_manager)
         dashboard.navigate.connect(self.show_page)
         self.add_page("dashboard", dashboard)
 
@@ -238,7 +239,8 @@ class MainWindow(QMainWindow):
 
         self.stack.setCurrentWidget(self.pages[page_id])
         page = self.pages[page_id]
-        if isinstance(page, (PantryPage, ProfilePage, MyRecipesPage, KitchenPage)):
+        if isinstance(page, (DashboardPage, PantryPage, ProfilePage, MyRecipesPage,
+                             KitchenPage)):
             page.refresh()
         elif page is self.__meal_planner_page:
             page.sync_saved_recipes()

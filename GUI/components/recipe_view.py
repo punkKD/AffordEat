@@ -9,6 +9,7 @@ from PySide6.QtWidgets import (
 from GUI.components.flow_layout import FlowLayout
 from GUI.components.recipe_badges import RecipeBadgeRow, icon_pixmap
 from Meals import cooking_difficulty
+from Meals.servings import MAX_SERVINGS, MIN_SERVINGS, scale_factor, scaled_amount
 
 
 def clear_layout(layout):
@@ -75,6 +76,7 @@ class RecipeView(QWidget):
         self._store = recipe_store
         self._meal = None
         self._steps = []
+        self._servings = 1          # what the user is cooking for; amounts scale to it
 
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
@@ -114,6 +116,7 @@ class RecipeView(QWidget):
     def show_meal(self, meal):
         self._meal = meal
         self._steps = []
+        self._servings = self._remembered_servings(meal)
         clear_layout(self._layout)
         layout = self._layout
 
@@ -126,11 +129,9 @@ class RecipeView(QWidget):
         title.setObjectName("recipeTitle")
         title.setWordWrap(True)
         sheet_layout.addWidget(title)
-        serves = f"Serves {meal.servings}" if meal.has_recipe else "Recipe details unavailable"
-        count = len(meal.ingredients)
-        subtitle = QLabel(f"{serves}  ·  {count} ingredient{'s' if count != 1 else ''}")
-        subtitle.setObjectName("subtitle")
-        sheet_layout.addWidget(subtitle)
+        self.summary_label = QLabel()
+        self.summary_label.setObjectName("subtitle")
+        sheet_layout.addWidget(self.summary_label)
         sheet_layout.addWidget(RecipeBadgeRow(meal, icon_size=22))
 
         if meal.has_recipe:
@@ -191,18 +192,31 @@ class RecipeView(QWidget):
 
     def _ingredients_card(self, meal):
         card, layout = self._section("Ingredients")
+        heading = layout.itemAt(0).widget()
+        layout.removeWidget(heading)
+        top = QHBoxLayout()
+        top.addWidget(heading)
+        top.addStretch()
+        top.addWidget(self._servings_stepper())
+        layout.insertLayout(0, top)
+        self.servings_note = QLabel()
+        self.servings_note.setObjectName("servingsNote")
+        self.servings_note.setWordWrap(True)
+        layout.addWidget(self.servings_note)
         if meal.agar_agar_ingredients():
             hint = QLabel("Amounts tagged Agar-agar don't need measuring: "
                           "just eyeball them to your taste.")
             hint.setObjectName("questionDescription")
             hint.setWordWrap(True)
             layout.addWidget(hint)
+        self._amount_labels = []
         for item in meal.ingredients:
             row = QHBoxLayout()
             row.setSpacing(12)
-            amount = QLabel(self._amount(item) or "–")
+            amount = QLabel()
             amount.setObjectName("ingredientAmount")
             amount.setFixedWidth(84)
+            self._amount_labels.append((item, amount))
             row.addWidget(amount)
             name = QLabel(html.escape(self._value(item, "name").title())
                           + (f"<br><span style='color:#7C6F57'>"
@@ -221,7 +235,75 @@ class RecipeView(QWidget):
                 home.setObjectName("atHomeTag")
                 row.addWidget(home, alignment=Qt.AlignmentFlag.AlignTop)
             layout.addLayout(row)
+        self._show_servings()
         return card
+
+    # ---------- servings ----------
+
+    def _servings_stepper(self):
+        stepper = QFrame()
+        stepper.setObjectName("servingsStepper")
+        row = QHBoxLayout(stepper)
+        row.setContentsMargins(4, 2, 4, 2)
+        row.setSpacing(6)
+        self.fewer_button = QPushButton("−")
+        self.fewer_button.setObjectName("servingsButton")
+        self.fewer_button.setToolTip("Fewer servings")
+        self.fewer_button.clicked.connect(lambda: self.set_servings(self._servings - 1))
+        self.servings_label = QLabel()
+        self.servings_label.setObjectName("servingsValue")
+        self.servings_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.servings_label.setMinimumWidth(92)
+        self.more_button = QPushButton("+")
+        self.more_button.setObjectName("servingsButton")
+        self.more_button.setToolTip("More servings")
+        self.more_button.clicked.connect(lambda: self.set_servings(self._servings + 1))
+        for widget in (self.fewer_button, self.servings_label, self.more_button):
+            row.addWidget(widget)
+        return stepper
+
+    # changes the amounts shown and remembers the choice for this user; the saved
+    # recipe keeps its own servings
+    def set_servings(self, servings):
+        servings = max(MIN_SERVINGS, min(MAX_SERVINGS, servings))
+        if self._meal is None or servings == self._servings:
+            return
+        self._servings = servings
+        self._show_servings()
+        if self._store is not None:
+            try:
+                self._store.set_servings(self._meal.name, servings)
+            except (sqlite3.Error, ValueError):
+                pass        # still shown, just not remembered
+
+    def _remembered_servings(self, meal):
+        if self._store is not None:
+            try:
+                remembered = self._store.servings_for(meal.name)
+            except sqlite3.Error:
+                remembered = None
+            if remembered:
+                return max(MIN_SERVINGS, min(MAX_SERVINGS, remembered))
+        return max(MIN_SERVINGS, meal.servings or 1)
+
+    def _show_servings(self):
+        meal, servings = self._meal, self._servings
+        factor = scale_factor(meal.servings, servings)
+        for item, label in self._amount_labels:
+            label.setText(scaled_amount(getattr(item, "quantity", None),
+                                        getattr(item, "unit", ""), factor) or "–")
+        self.servings_label.setText(f"{servings} serving{'s' if servings != 1 else ''}")
+        self.fewer_button.setEnabled(servings > MIN_SERVINGS)
+        self.more_button.setEnabled(servings < MAX_SERVINGS)
+        original = meal.servings or 1
+        self.servings_note.setVisible(servings != original)
+        self.servings_note.setText(
+            f"Amounts are for {servings}. The recipe is written for {original}, so any "
+            "numbers inside the steps are still for "
+            f"{original} serving{'s' if original != 1 else ''}.")
+        count = len(meal.ingredients)
+        serves = f"Serves {servings}" if meal.has_recipe else "Recipe details unavailable"
+        self.summary_label.setText(f"{serves}  ·  {count} ingredient{'s' if count != 1 else ''}")
 
     @staticmethod
     def _equipment_card(meal):
@@ -301,9 +383,3 @@ class RecipeView(QWidget):
     def _value(item, field):
         value = item.get(field) if isinstance(item, dict) else getattr(item, field, None)
         return value if value is not None else ""
-
-    @classmethod
-    def _amount(cls, item):
-        if hasattr(item, "amount_text"):
-            return item.amount_text()
-        return ""

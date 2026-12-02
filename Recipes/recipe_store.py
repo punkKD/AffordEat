@@ -6,6 +6,9 @@ from datetime import datetime
 from Meals.meal import Meal
 
 
+DEFAULT_USER = 1   # single-user for now, like Kitchen/appliance_store.py
+
+
 def _now():
     return datetime.now().astimezone().isoformat(timespec="seconds")
 
@@ -14,12 +17,15 @@ def _now():
 #   recipes            every recipe the AI has generated, planned or spare, once per name
 #   saved_recipes      the ones the user saved ("My Recipes"), joined to recipes
 #   meal_plan_recipes  which recipes each saved meal plan used, joined to meal_plans.id
+#   recipe_servings    how many servings each user cooks a recipe for; the recipe
+#                      itself keeps its own number (usually 1)
 # So starting a new plan never loses recipes, and a recipe used in many plans is
 # stored once. A recipe generated again under the same name is updated to the newest
 class RecipeStore:
     RECIPES = "recipes"
     SAVED = "saved_recipes"
     PLAN_RECIPES = "meal_plan_recipes"
+    SERVINGS = "recipe_servings"
 
     def __init__(self, db_name: str):
         self.__db_path = f"{db_name}.db"
@@ -47,6 +53,13 @@ class RecipeStore:
                     role TEXT NOT NULL CHECK (role IN ('planned', 'spare')),
                     position INTEGER NOT NULL,
                     PRIMARY KEY (plan_id, recipe_id)
+                );
+                CREATE TABLE IF NOT EXISTS {self.SERVINGS} (
+                    user_id INTEGER NOT NULL DEFAULT {DEFAULT_USER},
+                    recipe_id INTEGER NOT NULL
+                        REFERENCES {self.RECIPES}(id) ON DELETE CASCADE,
+                    servings INTEGER NOT NULL CHECK (servings > 0),
+                    PRIMARY KEY (user_id, recipe_id)
                 );
             """)
             if "recipe_json" in old_saved:
@@ -171,3 +184,30 @@ class RecipeStore:
     def count(self) -> int:
         with self.__connect() as connection:
             return connection.execute(f"SELECT COUNT(*) FROM {self.SAVED}").fetchone()[0]
+
+    # ---------- servings ----------
+
+    # the servings this user last chose for the recipe, or None (use the recipe's own)
+    def servings_for(self, name: str, user_id: int = DEFAULT_USER) -> int | None:
+        with self.__connect() as connection:
+            row = connection.execute(
+                f"""SELECT s.servings FROM {self.SERVINGS} s
+                    JOIN {self.RECIPES} r ON r.id = s.recipe_id
+                    WHERE s.user_id = ? AND r.name = ?""", (user_id, name.strip())).fetchone()
+        return row[0] if row else None
+
+    # remembers it for this user only; the recipe in the library is not changed.
+    # Returns False when the recipe isn't in the library
+    def set_servings(self, name: str, servings: int, user_id: int = DEFAULT_USER) -> bool:
+        if isinstance(servings, bool) or not isinstance(servings, int) or servings < 1:
+            raise ValueError("Servings must be a whole number of at least 1.")
+        with self.__connect() as connection, connection:
+            row = connection.execute(f"SELECT id FROM {self.RECIPES} WHERE name = ?",
+                                     (name.strip(),)).fetchone()
+            if row is None:
+                return False
+            connection.execute(
+                f"""INSERT INTO {self.SERVINGS} (user_id, recipe_id, servings) VALUES (?, ?, ?)
+                    ON CONFLICT(user_id, recipe_id) DO UPDATE SET servings = excluded.servings""",
+                (user_id, row[0], servings))
+        return True

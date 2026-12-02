@@ -1,4 +1,6 @@
 import sqlite3
+
+from PySide6.QtCore import QSignalBlocker
 from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QFrame,
     QScrollArea, QProgressBar, QMessageBox, QCheckBox, QTabWidget
@@ -171,6 +173,7 @@ class MealResultsMixin:
 
     def _show_plan(self, meal_plan):
         self._current_meal_plan = meal_plan
+        self._bought = {}       # a new plan starts with nothing bought
         self._plan_saved = False
         self.save_plan_button.setText("Save Final Plan")
         self.save_plan_button.setEnabled(True)
@@ -436,6 +439,7 @@ class MealResultsMixin:
         self.shopping_checkboxes = []
         self._shopping_prices = []      # one per checkbox
         self._shopping_cards = []
+        self._pantry_tags = []
         self.basket_card.setVisible(bool(shopping_items))
 
         if not shopping_items:
@@ -457,6 +461,12 @@ class MealResultsMixin:
             checkbox = QCheckBox(item.name.title())
             checkbox.setObjectName("shoppingItemCheck")
             checkbox.setAccessibleDescription(item.product)
+            checkbox.setToolTip("Tick it when it's in your basket: it goes straight "
+                                "into your pantry")
+            # still ticked after a swap or save re-draws the list (not added twice)
+            checkbox.setChecked(item.name in self._bought)
+            checkbox.toggled.connect(
+                lambda bought, box=checkbox, chosen=item: self._mark_bought(chosen, box, bought))
             checkbox.toggled.connect(self._update_shopping_progress)
             self.shopping_checkboxes.append(checkbox)
             self._shopping_prices.append(item.estimated_price_sgd or 0)
@@ -468,6 +478,12 @@ class MealResultsMixin:
             product.setWordWrap(True)
             row_layout.addWidget(product, 2)
 
+            pantry_tag = QLabel("✓ In pantry")
+            pantry_tag.setObjectName("atHomeTag")
+            pantry_tag.setVisible(checkbox.isChecked())
+            self._pantry_tags.append(pantry_tag)
+            row_layout.addWidget(pantry_tag)
+
             price = QLabel(f"${item.estimated_price_sgd:.2f}")
             price.setObjectName("ingredientPrice")
             row_layout.addWidget(price)
@@ -475,6 +491,27 @@ class MealResultsMixin:
 
         self.shopping_list_layout.addStretch()
         self._update_shopping_progress()
+
+
+    # ticked: one pack goes into the pantry now; unticked (a mis-tap): it comes out again
+    def _mark_bought(self, item, checkbox, bought):
+        pantry = self._pantry_manager
+        if getattr(self, "_mock_mode_active", False):
+            pantry = None                  # demo plans never touch the real pantry
+        try:
+            if bought:
+                self._bought[item.name] = pantry.add_bought(item.name) if pantry else None
+            elif item.name in self._bought:
+                if pantry:
+                    pantry.remove_bought(item.name, self._bought[item.name])
+                del self._bought[item.name]
+        except (sqlite3.Error, OSError, ValueError, TypeError) as error:
+            with QSignalBlocker(checkbox):
+                checkbox.setChecked(not bought)
+            QMessageBox.warning(self, "Pantry not updated",
+                                f"Could not update {item.name.title()} in your pantry: {error}")
+        for box, tag in zip(self.shopping_checkboxes, self._pantry_tags):
+            tag.setVisible(box.isChecked())
 
 
     def _update_shopping_progress(self):
