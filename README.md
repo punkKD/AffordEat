@@ -371,13 +371,3 @@ After setting up the virtual environment and installing the dependencies in [Run
 ```powershell
 .\.venv\Scripts\python.exe main_gui.py
 ```
-
-## Continuous Integration and Deployment
-
-The GitHub Actions workflow in `.github/workflows/ci.yml` runs on every push and pull request:
-
-1. **Tests**: installs `requirements.txt` on Python 3.12 and runs every test in `tests/`.
-2. **Docker**: builds the image from the `Dockerfile` and runs the same tests inside the container.
-3. **Publish (CD)**: on pushes to `main` only, once both jobs pass, publishes the image to the GitHub Container Registry as `ghcr.io/<owner>/smart-grocer:latest`.
-
-No API keys are needed, because the tests use sample responses and fakes. Results are shown in the repository's **Actions** tab; a green tick next to a commit means every job passed.
