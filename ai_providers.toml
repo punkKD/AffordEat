@@ -34,17 +34,14 @@
 
 # ---------- meal planning ----------
 
-# One key for hundreds of models (DeepSeek, Llama, Qwen, Claude, GPT, Gemini, ...).
-# Add ":online" to the model ID to let it search the web for current prices (extra cost).
+# Free tiers first (rate-limited; Gemini's free tier may use prompts to improve Google's
+# models), then OpenRouter, which is paid per use unless you pick a ":free" model.
 [[meal_planner]]
-name = "OpenRouter"
-type = "openai"
-base_url = "https://openrouter.ai/api/v1"
-api_key_env = "OPENROUTER_API_KEY"
-model = "deepseek/deepseek-chat-v3.1"
-model_env = "OPENROUTER_MODEL"
-json_mode = true
-timeout_seconds = 90
+name = "Gemini"
+type = "gemini"
+api_key_env = "GEMINI_API_KEY"
+model = "gemini-3.1-flash-lite"
+model_env = "GEMINI_MODEL"
 
 # Groq with its browser_search tool, so it can look up current supermarket prices
 [[meal_planner]]
@@ -57,12 +54,17 @@ model_env = "GROQ_MODEL"
 api = "responses"
 tools = [{ type = "browser_search" }]
 
+# One key for hundreds of models (DeepSeek, Llama, Qwen, Claude, GPT, Gemini, ...).
+# Add ":online" to the model ID to let it search the web for current prices (extra cost).
 [[meal_planner]]
-name = "Gemini"
-type = "gemini"
-api_key_env = "GEMINI_API_KEY"
-model = "gemini-3.1-flash-lite"
-model_env = "GEMINI_MODEL"
+name = "OpenRouter"
+type = "openai"
+base_url = "https://openrouter.ai/api/v1"
+api_key_env = "OPENROUTER_API_KEY"
+model = "deepseek/deepseek-chat-v3.1"
+model_env = "OPENROUTER_MODEL"
+json_mode = true
+timeout_seconds = 90
 
 # Free and private, runs on your own computer: install Ollama, run `ollama pull qwen2.5:7b`,
 # then set enabled = true. Put it first to prefer it over the online services.
@@ -89,15 +91,6 @@ model = "gemini-3.1-flash-lite"
 model_env = "GEMINI_MODEL"
 
 [[message_reader]]
-name = "OpenRouter"
-type = "openai"
-base_url = "https://openrouter.ai/api/v1"
-api_key_env = "OPENROUTER_API_KEY"
-model = "deepseek/deepseek-chat-v3.1"
-model_env = "OPENROUTER_MODEL"
-json_mode = true
-
-[[message_reader]]
 name = "Groq"
 type = "openai"
 base_url = "https://api.groq.com/openai/v1"
@@ -106,8 +99,26 @@ model = "openai/gpt-oss-20b"
 model_env = "GROQ_MODEL"
 json_mode = true
 
+[[message_reader]]
+name = "OpenRouter"
+type = "openai"
+base_url = "https://openrouter.ai/api/v1"
+api_key_env = "OPENROUTER_API_KEY"
+model = "deepseek/deepseek-chat-v3.1"
+model_env = "OPENROUTER_MODEL"
+json_mode = true
+
 
 # ---------- photo scanning ----------
+
+# Gemini first: free tier, and it is trained to give boxes
+# attempts and timeout come from GEMINI_VISION_ATTEMPTS / GEMINI_VISION_TIMEOUT_SECONDS
+[[vision]]
+name = "Gemini"
+type = "gemini"
+api_key_env = "GEMINI_API_KEY"
+model = "gemini-3.8-flash"
+model_env = "GEMINI_VISION_MODEL"
 
 # Qwen3-VL is trained to locate objects, so its boxes are more accurate than general
 # chat models (Llama 4 can name items but is weaker at boxes)
@@ -121,14 +132,6 @@ model_env = "OPENROUTER_VISION_MODEL"
 box_format = "xyxy_1000"
 attempts = 2
 timeout_seconds = 60
-
-# attempts and timeout come from GEMINI_VISION_ATTEMPTS / GEMINI_VISION_TIMEOUT_SECONDS
-[[vision]]
-name = "Gemini"
-type = "gemini"
-api_key_env = "GEMINI_API_KEY"
-model = "gemini-3.8-flash"
-model_env = "GEMINI_VISION_MODEL"
 
 # Local: `ollama pull qwen2.5vl:7b`, then set enabled = true
 [[vision]]

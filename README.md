@@ -1,6 +1,21 @@
-# P11 Group 1 — Project Scope
+# AffordEat (Smart-Grocer)
 
-**Team Members:** Ng Shao Wei Jerry, Tan Xing Hui Trexi, Gan Yong Yi, Lee Xie Loong, Pung Kah Ding, Lim Wee Liang Kelven
+`Singapore Institute of Technology` · `Programming Fundamentals with DevOps` · `Year 1, Trimester 1` · `P11 Group 1`
+
+## Credits and Origin
+
+AffordEat began as the P11 Group 1 team project for **Programming Fundamentals with DevOps** (Year 1, Trimester 1) at the **Singapore Institute of Technology**, built by:
+
+- Ng Shao Wei Jerry
+- Tan Xing Hui Trexi
+- Gan Yong Yi
+- Lee Xie Loong
+- Pung Kah Ding
+- Lim Wee Liang Kelven
+
+After the module ended, Pung Kah Ding ([@punkKD](https://github.com/punkKD)) continued it as a personal project, adding recipes and badges, My Recipes, cooking preferences and My Kitchen. Names in code comments mark each member's original work; the git history has the full record.
+
+# Project Scope
 
 ## 1. Problem Statement and Target Users
 
@@ -163,17 +178,17 @@ GROQ_API_KEY=your_groq_key
 GEMINI_API_KEY=your_gemini_key
 ```
 
-Write values without quotes or spaces around `=`. Save the file as `.env`, not `.env.txt`, and keep credentials private. Please contact the project team listed above if evaluation credentials are needed; the example file contains placeholders only.
+Write values without quotes or spaces around `=`. Save the file as `.env`, not `.env.txt`, and keep credentials private. Please contact the maintainer if evaluation credentials are needed; the example file contains placeholders only.
 
 #### Choosing and switching AI providers
 
-`ai_providers.toml` lists the AI services in the order they are tried. If one fails or returns an unusable answer, the next one is used. There are four lists:
+`ai_providers.toml` lists the AI services in the order they are tried. If one fails or returns an unusable answer, the next one is used. Free tiers (Gemini, Groq) are tried first and the paid OpenRouter last, to keep costs near zero. There are four lists:
 
 | List | Used for | Default order |
 |---|---|---|
-| `[[meal_planner]]` | Writing the meal plan | OpenRouter, Groq (with web search for prices), Gemini |
-| `[[message_reader]]` | Reading a typed one-sentence request | Gemini, OpenRouter, Groq |
-| `[[vision]]` | Finding ingredients in a photo | OpenRouter (Qwen-VL), Gemini |
+| `[[meal_planner]]` | Writing the meal plan | Gemini, Groq (with web search for prices), OpenRouter |
+| `[[message_reader]]` | Reading a typed one-sentence request | Gemini, Groq, OpenRouter |
+| `[[vision]]` | Finding ingredients in a photo | Gemini, OpenRouter (Qwen-VL) |
 | `[[appliance_lookup]]` | Looking up an exact appliance model (My Kitchen), once per model | Groq (with web search), Gemini |
 
 Any service with an OpenAI-compatible API (OpenRouter, Groq, Together, Cerebras, DeepSeek, Mistral, OpenAI, or a local Ollama or LM Studio server) is added with `type = "openai"` and its `base_url`; Gemini uses `type = "gemini"`. To change a model without editing the file, set the variable named by its `model_env`, such as `OPENROUTER_MODEL`, `GROQ_MODEL`, `GEMINI_MODEL`, `OPENROUTER_VISION_MODEL` or `GEMINI_VISION_MODEL`. Model IDs must be available to the corresponding API account. The file also contains disabled entries for free local models through Ollama; set `enabled = true` to use them. To use a config file elsewhere, set `SMART_GROCER_AI_CONFIG` to its path.
@@ -232,10 +247,10 @@ When the terminal offers a saved meal plan:
 | Compose configuration or `.env` cannot be found | Run the commands from the folder containing `compose.yaml` and complete [Configure API Access](#configure-api-access). |
 | The build cannot download dependencies | Check the internet connection and retry `docker compose build` for the terminal or `docker compose -f compose.gui.yaml build` for the GUI. |
 | The browser cannot connect to the GUI | Check `docker compose -f compose.gui.yaml ps` and `docker compose -f compose.gui.yaml logs --tail 30`. Open the browser link on the computer running the container. |
-| Missing key, authentication, quota or model error | Check the API key, model access and account quota. Contact the project team if evaluation credentials need assistance. |
+| Missing key, authentication, quota or model error | Check the API key, model access and account quota. Contact the maintainer if evaluation credentials need assistance. |
 | One AI service fails and the next one is tried | Allow the fallback request to complete. If every service fails, the error lists each one's reason; check those keys, model IDs and the internet connection. |
 | `AI provider config not found` or `is not valid TOML` | Restore `ai_providers.toml` from the repository, or check the line named in the error. |
-| A saved meal plan cannot be read | Retain the database and contact the project team before editing or resetting it. |
+| A saved meal plan cannot be read | Retain the database and contact the maintainer before editing or resetting it. |
 
 For further assistance, contact P11 Group 1 through the course communication channel with the command used and the error message. Do not include API keys in screenshots or error reports.
 

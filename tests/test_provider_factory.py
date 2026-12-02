@@ -75,7 +75,7 @@ class ProviderFactoryTests(unittest.TestCase):
         config = load_provider_config(PROJECT_DIR / "ai_providers.toml")
         env = {"OPENROUTER_API_KEY": "o", "GROQ_API_KEY": "q", "GEMINI_API_KEY": "g"}
         planners = build_text_providers(config["meal_planner"], env=env)
-        self.assertEqual([p.name for p in planners], ["OpenRouter", "Groq", "Gemini"])
+        self.assertEqual([p.name for p in planners], ["Gemini", "Groq", "OpenRouter"])
         self.assertEqual(len(build_text_providers(config["message_reader"], env=env)), 3)
         self.assertEqual(len(build_vision_providers(config["vision"], env=env)), 2)
         self.assertEqual(build_text_providers(config["meal_planner"], env={}), [])
