@@ -2,14 +2,30 @@ import sqlite3
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
-    QFrame, QHBoxLayout, QMessageBox, QLabel, QLineEdit, QPushButton, QScrollArea,
+    QComboBox, QFrame, QHBoxLayout, QMessageBox, QLabel, QLineEdit, QPushButton, QScrollArea,
     QStackedWidget, QVBoxLayout, QWidget,
 )
 
+from GUI.components.flow_layout import FlowLayout
 from GUI.components.recipe_badges import RecipeBadgeRow
 from GUI.components.recipe_editor import RecipeEditor
 from GUI.components.recipe_view import RecipeView, clear_layout
 from GUI.styles.apply_theme import apply_theme
+from Pantry.ingredient_name_matcher import IngredientNameMatcher
+
+# filter menus: (label, test on the recipe's facts); the first is "any"
+DIFFICULTY_FILTERS = [("Any difficulty", None), ("Easy only", lambda f: f["level"] <= 1),
+                      ("Easy or medium", lambda f: f["level"] <= 2)]
+TIME_FILTERS = [("Any time", None), ("15 min or less", lambda f: f["minutes"] <= 15),
+                ("30 min or less", lambda f: f["minutes"] <= 30),
+                ("1 hour or less", lambda f: f["minutes"] <= 60)]
+SPICE_FILTERS = [("Any spice", None), ("Not spicy", lambda f: f["spice"] == 0),
+                 ("Mild or less", lambda f: f["spice"] <= 1),
+                 ("Medium or less", lambda f: f["spice"] <= 2)]
+SORTS = [("Sort: A–Z", lambda f: f["name"]),
+         ("Cheapest first", lambda f: (f["cost"], f["name"])),
+         ("Quickest first", lambda f: (f["minutes"], f["name"])),
+         ("Most from my pantry", lambda f: (-f["pantry"], f["cost"], f["name"]))]
 from GUI.components.text import title_case
 
 
@@ -24,10 +40,15 @@ class MyRecipesPage(QWidget):
     navigate = Signal(str)
     LIST_PAGE, RECIPE_PAGE, EDITOR_PAGE = 0, 1, 2
 
-    def __init__(self, recipe_store, check=None):
+    def __init__(self, recipe_store, check=None, pantry_manager=None, price_store=None):
         super().__init__()
         self.setObjectName("myRecipesPage")
         self._store = recipe_store
+        self._check = check              # why plans would skip a recipe (diet, kitchen)
+        self._pantry = pantry_manager    # for "Uses my pantry"
+        self._prices = price_store       # the user's own prices, for the cost
+        self._facts = {}                 # recipe name -> cost, time, pantry matches, ...
+        self._fits = {}                  # recipe name -> fits diet and kitchen (cached)
         self._favourites = []
         self._others = []
         self._own = set()
@@ -86,6 +107,36 @@ class MyRecipesPage(QWidget):
         self.search_input.textChanged.connect(self._render)
         layout.addWidget(self.search_input)
 
+        filters = FlowLayout(spacing=8)      # wraps onto a second line when narrow
+        self.difficulty_filter = self._menu(DIFFICULTY_FILTERS)
+        self.time_filter = self._menu(TIME_FILTERS)
+        self.spice_filter = self._menu(SPICE_FILTERS)
+        self.sort_menu = self._menu(SORTS)
+        for menu in (self.difficulty_filter, self.time_filter, self.spice_filter,
+                     self.sort_menu):
+            filters.addWidget(menu)
+        self.prep_chip = self._toggle("No advance prep",
+                                      "Hide recipes that need marinating or soaking first")
+        self.fits_chip = self._toggle("Fits my diet && kitchen",
+                                      "Only recipes your meal plans can use")
+        self.pantry_chip = self._toggle("Uses my pantry",
+                                        "Only recipes with something already in My Pantry")
+        self.fits_chip.setVisible(check is not None)
+        self.pantry_chip.setVisible(pantry_manager is not None)
+        for chip in (self.prep_chip, self.fits_chip, self.pantry_chip):
+            filters.addWidget(chip)
+        layout.addLayout(filters)
+        status = QHBoxLayout()
+        self.filter_status = QLabel()
+        self.filter_status.setObjectName("questionDescription")
+        status.addWidget(self.filter_status)
+        self.clear_filters_button = QPushButton("Clear filters")
+        self.clear_filters_button.setObjectName("linkButton")
+        self.clear_filters_button.clicked.connect(self.clear_filters)
+        status.addWidget(self.clear_filters_button)
+        status.addStretch()
+        layout.addLayout(status)
+
         scroll = QScrollArea()
         scroll.setObjectName("recipeScroll")
         scroll.setWidgetResizable(True)
@@ -127,12 +178,117 @@ class MyRecipesPage(QWidget):
             self._own = self._store.own_names()
         except sqlite3.Error:
             self._favourites, self._others, self._own = [], [], set()
+        self._facts = self._work_out_facts(self._favourites + self._others)
+        self._fits = {}
         if not keep_page:
             self._stack.setCurrentIndex(self.LIST_PAGE)
         self._render()
 
     def _back_to_list(self):
         self.refresh()
+
+    # ---------- filters ----------
+
+    def _menu(self, options):
+        menu = QComboBox()
+        menu.addItems([label for label, _test in options])
+        menu.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)
+        menu.currentIndexChanged.connect(self._render)
+        return menu
+
+    def _toggle(self, text, tip):
+        chip = QPushButton(text)
+        chip.setObjectName("choiceChip")
+        chip.setCheckable(True)
+        chip.setCursor(Qt.CursorShape.PointingHandCursor)
+        chip.setToolTip(tip)
+        chip.toggled.connect(self._render)
+        return chip
+
+    def clear_filters(self):
+        for menu in (self.difficulty_filter, self.time_filter, self.spice_filter,
+                     self.sort_menu):
+            menu.blockSignals(True)
+            menu.setCurrentIndex(0)
+            menu.blockSignals(False)
+        for chip in (self.prep_chip, self.fits_chip, self.pantry_chip):
+            chip.blockSignals(True)
+            chip.setChecked(False)
+            chip.blockSignals(False)
+        self._render()
+
+    def _filtering(self):
+        return any(menu.currentIndex() for menu in (self.difficulty_filter, self.time_filter,
+                                                    self.spice_filter)) \
+            or any(chip.isChecked() for chip in (self.prep_chip, self.fits_chip,
+                                                 self.pantry_chip))
+
+    # what the filters and sorting need, worked out once per refresh
+    def _work_out_facts(self, recipes):
+        pantry = []
+        if self._pantry is not None:
+            try:
+                pantry = self._pantry.get_ingredient_names()
+            except (sqlite3.Error, OSError):
+                pantry = []
+        dicts = [recipe.to_dict() for recipe in recipes]
+        if self._prices is not None:
+            try:
+                self._prices.apply_to_meals(dicts)
+            except sqlite3.Error:
+                pass
+        facts = {}
+        for recipe, data in zip(recipes, dicts):
+            names = recipe.ingredient_names()
+            at_home = [name for name in names
+                       if any(IngredientNameMatcher.same_ingredient(name, item)
+                              for item in pantry)]
+            to_buy = [item for item in data["ingredients"]
+                      if item["name"] not in at_home]
+            facts[recipe.name.lower()] = {
+                "name": recipe.name.lower(),
+                "level": recipe.difficulty_rating()[0],
+                "minutes": recipe.total_minutes or 0,
+                "spice": recipe.spice_level or 0,
+                "prep": recipe.advance_prep_minutes or 0,
+                "pantry": len(at_home),
+                "cost": round(sum(float(item.get("estimated_price_sgd") or 0)
+                                  for item in to_buy), 2),
+            }
+        return facts
+
+    def _fits_me(self, recipe):
+        key = recipe.name.lower()
+        if key not in self._fits:
+            try:
+                self._fits[key] = not self._check(recipe)
+            except (sqlite3.Error, RuntimeError, ValueError):
+                self._fits[key] = True
+        return self._fits[key]
+
+    def _passes(self, recipe):
+        facts = self._facts.get(recipe.name.lower())
+        if facts is None:
+            return True
+        for menu, options in ((self.difficulty_filter, DIFFICULTY_FILTERS),
+                              (self.time_filter, TIME_FILTERS),
+                              (self.spice_filter, SPICE_FILTERS)):
+            test = options[menu.currentIndex()][1]
+            if test is not None and not test(facts):
+                return False
+        if self.prep_chip.isChecked() and facts["prep"] > 0:
+            return False
+        if self.pantry_chip.isChecked() and not facts["pantry"]:
+            return False
+        if self.fits_chip.isChecked() and self._check is not None \
+                and not self._fits_me(recipe):
+            return False
+        return True
+
+    def _sorted(self, recipes):
+        key = SORTS[self.sort_menu.currentIndex()][1]
+        empty = {"name": "", "cost": 0, "minutes": 0, "pantry": 0}
+        return sorted(recipes, key=lambda r: key(self._facts.get(r.name.lower(), empty)))
 
     def _set_tab(self, show_all):
         self._show_all = show_all
@@ -161,7 +317,14 @@ class MyRecipesPage(QWidget):
         self.plan_button.setEnabled(bool(total))
 
         recipes = everything if self._show_all else mine
-        shown = [recipe for recipe in recipes if self._matches(recipe, query)]
+        shown = [recipe for recipe in recipes
+                 if self._matches(recipe, query) and self._passes(recipe)]
+        if self.sort_menu.currentIndex():
+            shown = self._sorted(shown)
+        filtering = self._filtering()
+        self.clear_filters_button.setVisible(filtering or bool(self.sort_menu.currentIndex()))
+        self.filter_status.setText(f"Showing {len(shown)} of {len(recipes)}"
+                                   if filtering or query else "")
         favourites = {recipe.name.lower() for recipe in self._favourites}
         if not recipes:
             self._list.addWidget(self._empty(
@@ -170,7 +333,9 @@ class MyRecipesPage(QWidget):
                 "No favourites yet. Tap ♡ Favourite on a recipe you like, or write your "
                 "own with + New recipe."))
         elif not shown:
-            self._list.addWidget(self._empty(f"No recipe matches “{query}”."))
+            self._list.addWidget(self._empty(
+                f"No recipe matches “{query}”." if query and not filtering else
+                "No recipe matches these filters. Try Clear filters."))
         for recipe in shown:
             self._list.addWidget(self._recipe_card(recipe,
                                                    recipe.name.lower() in favourites))
@@ -213,6 +378,17 @@ class MyRecipesPage(QWidget):
         preview.setObjectName("mealIngredientPreview")
         preview.setWordWrap(True)
         layout.addWidget(preview)
+        facts = self._facts.get(recipe.name.lower())
+        if facts is not None:
+            parts = [f"About ${facts['cost']:.2f} to buy"]
+            if facts["pantry"]:
+                parts.append(f"{facts['pantry']} ingredient"
+                             f"{'s' if facts['pantry'] != 1 else ''} already in your pantry")
+            meta = QLabel("  ·  ".join(parts))
+            meta.setObjectName("recipeMeta")
+            meta.setToolTip("Pack prices of what you still need to buy, using your own "
+                            "prices where you corrected them")
+            layout.addWidget(meta)
 
         actions = QHBoxLayout()
         if favourite:
