@@ -11,7 +11,7 @@ from Data.PastData import PastData
 HISTORY_COLUMNS = [
     "date_created", "budget", "number_of_meals", "ingredients", "dietary_requirements",
     "meals", "shopping_list", "estimated_total_sgd", "budget_remaining_sgd",
-    "within_budget", "budget_feasible",
+    "within_budget", "budget_feasible", "budget_mode",
 ]
 # columns stored as JSON text, because SQLite has no list type
 JSON_COLUMNS = ["ingredients", "dietary_requirements", "meals", "shopping_list"]
@@ -41,7 +41,8 @@ def create_history_table(db_name: str, table_name: str) -> None:
                 within_budget BOOLEAN,
                 budget_feasible BOOLEAN,
                 status TEXT NOT NULL DEFAULT 'active',
-                bought TEXT
+                bought TEXT,
+                budget_mode TEXT NOT NULL DEFAULT 'strict'
             );
         """)
         # older databases: add the columns; only the newest plan stays the current one
@@ -51,6 +52,9 @@ def create_history_table(db_name: str, table_name: str) -> None:
                                f"NOT NULL DEFAULT '{ACTIVE}'")
             connection.execute(f"UPDATE {table_name} SET status = '{REPLACED}' "
                                f"WHERE id < (SELECT MAX(id) FROM {table_name})")
+        if "budget_mode" not in columns:
+            connection.execute(f"ALTER TABLE {table_name} ADD COLUMN budget_mode TEXT "
+                               "NOT NULL DEFAULT 'strict'")
         if "bought" not in columns:
             # shopping-list name -> expiry date of the pack put in the pantry (JSON)
             connection.execute(f"ALTER TABLE {table_name} ADD COLUMN bought TEXT")

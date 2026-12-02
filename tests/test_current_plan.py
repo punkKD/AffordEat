@@ -72,6 +72,7 @@ class CurrentPlanTests(unittest.TestCase):
         # rows saved the old way, before the status column existed
         for budget in (10, 30):
             row = make_plan(budget).to_dict()
+            del row["budget_mode"]                  # not a column back then
 
             for column in ("ingredients", "dietary_requirements", "meals", "shopping_list"):
                 row[column] = json.dumps(row[column])

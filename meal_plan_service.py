@@ -47,6 +47,7 @@ class MealPlanService:
         ai_result = self.__ai_manager.generate_meal_plan(
             {
                 "weekly_grocery_budget_sgd": request.budget,
+                "budget_priority": request.budget_priority_prompt(),
                 "number_of_meals": request.number_of_meals,
                 # the extra meals are spares the user can swap in
                 "meals_to_suggest": request.number_of_meals + SPARE_MEALS,

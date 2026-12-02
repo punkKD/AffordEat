@@ -18,7 +18,6 @@ from Kitchen import features as feature_list
 from Kitchen.appliance import Appliance
 from Kitchen.appliance_lookup import ApplianceNotFoundError
 from Profile import cooking_preferences
-from Profile.cooking_preferences import CookingPreferences
 from Profile.user_profile import UserProfile
 
 SOURCE_TAGS = {
@@ -45,6 +44,8 @@ class KitchenPage(QWidget):
         self._worker = None
         self._found = None                  # the appliance being reviewed before adding
         self.quick_buttons = {}
+        self.cookware_buttons = {}
+        self._other_rows = {}           # kind -> (row, add button, form, input, pills)
         self.skill_buttons = {}
         self.kind_buttons = {}
         self.feature_buttons = {}           # feature -> (button, tier)
@@ -83,6 +84,7 @@ class KitchenPage(QWidget):
         layout.addWidget(subtitle)
 
         layout.addWidget(self._build_quick_card())
+        layout.addWidget(self._build_cookware_card())
         layout.addWidget(self._build_model_card())
         layout.addWidget(self._build_list_card())
         layout.addWidget(self._build_skill_card())
@@ -178,38 +180,61 @@ class KitchenPage(QWidget):
     def _build_quick_card(self):
         card, layout = self._card(
             "Appliances you have",
-            "Tap the ones in your kitchen. Leave all unselected to allow any appliance.")
+            "The stove and the machines you cook with. Tap the ones in your kitchen; leave "
+            "all unselected to allow any appliance.")
         row = FlowLayout(spacing=10)
         for key, (name, _words) in cooking_preferences.APPLIANCES.items():
             button = self._chip(name)
             button.clicked.connect(lambda _checked: self._save_cooking("Appliances saved."))
             self.quick_buttons[key] = button
             row.addWidget(button)
-        self.add_other_button = self._chip("+ Add other equipment", object_name="addChip")
-        self.add_other_button.setToolTip("e.g. bread maker, mortar and pestle, sous-vide stick")
-        self.add_other_button.clicked.connect(self._open_other_form)
-        row.addWidget(self.add_other_button)
         layout.addLayout(row)
+        self._add_other_controls(layout, row, "other_appliance", "+ Add other appliance",
+                                 "e.g. bread maker, sous-vide stick, toaster")
+        return card
 
-        self.other_form = QFrame()
-        self.other_form.setObjectName("customForm")
-        form = QHBoxLayout(self.other_form)
-        form.setContentsMargins(14, 12, 14, 12)
-        self.other_input = QLineEdit()
-        self.other_input.setPlaceholderText("e.g. bread maker, mortar and pestle, sous-vide stick")
-        self.other_input.setMaxLength(40)
-        self.other_input.returnPressed.connect(self._add_other)
-        form.addWidget(self.other_input, 1)
+    # "+ Add other ..." at the end of a row of pills, with a small form to type it in.
+    # What the user adds shows as a ticked pill in that row; untick it to remove it
+    def _add_other_controls(self, layout, row, kind, button_text, placeholder):
+        button = self._chip(button_text, object_name="addChip")
+        button.setToolTip(placeholder)
+        row.addWidget(button)
+        form = QFrame()
+        form.setObjectName("customForm")
+        form_layout = QHBoxLayout(form)
+        form_layout.setContentsMargins(14, 12, 14, 12)
+        text = QLineEdit()
+        text.setPlaceholderText(placeholder)
+        text.setMaxLength(40)
+        text.returnPressed.connect(lambda: self._add_other(kind))
+        form_layout.addWidget(text, 1)
         add = QPushButton("Add")
         add.setObjectName("greenButton")
-        add.clicked.connect(self._add_other)
-        form.addWidget(add)
+        add.clicked.connect(lambda: self._add_other(kind))
+        form_layout.addWidget(add)
         cancel = QPushButton("Cancel")
         cancel.setObjectName("secondaryButton")
-        cancel.clicked.connect(lambda: self.other_form.hide())
-        form.addWidget(cancel)
-        self.other_form.hide()
-        layout.addWidget(self.other_form)
+        cancel.clicked.connect(form.hide)
+        form_layout.addWidget(cancel)
+        form.hide()
+        layout.addWidget(form)
+        button.clicked.connect(lambda: (form.show(), text.setFocus()))
+        self._other_rows[kind] = (row, button, form, text, [])
+
+    def _build_cookware_card(self):
+        card, layout = self._card(
+            "Pots, pans and trays",
+            "What goes on the stove or in the oven. Leave all unselected to allow any. "
+            "A frying pan can stand in for a wok, and a pot for a claypot.")
+        row = FlowLayout(spacing=10)
+        for key, (name, _words) in cooking_preferences.COOKWARE.items():
+            button = self._chip(name)
+            button.clicked.connect(lambda _checked: self._save_cooking("Cookware saved."))
+            self.cookware_buttons[key] = button
+            row.addWidget(button)
+        layout.addLayout(row)
+        self._add_other_controls(layout, row, "other", "+ Add other equipment",
+                                 "e.g. mortar and pestle, bread tin, mixing bowl")
         return card
 
     def _build_model_card(self):
@@ -225,7 +250,7 @@ class KitchenPage(QWidget):
         row = FlowLayout(self.kind_picker, spacing=8)
         row.setContentsMargins(6, 6, 6, 6)
         for kind, name in feature_list.KINDS.items():
-            if kind == "other":
+            if kind == "other":         # equipment has no model to look up
                 continue
             button = self._chip(name)
             button.clicked.connect(lambda _checked, k=kind: self._pick_kind(k))
@@ -293,9 +318,8 @@ class KitchenPage(QWidget):
 
     def _build_list_card(self):
         card, layout = self._card(
-            "Your appliances and equipment",
-            "Exact models and other equipment you added. Recipes prefer what each one is "
-            "best for.")
+            "Your exact models",
+            "Recipes prefer what each one is best for.")
         self.appliance_list = QVBoxLayout()
         self.appliance_list.setSpacing(10)
         layout.addLayout(self.appliance_list)
@@ -330,6 +354,8 @@ class KitchenPage(QWidget):
         cooking = self._profile.cooking
         for key, button in self.quick_buttons.items():
             button.setChecked(key in cooking.appliances)
+        for key, button in self.cookware_buttons.items():
+            button.setChecked(key in cooking.cookware)
         for level, button in self.skill_buttons.items():
             button.setChecked(level == cooking.max_difficulty)
         self.skill_description.setText(cooking.describe_skill() + ".")
@@ -342,9 +368,12 @@ class KitchenPage(QWidget):
             appliances = self._store.list()
         except sqlite3.Error:
             appliances = []
+        self._render_other_pills(appliances)
+        named = {id(a) for kind in self._other_rows for a in self._others(kind, appliances)}
+        appliances = [a for a in appliances if id(a) not in named]
         if not appliances:
-            empty = QLabel("Nothing added yet. Add an exact model above, or other "
-                           "equipment with + Add other equipment.")
+            empty = QLabel("No exact models yet. Add one above so recipes use what it can "
+                           "really do.")
             empty.setObjectName("emptyState")
             empty.setWordWrap(True)
             self.appliance_list.addWidget(empty)
@@ -408,11 +437,12 @@ class KitchenPage(QWidget):
 
     def _save_cooking(self, message):
         appliances = [key for key, button in self.quick_buttons.items() if button.isChecked()]
+        cookware = [key for key, button in self.cookware_buttons.items() if button.isChecked()]
         skill = next((v for v, b in self.skill_buttons.items() if b.isChecked()), 3)
         try:
             profile = self._profiles.load() or UserProfile()
-            self._profiles.save(profile.with_cooking(CookingPreferences(
-                appliances, profile.cooking.spice_tolerance, skill)))
+            self._profiles.save(profile.with_cooking(profile.cooking.with_changes(
+                appliances=appliances, cookware=cookware, max_difficulty=skill)))
         except (ValueError, sqlite3.Error) as error:
             self._show_error(f"Could not save: {error}")
             return
@@ -421,24 +451,47 @@ class KitchenPage(QWidget):
 
     # ---------- other equipment ----------
 
-    def _open_other_form(self):
-        self.other_form.show()
-        self.other_input.setFocus()
-
-    def _add_other(self):
-        name = " ".join(self.other_input.text().split())
+    def _add_other(self, kind):
+        _row, _button, form, text, _pills = self._other_rows[kind]
+        name = " ".join(text.text().split())
         if not name:
             return
+        name = name[:1].upper() + name[1:]
+        if name.lower() in (a.display_name.lower() for a in self._others(kind)):
+            self._show_status(f"{name} is already in your kitchen.")
+            return
         try:
-            self._store.add(Appliance("other", name=name[:1].upper() + name[1:],
-                                      source="manual"))
+            self._store.add(Appliance(kind, name=name, source="manual"))
         except sqlite3.Error as error:
             self._show_error(f"Could not save: {error}")
             return
-        self.other_input.clear()
-        self.other_form.hide()
+        text.clear()
+        form.hide()
         self._render_appliances()
         self._show_status(f"✓ Added {name}. Recipes may now use it.")
+
+    # other appliances and equipment typed in by name (no model)
+    def _others(self, kind, appliances=None):
+        if appliances is None:
+            try:
+                appliances = self._store.list()
+            except sqlite3.Error:
+                appliances = []
+        return [a for a in appliances if a.kind == kind and not a.model]
+
+    def _render_other_pills(self, appliances):
+        for kind, (row, button, _form, _text, pills) in self._other_rows.items():
+            for pill in pills:
+                row.removeWidget(pill)
+                pill.deleteLater()
+            pills.clear()
+            for appliance in self._others(kind, appliances):
+                pill = self._chip(appliance.display_name)
+                pill.setChecked(True)
+                pill.setToolTip("Untick to remove it from your kitchen")
+                pill.clicked.connect(lambda _checked=False, a=appliance: self._remove(a))
+                row.insertWidget(row.indexOf(button), pill)
+                pills.append(pill)
 
     # ---------- exact models ----------
 

@@ -51,7 +51,7 @@ class Appliance:
     # appliance categories it covers, for the appliance rule
     def categories(self):
         found = feature_list.categories(self.best_for + self.can_do)
-        if self.kind != "other":
+        if self.kind not in feature_list.OTHER_KINDS:
             found.add(self.kind)
         return found
 

@@ -9,6 +9,7 @@ from PySide6.QtWidgets import (
 from GUI.components.loading_panel import LoadingPanel
 from GUI.dialogs.pantry_item_dialog import PantryItemDialog
 from IO.ingredient_input import parse_ingredients
+from Meals.meal_plan_request import BUDGET_MODES, STRICT
 from Meals.meal_plan_validator import MealPlanValidator
 from Meals.servings import format_amount
 from Pantry.ingredient_name_matcher import IngredientNameMatcher
@@ -33,6 +34,7 @@ class MealFormMixin:
 
     # reusing a past plan: its budget, meals and ingredients, but the diet saved now
     def _fill_form(self, request):
+        self._set_budget_mode(getattr(request, "budget_mode", STRICT))
         self._fill_form_values({
             "budget": request.budget,
             "number_of_meals": request.number_of_meals,
@@ -173,6 +175,29 @@ class MealFormMixin:
         self.budget_input.setPlaceholderText("e.g. 50.00")
         self.budget_input.setMinimumHeight(48)
         layout.addWidget(self.budget_input)
+
+        mode_title = QLabel("How should the plan use it?")
+        mode_title.setObjectName("groupLabel")
+        layout.addWidget(mode_title)
+        modes = QHBoxLayout()
+        modes.setSpacing(10)
+        self.budget_mode_buttons = {}
+        for mode, (label, _description) in BUDGET_MODES.items():
+            button = QPushButton(label)
+            button.setObjectName("choiceChip")
+            button.setCheckable(True)
+            button.setCursor(Qt.CursorShape.PointingHandCursor)
+            button.clicked.connect(lambda _checked, m=mode: self._set_budget_mode(m))
+            self.budget_mode_buttons[mode] = button
+            modes.addWidget(button)
+        modes.addStretch()
+        layout.addLayout(modes)
+        self.budget_mode_description = QLabel()
+        self.budget_mode_description.setObjectName("questionDescription")
+        self.budget_mode_description.setWordWrap(True)
+        layout.addWidget(self.budget_mode_description)
+        self._set_budget_mode(STRICT)
+
         self._add_navigation(
             layout,
             "Continue",
@@ -180,6 +205,18 @@ class MealFormMixin:
             back_to_mode=True,
         )
         self._form_steps.addWidget(page)
+
+
+    # stays as chosen for the next plan, until the user changes it
+    def _set_budget_mode(self, mode):
+        mode = mode if mode in BUDGET_MODES else STRICT
+        for value, button in self.budget_mode_buttons.items():
+            button.setChecked(value == mode)
+        self.budget_mode_description.setText(BUDGET_MODES[mode][1])
+
+    def _read_budget_mode(self):
+        return next((mode for mode, button in self.budget_mode_buttons.items()
+                     if button.isChecked()), STRICT)
 
 
     def _read_budget(self):

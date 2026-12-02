@@ -161,6 +161,37 @@ class CookingPreferenceRuleTests(unittest.TestCase):
         self.assertEqual(len(ApplianceRule().apply(meals, self.request())), 2)   # not set
         self.assertEqual(len(ApplianceRule().apply(meals, MealPlanRequest(30, 5, [], []))), 2)
 
+    def test_cookware_is_its_own_list_with_stand_ins(self):
+        from Profile.cooking_preferences import cookware_needed
+        self.assertEqual(cookware_needed("Wok"), {"wok"})
+        self.assertEqual(cookware_needed("roasting pan"), {"baking_tray"})
+        self.assertEqual(cookware_needed("instant pot"), set())      # comes with it
+        self.assertEqual(cookware_needed("clay pot"), {"claypot"})
+        self.assertEqual(appliances_needed("bamboo steamer"), {"stovetop"})
+        meals = [recipe("Stir-Fry"), recipe("Soup", equipment=["pot"]),
+                 recipe("Claypot Rice", equipment=["claypot"])]
+        request = MealPlanRequest(30, 5, [], [], cooking_preferences=CookingPreferences(
+            ["stovetop", "rice_cooker"], cookware=["frying_pan", "pot"]))
+        # the wok dish works in a frying pan, the claypot rice in a pot
+        self.assertEqual(len(ApplianceRule().apply(meals, request)), 3)
+        request = MealPlanRequest(30, 5, [], [], cooking_preferences=CookingPreferences(
+            ["stovetop", "rice_cooker"], cookware=["frying_pan"]))
+        self.assertEqual([m["name"] for m in ApplianceRule().apply(meals, request)],
+                         ["Stir-Fry"])
+        self.assertIn("Pot / saucepan", ApplianceRule().reason_for(meals[1:], request))
+        # cookware not set: nothing filtered by it
+        self.assertEqual(len(ApplianceRule().apply(
+            meals, self.request(["stovetop", "rice_cooker"]))), 3)
+
+    def test_cookware_is_saved_and_kept_when_other_settings_change(self):
+        cooking = CookingPreferences(["oven"], 2, 1, cookware=["wok"])
+        self.assertEqual(CookingPreferences.from_dict(cooking.to_dict()), cooking)
+        self.assertEqual(cooking.with_changes(spice_tolerance=0).cookware, ["wok"])
+        self.assertEqual(CookingPreferences.from_dict({"appliances": ["oven"]}).cookware, [])
+        self.assertEqual(cooking.with_kitchen({"microwave"}, []).cookware, ["wok"])
+        with self.assertRaises(ValueError):
+            CookingPreferences(cookware=["spork"])
+
     def test_spice_rule(self):
         meals = [recipe("Mild", spice_level=1), recipe("Hot", spice_level=3)]
         self.assertEqual([m["name"] for m in SpiceRule().apply(meals, self.request(spice=1))],

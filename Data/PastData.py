@@ -17,6 +17,7 @@ class PastData:
             self.data["number_of_meals"],
             list(self.data["ingredients"]),
             list(self.data["dietary_requirements"]),
+            budget_mode=self.data.get("budget_mode") or "strict",
         )
 
     # the saved meals as Meal objects, so IOManager.display_plan can show them

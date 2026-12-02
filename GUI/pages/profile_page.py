@@ -14,7 +14,6 @@ from GUI.styles.apply_theme import apply_theme
 from Logic.allergy_rule import AllergyRule
 from Meals.meal_plan_validator import MealPlanValidator
 from Profile import allergen_catalog, cooking_preferences
-from Profile.cooking_preferences import CookingPreferences
 from Profile.custom_restriction import CustomRestriction
 from Profile.user_profile import UserProfile
 
@@ -484,8 +483,8 @@ class ProfilePage(QWidget):
 
     def _cooking_changed(self, message):
         spice = next(v for v, button in self.spice_buttons.items() if button.isChecked())
-        self._save(lambda profile: profile.with_cooking(CookingPreferences(
-            profile.cooking.appliances, spice, profile.cooking.max_difficulty)), message)
+        self._save(lambda profile: profile.with_cooking(
+            profile.cooking.with_changes(spice_tolerance=spice)), message)
 
     def add_allergy(self, key):
         if key in self._profile.allergies:

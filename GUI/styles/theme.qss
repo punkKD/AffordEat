@@ -212,3 +212,4 @@ QSpinBox::down-arrow { image: url(@ICONS@/chevron_down.svg); width: 12px; height
 /* one size for every main button: main.qss gave green buttons a bigger font and
    min-height, so a green button next to a white one looked taller */
 QPushButton#greenButton, QPushButton#secondaryButton { min-height: 22px; font-size: 14px; }
+QLabel#budgetStatus[stretched="true"] { background: #FEF3C7; color: #92400E; }

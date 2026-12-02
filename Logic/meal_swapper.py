@@ -39,6 +39,6 @@ class MealSwapper:
             # try the swap and check the new plan is still within budget (rule 5)
             meals = [spare if meal is old_meal else meal for meal in meal_plan.meals]
             shopping_list = self.__logic.build_shopping_list(meals, request)
-            if MealPlan(meals, shopping_list, request).is_within_budget():
+            if MealPlan(meals, shopping_list, request).is_within_spending_limit():
                 return spare
         return None

@@ -1,8 +1,22 @@
+# how the budget is used: "strict" never goes over it; "best_value" spends close to it
+# and may go up to BEST_VALUE_STRETCH over when that clearly gives better meals
+STRICT, BEST_VALUE = "strict", "best_value"
+BUDGET_MODES = {
+    STRICT: ("Stay within budget", "Never go over. The plan may come in under."),
+    BEST_VALUE: ("Best value", "Get the most out of it: may go up to 10% over for "
+                               "clearly better meals."),
+}
+BEST_VALUE_STRETCH = 0.10
+
+
 # stores everything the user entered for one meal plan (Trexi)
 class MealPlanRequest:
     def __init__(self, budget, number_of_meals, ingredients_at_home, dietary_requirements, *,
                  pantry_expiry_dates=None, allergies=None, custom_restrictions=None,
-                 cooking_preferences=None):
+                 cooking_preferences=None, budget_mode=STRICT):
+        if budget_mode not in BUDGET_MODES:
+            raise ValueError(f"Unknown budget mode: {budget_mode}")
+        self.__budget_mode = budget_mode
         self.__budget = budget
         self.__number_of_meals = number_of_meals
         self.__ingredients_at_home = ingredients_at_home
@@ -18,6 +32,26 @@ class MealPlanRequest:
     @property
     def budget(self):
         return self.__budget
+
+    @property
+    def budget_mode(self):
+        return self.__budget_mode
+
+    # the most a plan may cost: the budget, or 10% more for best value
+    @property
+    def spending_limit(self):
+        if self.__budget_mode == BEST_VALUE:
+            return round(self.__budget * (1 + BEST_VALUE_STRETCH), 2)
+        return self.__budget
+
+    # what the AI is told
+    def budget_priority_prompt(self):
+        if self.__budget_mode == BEST_VALUE:
+            return ("best value: spend close to the budget to get the most out of it "
+                    "(more filling, more protein, fresher). Going up to 10% over is fine "
+                    f"only if it clearly gives better meals; never above "
+                    f"{self.spending_limit:.2f} SGD.")
+        return "stay within budget: the estimated total must never go over the budget."
 
     @property
     def number_of_meals(self):
@@ -55,4 +89,5 @@ class MealPlanRequest:
             "number_of_meals": self.__number_of_meals,
             "ingredients": self.__ingredients_at_home,
             "dietary_requirements": self.__dietary_requirements,
+            "budget_mode": self.__budget_mode,
         }

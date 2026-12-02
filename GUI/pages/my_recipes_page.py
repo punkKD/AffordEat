@@ -13,8 +13,9 @@ from GUI.styles.apply_theme import apply_theme
 from GUI.components.text import title_case
 
 
-# My Recipes: every recipe ever generated (including the spares for swapping), with the
-# user's favourites at the top. Search, open the full recipe, favourite it or not;
+# My Recipes, in two tabs: "Favourites & mine" (favourites and the recipes the user
+# wrote) and "All recipes" (every recipe ever generated, including the spares for
+# swapping, the favourites and the user's own). Search, open the full recipe, favourite it;
 # "Plan from my recipes" goes to the planner, which plans from all of them without AI.
 # "+ New recipe" and "✎ Edit" open the editor: editing an AI recipe saves the user's own
 # copy; their own recipes ("Mine") are edited in place and can be deleted.
@@ -30,6 +31,7 @@ class MyRecipesPage(QWidget):
         self._favourites = []
         self._others = []
         self._own = set()
+        self._show_all = False          # the All recipes tab
 
         self._stack = QStackedWidget()
         outer = QVBoxLayout(self)
@@ -62,6 +64,19 @@ class MyRecipesPage(QWidget):
         self.plan_button.clicked.connect(lambda: self.navigate.emit("plan_meals"))
         header.addWidget(self.plan_button, alignment=Qt.AlignmentFlag.AlignVCenter)
         layout.addLayout(header)
+
+        tabs = QHBoxLayout()
+        tabs.setSpacing(8)
+        self.mine_tab = QPushButton()
+        self.all_tab = QPushButton()
+        for button, show_all in ((self.mine_tab, False), (self.all_tab, True)):
+            button.setObjectName("choiceChip")
+            button.setCheckable(True)
+            button.setCursor(Qt.CursorShape.PointingHandCursor)
+            button.clicked.connect(lambda _checked, value=show_all: self._set_tab(value))
+            tabs.addWidget(button)
+        tabs.addStretch()
+        layout.addLayout(tabs)
 
         self.search_input = QLineEdit()
         self.search_input.setObjectName("allergySearch")
@@ -119,32 +134,46 @@ class MyRecipesPage(QWidget):
     def _back_to_list(self):
         self.refresh()
 
+    def _set_tab(self, show_all):
+        self._show_all = show_all
+        self._render()
+
+    # favourites first, then the user's own recipes that aren't favourites
+    def _mine(self):
+        names = {recipe.name.lower() for recipe in self._favourites}
+        return self._favourites + [recipe for recipe in self._others
+                                   if recipe.name.lower() in self._own
+                                   and recipe.name.lower() not in names]
+
     def _render(self, *_):
         clear_layout(self._list)
         query = self.search_input.text().strip().lower()
-        favourites = [r for r in self._favourites if self._matches(r, query)]
-        others = [r for r in self._others if self._matches(r, query)]
-        total = len(self._favourites) + len(self._others)
+        mine = self._mine()
+        everything = sorted(self._favourites + self._others, key=lambda r: r.name.lower())
+        total = len(everything)
+        self.mine_tab.setText(f"♥  Favourites && mine ({len(mine)})")
+        self.all_tab.setText(f"All recipes ({total})")
+        self.mine_tab.setChecked(not self._show_all)
+        self.all_tab.setChecked(self._show_all)
         self.count_label.setText(
-            f"{total} recipe{'s' if total != 1 else ''} from your meal plans, "
-            f"{len(self._favourites)} of them favourites. Plan from them any time, "
+            f"{total} recipe{'s' if total != 1 else ''} in all. Plan from them any time, "
             "even without the AI.")
         self.plan_button.setEnabled(bool(total))
 
-        if not total:
+        recipes = everything if self._show_all else mine
+        shown = [recipe for recipe in recipes if self._matches(recipe, query)]
+        favourites = {recipe.name.lower() for recipe in self._favourites}
+        if not recipes:
             self._list.addWidget(self._empty(
-                "No recipes yet. Every recipe from your meal plans will appear here."))
-        elif not favourites and not others:
+                "No recipes yet. Every recipe from your meal plans will appear here."
+                if self._show_all else
+                "No favourites yet. Tap ♡ Favourite on a recipe you like, or write your "
+                "own with + New recipe."))
+        elif not shown:
             self._list.addWidget(self._empty(f"No recipe matches “{query}”."))
-        for title, recipes, favourite in (("♥  Favourites", favourites, True),
-                                          ("All other recipes", others, False)):
-            if not recipes:
-                continue
-            heading = QLabel(f"{title} ({len(recipes)})")
-            heading.setObjectName("sectionTitle")
-            self._list.addWidget(heading)
-            for recipe in recipes:
-                self._list.addWidget(self._recipe_card(recipe, favourite))
+        for recipe in shown:
+            self._list.addWidget(self._recipe_card(recipe,
+                                                   recipe.name.lower() in favourites))
         self._list.addStretch()
 
     @staticmethod

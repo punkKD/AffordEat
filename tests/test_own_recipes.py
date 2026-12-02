@@ -142,17 +142,23 @@ class RecipeEditorTests(unittest.TestCase):
     def test_equipment_pills_keep_the_recipes_own_words(self):
         picker = self.editor.equipment_picker
         picker.set_equipment(["wok", "rice cooker", "knife"])
-        buttons = picker._appliance_buttons
+        buttons = {key: button for (_group, key), button in picker._buttons.items()}
         self.assertTrue(buttons["stovetop"].isChecked())
+        self.assertTrue(buttons["wok"].isChecked())          # cookware
         self.assertTrue(buttons["rice_cooker"].isChecked())
         self.assertFalse(buttons["oven"].isChecked())
         self.assertEqual(picker.equipment(), ["wok", "rice cooker", "Knife"])
-        buttons["stovetop"].setChecked(False)        # no wok after all
+        buttons["wok"].setChecked(False)             # no wok after all
+        buttons["stovetop"].setChecked(False)
         buttons["oven"].setChecked(True)
         self.assertEqual(picker.equipment(), ["rice cooker", "oven", "Knife"])
-        picker.other_input.setText("frying pan")     # an appliance word ticks its pill
+        buttons["baking_tray"].click()               # a tray ticks the oven it goes in
+        self.assertTrue(buttons["oven"].isChecked())
+        self.assertEqual(picker.equipment(), ["rice cooker", "baking tray", "Knife"])
+        picker.other_input.setText("frying pan")     # a known word ticks its pills
         picker._add_other()
         self.assertTrue(buttons["stovetop"].isChecked())
+        self.assertTrue(buttons["frying_pan"].isChecked())
         self.assertIn("frying pan", picker.equipment())
         picker.other_input.setText("mortar and pestle")
         picker._add_other()

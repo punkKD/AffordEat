@@ -3,12 +3,15 @@ import re
 from Meals.cooking_difficulty import LEVEL_NAMES
 from Meals.recipe_levels import SPICE_NAMES
 
-# kitchen appliances the user can say they have. Recipes are only suggested when every
-# piece of equipment they need is covered (see Logic/appliance_rule.py).
-# key: (name shown, equipment words that need it)
+# kitchen appliances the user can say they have: heat sources and machines. Recipes
+# are only suggested when every piece of equipment they need is covered
+# (see Logic/appliance_rule.py). key: (name shown, equipment words that need it).
+# Cookware words are listed too, because a wok or a pot needs a stove
 APPLIANCES = {
     "stovetop": ("Stovetop / hob", ("stove", "stovetop", "hob", "wok", "pot", "pan", "saucepan",
-                                    "frying pan", "skillet", "stockpot", "claypot", "kettle")),
+                                    "frying pan", "skillet", "stockpot", "claypot", "kettle",
+                                    "steaming rack", "steam rack", "steamer basket",
+                                    "bamboo steamer")),
     "oven": ("Oven", ("oven", "baking tray", "baking dish", "roasting tin", "roasting pan",
                       "loaf tin", "cake tin", "casserole dish")),
     "microwave": ("Microwave", ("microwave",)),
@@ -16,12 +19,29 @@ APPLIANCES = {
     "air_fryer": ("Air fryer", ("air fryer", "airfryer")),
     "blender": ("Blender / food processor", ("blender", "food processor", "chopper",
                                              "stick blender", "hand blender")),
-    "steamer": ("Steamer", ("steamer", "steaming rack", "steam rack", "bamboo steamer")),
+    "steamer": ("Electric steamer", ("steamer", "electric steamer")),
     "slow_cooker": ("Slow / pressure cooker", ("slow cooker", "pressure cooker",
                                                "instant pot", "multicooker", "multi-cooker")),
 }
 # equipment one appliance can stand in for, e.g. a steaming rack works in a wok on the stove
 ALTERNATIVES = {"steamer": ("stovetop",), "slow_cooker": ("stovetop",)}
+
+# pots, pans and trays: what goes on or in the appliances. Only checked once the user
+# has picked some, like appliances. key: (name shown, equipment words that need it)
+COOKWARE = {
+    "pot": ("Pot / saucepan", ("pot", "saucepan", "stockpot", "soup pot")),
+    "frying_pan": ("Frying pan", ("frying pan", "skillet", "pan", "non-stick pan")),
+    "wok": ("Wok", ("wok",)),
+    "baking_tray": ("Baking tray / dish", ("baking tray", "baking dish", "baking pan",
+                                           "sheet pan", "roasting tin", "roasting pan",
+                                           "loaf tin", "cake tin", "casserole dish")),
+    "steaming_rack": ("Steaming rack", ("steaming rack", "steam rack", "steamer basket",
+                                        "bamboo steamer")),
+    "claypot": ("Claypot", ("claypot", "clay pot")),
+}
+# cookware that can stand in for another, e.g. a frying pan for a wok
+COOKWARE_SUBSTITUTES = {"wok": ("frying_pan",), "frying_pan": ("wok",),
+                        "claypot": ("pot",), "pot": ("claypot",)}
 
 SKILL_DESCRIPTIONS = {
     1: "Beginner: simple techniques and easy ingredients only",
@@ -48,11 +68,47 @@ def appliances_needed(equipment_name):
     for key, (_, words) in APPLIANCES.items():
         if any(_contains(text, word.replace("-", " ")) for word in words):
             found.add(key)
+    # a bamboo steamer or steaming rack goes in a wok or pot, not an electric steamer
+    if "steamer" in found and any(_contains(text, word)
+                                  for word in COOKWARE["steaming_rack"][1]):
+        found.discard("steamer")
     # "instant pot" or "roasting pan" also match "pot"/"pan": they don't need a stove
     if found - {"stovetop"} and "stovetop" in found and not any(
             _contains(text, word) for word in ("wok", "stove", "hob", "saucepan", "frying pan")):
         found.discard("stovetop")
     return found
+
+
+# the cookware keys a piece of equipment needs, e.g. "wok" -> {"wok"}; nothing for
+# appliances ("rice cooker") or hand tools ("knife")
+def cookware_needed(equipment_name):
+    text = " ".join(str(equipment_name).lower().replace("-", " ").split())
+    found = {key for key, (_, words) in COOKWARE.items()
+             if any(_contains(text, word.replace("-", " ")) for word in words)}
+    # a "roasting pan" is a tray, a "clay pot" isn't also a pot
+    if "baking_tray" in found:
+        found -= {"frying_pan", "pot"}
+    if "claypot" in found:
+        found.discard("pot")
+    # the pot of an instant pot or rice cooker comes with the appliance
+    if found & {"pot", "frying_pan"} and appliances_needed(text) - {"stovetop"}:
+        found -= {"pot", "frying_pan"}
+    return found
+
+
+# the equipment in a recipe that the user's cookware can't cover, e.g. ["wok"] when
+# they have neither a wok nor a frying pan
+def missing_cookware(equipment, cookware):
+    if not cookware:
+        return []
+    have = set(cookware)
+    missing = []
+    for item in equipment:
+        for key in cookware_needed(item):
+            if key not in have and not have.intersection(COOKWARE_SUBSTITUTES.get(key, ())):
+                missing.append(item)
+                break
+    return missing
 
 
 # the equipment in a recipe that the user's appliances can't cover, e.g. ["oven"]
@@ -73,12 +129,17 @@ def missing_equipment(equipment, appliances):
 # how much chilli they enjoy and the hardest recipes they are happy to try.
 # An empty appliance list means "not set", so nothing is filtered out by equipment
 class CookingPreferences:
-    def __init__(self, appliances=None, spice_tolerance=3, max_difficulty=3):
+    def __init__(self, appliances=None, spice_tolerance=3, max_difficulty=3, cookware=None):
         appliances = list(appliances or [])
         unknown = [a for a in appliances if a not in APPLIANCES]
         if unknown:
             raise ValueError(f"Unknown appliance: {unknown[0]}")
         self.__appliances = [key for key in APPLIANCES if key in appliances]   # menu order
+        cookware = list(cookware or [])
+        unknown = [c for c in cookware if c not in COOKWARE]
+        if unknown:
+            raise ValueError(f"Unknown cookware: {unknown[0]}")
+        self.__cookware = [key for key in COOKWARE if key in cookware]
         if spice_tolerance not in SPICE_NAMES or isinstance(spice_tolerance, bool):
             raise ValueError("Spice tolerance must be 0 (none) to 3 (hot).")
         if max_difficulty not in LEVEL_NAMES or isinstance(max_difficulty, bool):
@@ -93,9 +154,25 @@ class CookingPreferences:
     # (e.g. a convection microwave covers "oven") and describes each appliance
     def with_kitchen(self, categories, descriptions):
         copy = CookingPreferences(sorted(set(self.__appliances) | set(categories)),
-                                  self.__spice_tolerance, self.__max_difficulty)
+                                  self.__spice_tolerance, self.__max_difficulty, self.__cookware)
         copy.__kitchen = list(descriptions)
         return copy
+
+    # a copy with some settings changed, e.g. with_changes(spice_tolerance=1)
+    def with_changes(self, **changes):
+        settings = {"appliances": self.__appliances, "spice_tolerance": self.__spice_tolerance,
+                    "max_difficulty": self.__max_difficulty, "cookware": self.__cookware}
+        unknown = set(changes) - set(settings)
+        if unknown:
+            raise TypeError(f"Unknown setting: {sorted(unknown)[0]}")
+        settings.update(changes)
+        copy = CookingPreferences(**settings)
+        copy.__kitchen = list(self.__kitchen)
+        return copy
+
+    @property
+    def cookware(self):
+        return list(self.__cookware)
 
     @property
     def kitchen(self):
@@ -116,6 +193,9 @@ class CookingPreferences:
     def describe_appliances(self):
         return ", ".join(APPLIANCES[key][0] for key in self.__appliances) or "Not set (any)"
 
+    def describe_cookware(self):
+        return ", ".join(COOKWARE[key][0] for key in self.__cookware) or "Not set (any)"
+
     def describe_spice(self):
         return f"{SPICE_NAMES[self.__spice_tolerance]} ({SPICE_DESCRIPTIONS[self.__spice_tolerance]})"
 
@@ -130,19 +210,21 @@ class CookingPreferences:
             "spice_tolerance": f"{self.__spice_tolerance} ({SPICE_NAMES[self.__spice_tolerance]})",
             "max_difficulty": f"{self.__max_difficulty} ({LEVEL_NAMES[self.__max_difficulty]})",
         }
+        if self.__cookware:
+            prompt["cookware_available"] = [COOKWARE[key][0] for key in self.__cookware]
         if self.__kitchen:
             prompt["kitchen"] = self.kitchen
         return prompt
 
     def to_dict(self):
         return {"appliances": self.appliances, "spice_tolerance": self.__spice_tolerance,
-                "max_difficulty": self.__max_difficulty}
+                "max_difficulty": self.__max_difficulty, "cookware": self.cookware}
 
     @classmethod
     def from_dict(cls, data):
         data = data or {}
         return cls(data.get("appliances"), data.get("spice_tolerance", 3),
-                   data.get("max_difficulty", 3))
+                   data.get("max_difficulty", 3), data.get("cookware"))
 
     def __eq__(self, other):
         return isinstance(other, CookingPreferences) and self.to_dict() == other.to_dict()

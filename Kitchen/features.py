@@ -35,7 +35,8 @@ FEATURES = {
     "keep_warm": ("Keep warm", None),
 }
 
-# kinds of appliance the user can add; "other" is anything we don't list
+# kinds of appliance the user can add; "other_appliance" is a machine we don't list
+# (e.g. a bread maker), "other" is other equipment (e.g. a mortar and pestle)
 KINDS = {
     "stovetop": "Stovetop / hob",
     "oven": "Oven",
@@ -43,10 +44,12 @@ KINDS = {
     "rice_cooker": "Rice cooker",
     "air_fryer": "Air fryer",
     "blender": "Blender / food processor",
-    "steamer": "Steamer",
+    "steamer": "Electric steamer",
     "slow_cooker": "Slow / pressure cooker",
+    "other_appliance": "Other appliance",
     "other": "Other equipment",
 }
+OTHER_KINDS = ("other_appliance", "other")
 
 # what a plain appliance (no brand or model given) is assumed to do
 DEFAULT_FEATURES = {
@@ -58,6 +61,7 @@ DEFAULT_FEATURES = {
     "blender": (["blend", "chop"], []),
     "steamer": (["steam"], ["reheat"]),
     "slow_cooker": (["slow_cook"], ["keep_warm"]),
+    "other_appliance": ([], []),
     "other": ([], []),
 }
 

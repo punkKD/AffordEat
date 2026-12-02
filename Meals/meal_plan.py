@@ -47,6 +47,10 @@ class MealPlan:
     def is_within_budget(self) -> bool:
         return self.total_cost() <= self.__request.budget
 
+    # within what the user allowed: the budget, or up to 10% over for best value
+    def is_within_spending_limit(self) -> bool:
+        return self.total_cost() <= self.__request.spending_limit
+
     # business rule 7: the average cost per meal must be at least $2
     # otherwise the AI's prices are likely unrealistic (Trexi)
     def is_budget_feasible(self) -> bool:

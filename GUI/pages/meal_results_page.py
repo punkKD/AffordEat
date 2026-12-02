@@ -230,6 +230,7 @@ class MealResultsMixin:
         self._plan_id = plan_id
         self._bought = dict(bought)
         self._request_budget = plan.request.budget
+        self._set_budget_mode(plan.request.budget_mode)   # the next plan starts the same
         self._show_saved_state(self._saved_date(saved_on))
         self._render_current_plan()
         self._stack.setCurrentIndex(self.RESULTS_PAGE)
@@ -289,22 +290,31 @@ class MealResultsMixin:
         plan_request = getattr(meal_plan, "request", None)
         budget = self._request_budget or getattr(plan_request, "budget", 0)
         percentage = int(round(total / budget * 100)) if budget > 0 else 0
-        over_budget = budget > 0 and total > budget
+        over_budget = budget > 0 and total > budget + 0.005
         within_budget = budget > 0 and not over_budget
+        # best value may go a little over on purpose: amber, not red
+        stretched = over_budget and getattr(plan_request, "budget_mode", "") == "best_value" \
+            and total <= getattr(plan_request, "spending_limit", budget) + 0.005
 
         self.meals_summary_label.setText(
             f"{len(meal_plan.meals)} meals planned for this week"
         )
         self.total_label.setText(f"${total:.2f}")
-        self.remaining_label.setText(f"${remaining:.2f}")
+        self.remaining_label.setText(f"${remaining:.2f}" if remaining >= 0
+                                     else f"-${-remaining:.2f}")
         self.budget_percentage_label.setText(f"{percentage}%")
         self.budget_progress.setValue(max(0, min(100, percentage)))
         self.budget_status_label.setText(
             "Within budget" if within_budget
+            else f"Best value: ${total - budget:.2f} over" if stretched
             else "Over budget" if over_budget
             else "Budget unavailable"
         )
-        self.budget_status_label.setProperty("overBudget", over_budget)
+        self.budget_status_label.setToolTip(
+            "You chose Best value, so the plan may go up to 10% over for better meals."
+            if stretched else "")
+        self.budget_status_label.setProperty("overBudget", over_budget and not stretched)
+        self.budget_status_label.setProperty("stretched", stretched)
         style = self.budget_status_label.style()
         style.unpolish(self.budget_status_label)
         style.polish(self.budget_status_label)

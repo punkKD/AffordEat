@@ -12,7 +12,7 @@ from GUI.components.app_message_box import AppMessageBox
 from GUI.components.loading_panel import (CHEF_SWITCH_MESSAGES, MEAL_PLAN_MESSAGES,
                                           PRESENTING_MESSAGE)
 from GUI.workers.meal_plan_worker import MealPlanWorker
-from Meals.meal_plan_request import MealPlanRequest
+from Meals.meal_plan_request import BUDGET_MODES, MealPlanRequest
 from Meals.meal_plan_validator import MealPlanValidator
 from Profile.user_profile import UserProfile
 
@@ -123,7 +123,8 @@ class MealPlannerPage(PlanningModeMixin, MealFormMixin, MealResultsMixin, QWidge
                 self._show_validation_error(str(error))
                 return
 
-        request = MealPlanRequest(budget, meals, ingredients, dietary_requirements)
+        request = MealPlanRequest(budget, meals, ingredients, dietary_requirements,
+                                  budget_mode=self._read_budget_mode())
         if self._confirm_one_sentence_request:
             answer = AppMessageBox.question(
                 self,
@@ -156,7 +157,8 @@ class MealPlannerPage(PlanningModeMixin, MealFormMixin, MealResultsMixin, QWidge
         ) or "None"
         return (
             "Please confirm these details:\n\n"
-            f"Weekly budget: ${request.budget:.2f} SGD\n"
+            f"Weekly budget: ${request.budget:.2f} SGD "
+            f"({BUDGET_MODES[request.budget_mode][0].lower()})\n"
             f"Number of meals: {request.number_of_meals}\n"
             f"Ingredients at home: {ingredients}\n"
             f"Dietary requirements: {dietary}\n"

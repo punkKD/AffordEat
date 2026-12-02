@@ -25,7 +25,9 @@ class LogicManager:
             chosen = rule.apply(chosen, request)
 
         groceries = self.build_grocery_list(chosen, request)
-        while self.__total_cost(groceries) > request.budget and len(chosen) > 1:
+        # too dear: drop meals from the end (the spares) until it fits what the user
+        # allowed, the budget or 10% over it for best value
+        while self.__total_cost(groceries) > request.spending_limit and len(chosen) > 1:
             chosen = chosen[:-1]
             groceries = self.build_grocery_list(chosen, request)
 
