@@ -1,4 +1,4 @@
-# AI providers used by Smart-Grocer.
+# AI providers used by AffordEat.
 #
 # Each list is tried from top to bottom; if a provider fails or gives an unusable answer,
 # the next one is used. An entry is SKIPPED when its API key is not set in .env, so you
@@ -21,7 +21,7 @@
 #   tools            server-side tools for api = "responses", e.g. Groq's browser_search
 #   json_mode        true asks the server to return a JSON object (api = "chat" only)
 #   timeout_seconds  how long to wait for an answer (default 60)
-#   headers          extra HTTP headers, e.g. { "X-Title" = "Smart-Grocer" } for OpenRouter
+#   headers          extra HTTP headers, e.g. { "X-Title" = "AffordEat" } for OpenRouter
 #
 # Extra settings for [[vision]]:
 #   box_format       how the model writes boxes: "yxyx_1000" (Gemini), "xyxy_1000"

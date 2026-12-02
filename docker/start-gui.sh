@@ -35,5 +35,5 @@ pids+=("$!")
 python -u main_gui.py &
 pids+=("$!")
 
-# Stop the display services when Smart-Grocer closes or a service fails.
+# Stop the display services when AffordEat closes or a service fails.
 wait -n "${pids[@]}"

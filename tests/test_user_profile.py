@@ -38,7 +38,7 @@ class ProfileStoreTests(unittest.TestCase):
     def setUp(self):
         self.folder = tempfile.TemporaryDirectory()
         self.addCleanup(self.folder.cleanup)
-        self.db_name = str(Path(self.folder.name) / "smart_grocer")
+        self.db_name = str(Path(self.folder.name) / "affordeat")
 
     def test_profile_is_saved_and_survives_a_restart(self):
         self.assertIsNone(ProfileStore(self.db_name).load())
@@ -74,7 +74,7 @@ class MealPlanServiceProfileTests(unittest.TestCase):
                 {"name": ingredient, "product": product, "estimated_price_sgd": 3.0}]}
 
         with tempfile.TemporaryDirectory() as folder:
-            store = ProfileStore(str(Path(folder) / "smart_grocer"))
+            store = ProfileStore(str(Path(folder) / "affordeat"))
             store.save(UserProfile([], ["peanuts"]))
             ai = FakeAIManager([meal("Satay Rice", "satay sauce", "Ayam Satay Sauce"),
                                 meal("Tomato Egg", "eggs", "Pasar Eggs")])

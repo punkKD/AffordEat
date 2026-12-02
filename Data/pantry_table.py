@@ -3,7 +3,7 @@ import sqlite3
 
 # creates the pantry table if it doesn't exist yet (Kah Ding)
 # call once at start-up, before creating the PantryManager,
-# e.g. create_pantry_table("smart_grocer")
+# e.g. create_pantry_table("affordeat")
 def create_pantry_table(db_name: str) -> None:
     with sqlite3.connect(f"{db_name}.db") as connection:
         cursor = connection.cursor()

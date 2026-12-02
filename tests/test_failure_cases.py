@@ -35,7 +35,7 @@ class FakeVisionProvider(VisionProvider):
 class CorruptSavedPlanTests(unittest.TestCase):
     def setUp(self):
         self.temp_dir = tempfile.TemporaryDirectory()
-        self.db_name = str(Path(self.temp_dir.name) / "smart_grocer")
+        self.db_name = str(Path(self.temp_dir.name) / "affordeat")
         create_history_table(self.db_name, "meal_plans")
         self.data = DataManager(DBStorage("sqlite", self.db_name, "meal_plans"))
 

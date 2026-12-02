@@ -21,7 +21,7 @@ class MainWindow(QMainWindow):
     def __init__(self, context=None):
         super().__init__()
 
-        self.setWindowTitle("Smart-Grocer")
+        self.setWindowTitle("AffordEat")
         self.resize(1200, 750)
         self.setMinimumSize(850, 550)
 
@@ -51,7 +51,7 @@ class MainWindow(QMainWindow):
         sidebar_layout.setContentsMargins(16, 24, 16, 24)
         sidebar_layout.setSpacing(10)
 
-        logo = QLabel("🛒  Smart-Grocer")
+        logo = QLabel("🛒  AffordEat")
         logo.setObjectName("logo")
         sidebar_layout.addWidget(logo)
 

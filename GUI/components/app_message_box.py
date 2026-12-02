@@ -13,7 +13,7 @@ from PySide6.QtWidgets import (
 
 
 class AppMessageBox(QDialog):
-    """Reusable Smart Grocer message dialog."""
+    """Reusable AffordEat message dialog."""
 
     Button = QMessageBox.StandardButton
     Icon = QMessageBox.Icon

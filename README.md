@@ -1,10 +1,12 @@
-# AffordEat (Smart-Grocer)
+# AffordEat
+
+*Can I afford it? AffordEat plans good meals that fit your budget.*
 
 `Singapore Institute of Technology` · `Programming Fundamentals with DevOps` · `Year 1, Trimester 1` · `P11 Group 1`
 
 ## Credits and Origin
 
-AffordEat began as the P11 Group 1 team project for **Programming Fundamentals with DevOps** (Year 1, Trimester 1) at the **Singapore Institute of Technology**, built by:
+AffordEat (first named Smart-Grocer) began as the P11 Group 1 team project for **Programming Fundamentals with DevOps** (Year 1, Trimester 1) at the **Singapore Institute of Technology**, built by:
 
 - Ng Shao Wei Jerry
 - Tan Xing Hui Trexi
@@ -89,7 +91,7 @@ Set on the **Diet & Allergies** page, which opens on first launch, and saved in 
 | **<span style="color:green">scan_photo</span>** | **<span style="color:green">file</span>** | **<span style="color:green">scans/fridge.jpg</span>** | **<span style="color:green">A JPG, PNG or WebP photo chosen on the **Scan Items** page</span>** |
 | **<span style="color:green">wrong_items</span>** | **<span style="color:green">list</span>** | **<span style="color:green">milk, tofu</span>** | **<span style="color:green">Untick wrongly detected items before adding the rest</span>** |
 
-The application saves each completed meal plan, grocery list, total ingredient cost, creation date, and corresponding user inputs in the `meal_plans` table in `smart_grocer.db`. When planning again, it offers to reuse the latest plan's inputs or start fresh.
+The application saves each completed meal plan, grocery list, total ingredient cost, creation date, and corresponding user inputs in the `meal_plans` table in `affordeat.db`. When planning again, it offers to reuse the latest plan's inputs or start fresh.
 
 ## 3. Use of AI
 
@@ -147,7 +149,7 @@ The logic manager will apply the following rules to the AI-generated outputs to 
 
 # Setup and Evaluation Guide
 
-Open **Windows PowerShell** in the Smart-Grocer project folder and start Docker Desktop in Linux containers mode. Docker includes Python and the application dependencies. The first build downloads dependencies, and live AI features require internet access and valid API credentials.
+Open **Windows PowerShell** in the AffordEat project folder and start Docker Desktop in Linux containers mode. Docker includes Python and the application dependencies. The first build downloads dependencies, and live AI features require internet access and valid API credentials.
 
 | Version | Entry point | Docker configuration | Instructions |
 |---|---|---|---|
@@ -188,7 +190,7 @@ Write values without quotes or spaces around `=`. Save the file as `.env`, not `
 | `[[vision]]` | Finding ingredients in a photo | Gemini, OpenRouter (Qwen-VL) |
 | `[[appliance_lookup]]` | Looking up an exact appliance model (My Kitchen), once per model | Groq (with web search), Gemini |
 
-Any service with an OpenAI-compatible API (OpenRouter, Groq, Together, Cerebras, DeepSeek, Mistral, OpenAI, or a local Ollama or LM Studio server) is added with `type = "openai"` and its `base_url`; Gemini uses `type = "gemini"`. To change a model without editing the file, set the variable named by its `model_env`, such as `OPENROUTER_MODEL`, `GROQ_MODEL`, `GEMINI_MODEL`, `OPENROUTER_VISION_MODEL` or `GEMINI_VISION_MODEL`. Model IDs must be available to the corresponding API account. The file also contains disabled entries for free local models through Ollama; set `enabled = true` to use them. To use a config file elsewhere, set `SMART_GROCER_AI_CONFIG` to its path.
+Any service with an OpenAI-compatible API (OpenRouter, Groq, Together, Cerebras, DeepSeek, Mistral, OpenAI, or a local Ollama or LM Studio server) is added with `type = "openai"` and its `base_url`; Gemini uses `type = "gemini"`. To change a model without editing the file, set the variable named by its `model_env`, such as `OPENROUTER_MODEL`, `GROQ_MODEL`, `GEMINI_MODEL`, `OPENROUTER_VISION_MODEL` or `GEMINI_VISION_MODEL`. Model IDs must be available to the corresponding API account. The file also contains disabled entries for free local models through Ollama; set `enabled = true` to use them. To use a config file elsewhere, set `AFFORDEAT_AI_CONFIG` to its path.
 
 Vision models write bounding boxes in different layouts, so each `[[vision]]` entry states its `box_format`: `yxyx_1000` for Gemini, `xyxy_1000` for Qwen3-VL or `xyxy_pixels` for Qwen2.5-VL.
 
@@ -196,7 +198,7 @@ Gemini photo scans get `GEMINI_VISION_ATTEMPTS` tries (2 if unset) of up to `GEM
 
 ### Saved Data and Photos
 
-The Docker version stores meal history, pantry items, the diet and allergy profile, recipes and My Kitchen appliances in `/data/smart_grocer.db` on the named volume `smart-grocer-data`. A new computer creates its own volume on first run. Docker image archives contain the application and its dependencies, while each computer keeps its own saved data and credentials.
+The Docker version stores meal history, pantry items, the diet and allergy profile, recipes and My Kitchen appliances in `/data/affordeat.db` on the named volume `affordeat-data`. A new computer creates its own volume on first run. Docker image archives contain the application and its dependencies, while each computer keeps its own saved data and credentials.
 
 Stopping the GUI with `docker compose -f compose.gui.yaml down` removes its container and keeps the data volume. Use `down` without the `--volumes` flag to retain saved data.
 
@@ -244,7 +246,7 @@ To run it in VS Code:
 2. Open `main_gui.py`.
 3. Choose **Run Python File**.
 
-By default, local runs save `smart_grocer.db` in the project folder and reload it on the next run. This database is separate from the Docker volume. If `SMART_GROCER_DATA_DIR` is set in the environment or `.env`, the application uses that folder instead.
+By default, local runs save `affordeat.db` in the project folder and reload it on the next run. This database is separate from the Docker volume. If `AFFORDEAT_DATA_DIR` is set in the environment or `.env`, the application uses that folder instead.
 
 ### Test Exported Images on Another Computer
 
@@ -252,13 +254,13 @@ Build and export the image. Run these commands in the project folder on the comp
 
 ```powershell
 docker compose -f compose.gui.yaml build
-docker image save -o smart-grocer-gui.tar smart-grocer-gui:latest
+docker image save -o affordeat-gui.tar affordeat-gui:latest
 ```
 
 On the second computer:
 
 1. Start Docker Desktop in Linux containers mode.
-2. Copy `smart-grocer-gui.tar` and `compose.gui.yaml` into the same folder.
+2. Copy `affordeat-gui.tar` and `compose.gui.yaml` into the same folder.
 3. Open PowerShell in that folder.
 
 For a simple test of the exported image, use another computer with the same CPU architecture.
@@ -268,11 +270,11 @@ For a simple test of the exported image, use another computer with the same CPU 
 Load the image and start it from the local image store:
 
 ```powershell
-docker image load -i smart-grocer-gui.tar
+docker image load -i affordeat-gui.tar
 docker compose -f compose.gui.yaml up -d --no-build --pull never
 ```
 
-1. [Open Smart-Grocer on the second computer](http://127.0.0.1:6080/vnc.html?autoconnect=1&resize=scale) and select **All set, continue** on the first-run **Diet & Allergies** page.
+1. [Open AffordEat on the second computer](http://127.0.0.1:6080/vnc.html?autoconnect=1&resize=scale) and select **All set, continue** on the first-run **Diet & Allergies** page.
 2. In **My Pantry**, enter a sample ingredient and select **Add to Pantry**.
 3. Fill in the item details and save it.
 4. Run the following commands:
@@ -303,7 +305,7 @@ If using the virtual environment from [Run Directly with Python](#run-directly-w
 After building the image, run the tests inside it. The suite uses simulated AI responses and temporary data and runs without API keys or an existing database.
 
 ```powershell
-docker run --rm smart-grocer-gui:latest python -m unittest discover -s tests -v
+docker run --rm affordeat-gui:latest python -m unittest discover -s tests -v
 ```
 
 Use the [GUI browser test](#check-the-gui) to check the rendered application and saved pantry data.
@@ -318,7 +320,7 @@ Use the [GUI browser test](#check-the-gui) to check the rendered application and
    docker compose -f compose.gui.yaml up --build
    ```
 
-2. The container starts `main_gui.py`. [Open Smart-Grocer in your browser](http://127.0.0.1:6080/vnc.html?autoconnect=1&resize=scale) on the same computer.
+2. The container starts `main_gui.py`. [Open AffordEat in your browser](http://127.0.0.1:6080/vnc.html?autoconnect=1&resize=scale) on the same computer.
 3. If a connection screen appears, select **Connect**.
 4. Press **Ctrl+C** to stop the GUI.
 

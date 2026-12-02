@@ -12,7 +12,7 @@ class ProfileStore:
     TABLE = "user_profile"
 
     def __init__(self, db_name: str):
-        self.__db_path = f"{db_name}.db"   # same naming as DBStorage: "smart_grocer" -> smart_grocer.db
+        self.__db_path = f"{db_name}.db"   # same naming as DBStorage: "affordeat" -> affordeat.db
         self.__create_table()
 
     def __create_table(self):

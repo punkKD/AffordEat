@@ -181,7 +181,7 @@ class CookingPreferenceRuleTests(unittest.TestCase):
 class ProfileCookingTests(unittest.TestCase):
     def test_saved_and_applied_to_requests(self):
         with tempfile.TemporaryDirectory() as folder:
-            store = ProfileStore(str(Path(folder) / "smart_grocer"))
+            store = ProfileStore(str(Path(folder) / "affordeat"))
             cooking = CookingPreferences(["oven"], 1, 2)
             store.save(UserProfile(["halal"], [], [], cooking))
             self.assertEqual(store.load().cooking, cooking)
@@ -192,7 +192,7 @@ class ProfileCookingTests(unittest.TestCase):
 
     def test_database_from_before_cooking_preferences_is_upgraded(self):
         with tempfile.TemporaryDirectory() as folder:
-            db_name = str(Path(folder) / "smart_grocer")
+            db_name = str(Path(folder) / "affordeat")
             connection = sqlite3.connect(f"{db_name}.db")
             connection.execute("""CREATE TABLE user_profile (
                 id INTEGER PRIMARY KEY CHECK (id = 1), dietary_requirements TEXT NOT NULL,
@@ -210,7 +210,7 @@ class RecipeStoreTests(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
-        self.store = RecipeStore(str(Path(folder.name) / "smart_grocer"))
+        self.store = RecipeStore(str(Path(folder.name) / "affordeat"))
 
     def test_save_list_and_delete(self):
         self.store.save(Meal.from_dict(recipe("Chicken Rice")))
@@ -250,7 +250,7 @@ class GeneratedRecipesAreKeptTests(unittest.TestCase):
                                   recipe("Satay Chicken", ("chicken", "satay sauce"))]}
 
         with tempfile.TemporaryDirectory() as folder:
-            db_name = str(Path(folder) / "smart_grocer")
+            db_name = str(Path(folder) / "affordeat")
             profiles = ProfileStore(db_name)
             profiles.save(UserProfile([], ["peanuts"]))
             store = RecipeStore(db_name)
@@ -263,7 +263,7 @@ class GeneratedRecipesAreKeptTests(unittest.TestCase):
 class RecipeStoreUpgradeTests(unittest.TestCase):
     def test_saved_recipes_from_the_first_version_move_into_the_library(self):
         with tempfile.TemporaryDirectory() as folder:
-            db_name = str(Path(folder) / "smart_grocer")
+            db_name = str(Path(folder) / "affordeat")
             connection = sqlite3.connect(f"{db_name}.db")
             connection.execute("""CREATE TABLE saved_recipes (
                 id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL UNIQUE COLLATE NOCASE,
@@ -303,7 +303,7 @@ class RaisingAI:
 class SavedRecipePlanTests(unittest.TestCase):
     def test_plans_from_saved_recipes_without_the_ai(self):
         with tempfile.TemporaryDirectory() as folder:
-            profiles = ProfileStore(str(Path(folder) / "smart_grocer"))
+            profiles = ProfileStore(str(Path(folder) / "affordeat"))
             profiles.save(UserProfile([], ["peanuts"], [], CookingPreferences([], 1, 3)))
             service = MealPlanService(RaisingAI(), build_logic_manager(), None, profiles)
             recipes = [Meal.from_dict(recipe("Satay Chicken", ("chicken", "satay sauce"))),
@@ -328,7 +328,7 @@ class SavedRecipePlanTests(unittest.TestCase):
                 return {"meals": [recipe()]}
 
         with tempfile.TemporaryDirectory() as folder:
-            profiles = ProfileStore(str(Path(folder) / "smart_grocer"))
+            profiles = ProfileStore(str(Path(folder) / "affordeat"))
             profiles.save(UserProfile([], [], [], CookingPreferences(["stovetop", "rice_cooker"], 0, 1)))
             ai = FakeAI()
             plan = MealPlanService(ai, build_logic_manager(), None, profiles).generate_plan(

@@ -112,7 +112,7 @@ class ProfilePage(QWidget):
         layout.setContentsMargins(20, 16, 20, 16)
         layout.setSpacing(16)
         text = QVBoxLayout()
-        heading = QLabel("Welcome to Smart-Grocer!")
+        heading = QLabel("Welcome to AffordEat!")
         heading.setObjectName("welcomeTitle")
         body = QLabel("Tell us what you can't eat. You only need to do this once; "
                       "every meal plan will respect it, and you can change it here any time.")

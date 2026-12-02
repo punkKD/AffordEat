@@ -43,20 +43,20 @@ PANTRY_TABLE = "pantry_items"
 
 @dataclass(frozen=True)
 class AppPaths:
-    data_dir: Path          # holds smart_grocer.db; the Docker /data volume
+    data_dir: Path          # holds affordeat.db; the Docker /data volume
     scan_dir: Path          # photos to scan; boxed copies go in scan_dir/detected
     provider_config: Path   # ai_providers.toml
 
     @property
     def db_name(self) -> str:
-        return str(self.data_dir / "smart_grocer")   # DBStorage adds ".db"
+        return str(self.data_dir / "affordeat")   # DBStorage adds ".db"
 
     @classmethod
     def from_env(cls) -> "AppPaths":
         return cls(
-            data_dir=Path(os.getenv("SMART_GROCER_DATA_DIR") or PROJECT_DIR),
-            scan_dir=Path(os.getenv("SMART_GROCER_SCAN_DIR") or PROJECT_DIR / "scans"),
-            provider_config=Path(os.getenv("SMART_GROCER_AI_CONFIG")
+            data_dir=Path(os.getenv("AFFORDEAT_DATA_DIR") or PROJECT_DIR),
+            scan_dir=Path(os.getenv("AFFORDEAT_SCAN_DIR") or PROJECT_DIR / "scans"),
+            provider_config=Path(os.getenv("AFFORDEAT_AI_CONFIG")
                                  or PROJECT_DIR / "ai_providers.toml"),
         )
 
@@ -99,10 +99,18 @@ def build_logic_manager() -> LogicManager:
     )
 
 
+# the app was first called Smart-Grocer: keep the data saved under the old name
+def _move_old_database(data_dir: Path) -> None:
+    old, new = data_dir / "smart_grocer.db", data_dir / "affordeat.db"
+    if old.exists() and not new.exists():
+        old.rename(new)
+
+
 def build_app_context(paths: AppPaths | None = None, env=None) -> AppContext:
     load_dotenv(PROJECT_DIR / ".env")
     paths = paths or AppPaths.from_env()
     paths.data_dir.mkdir(parents=True, exist_ok=True)
+    _move_old_database(paths.data_dir)
 
     db_name = paths.db_name
     create_history_table(db_name, HISTORY_TABLE)

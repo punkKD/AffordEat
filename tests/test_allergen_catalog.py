@@ -95,7 +95,7 @@ class AllergyRuleCustomTests(unittest.TestCase):
 class ProfileStoreUpgradeTests(unittest.TestCase):
     def test_old_database_gets_the_new_column_and_keeps_its_profile(self):
         with tempfile.TemporaryDirectory() as folder:
-            db_name = str(Path(folder) / "smart_grocer")
+            db_name = str(Path(folder) / "affordeat")
             connection = sqlite3.connect(f"{db_name}.db")
             connection.execute("""CREATE TABLE user_profile (
                 id INTEGER PRIMARY KEY CHECK (id = 1), dietary_requirements TEXT NOT NULL,

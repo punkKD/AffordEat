@@ -21,7 +21,7 @@ class DashboardPage(QWidget):
         title.setObjectName("pageTitle")
         layout.addWidget(title)
 
-        subtitle = QLabel("Welcome to Smart-Grocer")
+        subtitle = QLabel("Welcome to AffordEat: good meals you can afford.")
         subtitle.setObjectName("subtitle")
         layout.addWidget(subtitle)
 
