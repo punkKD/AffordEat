@@ -15,6 +15,10 @@ garnishes (e.g. peanut -> satay sauce, shellfish -> oyster sauce or dried shrimp
 wheat -> soy sauce, egg -> mayonnaise). If unsure whether a product contains an
 allergen, choose a different meal.
 
+custom_restrictions: restrictions the user added themselves (allergies or diets the
+app does not list). Treat every food in each "avoid" list exactly like an allergen:
+never include it in any form, and follow the "note" if one is given.
+
 Rules:
 Suggest 5 more meals than number_of_meals, so the app can choose from them and the user can swap meals.
 Prefer meals that use the ingredients already at home.

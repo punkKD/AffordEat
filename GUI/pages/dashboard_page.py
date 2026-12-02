@@ -43,6 +43,15 @@ class DashboardPage(QWidget):
         )
         layout.addWidget(pantry_card)
 
+        profile_card = self.create_card(
+            "♥",
+            "Diet & Allergies",
+            "Set what you can't eat. Every meal plan follows it.",
+            "Edit Diet && Allergies",
+            "profile"
+        )
+        layout.addWidget(profile_card)
+
         layout.addStretch()
 
     def create_card(self, icon, title, description,

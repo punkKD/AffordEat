@@ -41,12 +41,13 @@ Asked for each item added through **Update my pantry items**, and for new pantry
 
 **Diet and allergy profile inputs**
 
-Asked the first time the app starts (terminal and GUI), saved in the `user_profile` table, and applied to every meal plan. Changed with main menu option **6. My diet & allergies** or the GUI's **Diet & Allergies** button.
+Asked the first time the app starts (terminal and GUI), saved in the `user_profile` table, and applied to every meal plan. Changed with main menu option **6. My diet & allergies** or the GUI's **Diet & Allergies** page, which saves each change straight away. In the GUI, allergies are found by typing an allergy or a food (for example, `prawn` finds crustaceans); each one shows what it is, the foods to avoid, hidden sources such as sauces, and any matching pantry items. Known allergies come from `Profile/allergen_catalog.py`.
 
 | Variable Name | Data Type | Example | Validation |
 |---|---|---|---|
 | `dietary_requirements` | list | ["vegetarian", "halal"] | Same rules as the meal planning input above |
-| `allergies` | list | ["peanuts", "shellfish"] | Separated by commas, or `none`. Letters, spaces, hyphens and apostrophes only; at most 20 |
+| `allergies` | list | ["peanuts", "crustaceans"] | Separated by commas, or `none`. Letters, spaces, hyphens and apostrophes only; at most 20. A known allergy is saved under its catalogue name, so `prawns` is saved as `crustaceans` |
+| `custom_restrictions` | list | [{"name": "No beef", "kind": "diet", "avoid": ["beef", "oxtail"]}] | GUI only. For allergies or diets the app doesn't list. A name (up to 40 characters, unique), allergy or dietary restriction, at least one food to avoid, and an optional note of up to 200 characters |
 
 **<span style="color:green">Photo scanning inputs</span>**
 
@@ -90,7 +91,7 @@ The logic manager will apply the following rules to the AI-generated outputs to 
 11. **<span style="color:green">Stack matching pantry items (new)</span>** — A pantry item with the same ingredient (for example "egg" and "eggs"), a compatible unit and the same expiry date is added to the existing quantity. Otherwise it is saved as a separate batch.
 12. **<span style="color:green">Validate pantry item details (new)</span>** — The item name cannot be empty, the quantity must be greater than 0 and a whole number for pieces, and the expiry date cannot be before the purchase date.
 13. **<span style="color:green">Remind the user about expired items once (new)</span>** — The user is asked about an expired pantry item the first time it expires. Updating its expiry date resets the reminder.
-14. **Remove meals containing the user's allergens** — The saved allergies are sent to the AI, and any meal whose ingredient name or product contains an allergen (including hidden sources, such as satay sauce for peanuts or oyster sauce for shellfish) is removed. This is a best-effort word match, so users should still check product labels.
+14. **Remove meals containing the user's allergens or custom restrictions** — The saved allergies (with the foods that contain them) and custom restrictions are sent to the AI, and any meal whose ingredient name or product contains one of those foods (including hidden sources, such as satay sauce for peanuts or belacan for crustaceans) is removed. This is a best-effort word match, so users should still check product labels.
 
 <br><br>
 
@@ -294,7 +295,7 @@ docker image load -i smart-grocer-gui.tar
 docker compose -f compose.gui.yaml up -d --no-build --pull never
 ```
 
-1. [Open Smart-Grocer on the second computer](http://127.0.0.1:6080/vnc.html?autoconnect=1&resize=scale) and save or cancel the first-run **Diet & Allergies** window.
+1. [Open Smart-Grocer on the second computer](http://127.0.0.1:6080/vnc.html?autoconnect=1&resize=scale) and select **All set, continue** on the first-run **Diet & Allergies** page.
 2. In **My Pantry**, enter a sample ingredient and select **Add to Pantry**.
 3. Fill in the item details and save it.
 4. Run the following commands:

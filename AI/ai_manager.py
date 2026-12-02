@@ -69,6 +69,7 @@ class AIManager:
             user_information["ingredients_at_home"],
             user_information["dietary_requirements"],
             user_information.get("allergies", []),
+            user_information.get("custom_restrictions", []),
         )
 
         providers = [provider for provider in self._providers if self._is_configured(provider)]
@@ -109,6 +110,7 @@ def _validate_inputs(
     ingredients_at_home: list[str],
     dietary_requirements: list[str],
     allergies: list[str],
+    custom_restrictions: list[dict] = (),
 ) -> None:
     if (
         isinstance(weekly_grocery_budget, bool)
@@ -129,3 +131,8 @@ def _validate_inputs(
             raise TypeError(f"{field} must be a list")
         if not all(isinstance(item, str) and item.strip() for item in values):
             raise TypeError(f"{field} must contain non-empty strings")
+    for restriction in custom_restrictions:
+        if (not isinstance(restriction, dict) or not isinstance(restriction.get("name"), str)
+                or not isinstance(restriction.get("avoid"), list)
+                or not all(isinstance(food, str) for food in restriction["avoid"])):
+            raise TypeError("custom_restrictions must be objects with a name and a list of foods")

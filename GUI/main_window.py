@@ -1,15 +1,14 @@
 from pathlib import Path
 
-from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import (
     QMainWindow, QWidget, QHBoxLayout,
     QVBoxLayout, QPushButton, QLabel,
-    QFrame, QStackedWidget, QMessageBox, QDialog
+    QFrame, QStackedWidget, QMessageBox
 )
-from GUI.dialogs.profile_dialog import ProfileDialog
 from GUI.pages.dashboard_page import DashboardPage
 from GUI.pages.meal_planner_page import MealPlannerPage
 from GUI.pages.pantry_page import PantryPage
+from GUI.pages.profile_page import ProfilePage
 from GUI.pages.scan_item_page import ScanItemPage
 from app_context import build_app_context
 
@@ -59,6 +58,7 @@ class MainWindow(QMainWindow):
             ("plan_meals", "♜  Plan Meals"),
             ("scan_items", "▣  Scan Items"),
             ("my_pantry", "☷  My Pantry"),
+            ("profile", "♥  Diet && Allergies"),
         ]
 
         for page_id, label in menu_items:
@@ -76,12 +76,6 @@ class MainWindow(QMainWindow):
             self.nav_buttons[page_id] = button
 
         sidebar_layout.addStretch()
-
-        profile_button = QPushButton("♥  Diet & Allergies")
-        profile_button.setObjectName("navButton")
-        profile_button.setMinimumHeight(50)
-        profile_button.clicked.connect(lambda: self.edit_profile())
-        sidebar_layout.addWidget(profile_button)
 
         exit_button = QPushButton("⇥  Exit")
         exit_button.setObjectName("navButton")
@@ -115,22 +109,17 @@ class MainWindow(QMainWindow):
         self.add_page("my_pantry", self.__pantry_page)
         self.add_page("plan_meals", self.__meal_planner_page)
         self.add_page("scan_items", self.__scan_item_page)
+        self.__profile_page = ProfilePage(self.__profile_store, self.pantry_manager)
+        self.__profile_page.navigate.connect(self.show_page)
+        self.add_page("profile", self.__profile_page)
 
         self.apply_styles()
         self.show_page("dashboard")
 
-        # first launch: ask for the diet and allergies once the window is on screen
+        # first launch: open Diet & Allergies with a welcome message
         if self.__profile_store.load() is None:
-            QTimer.singleShot(0, lambda: self.edit_profile(first_run=True))
-
-    # opens the diet & allergies dialog and saves what the user enters.
-    # Returns True if a profile was saved
-    def edit_profile(self, first_run=False):
-        dialog = ProfileDialog(self.__profile_store.load(), first_run=first_run, parent=self)
-        if dialog.exec() != QDialog.DialogCode.Accepted:
-            return False
-        self.__profile_store.save(dialog.profile())
-        return True
+            self.__profile_page.set_first_run(True)
+            self.show_page("profile")
 
     def closeEvent(self, event):
         if self.__scan_item_page.is_busy:
@@ -181,7 +170,7 @@ class MainWindow(QMainWindow):
 
         self.stack.setCurrentWidget(self.pages[page_id])
         page = self.pages[page_id]
-        if isinstance(page, PantryPage):
+        if isinstance(page, (PantryPage, ProfilePage)):
             page.refresh()
 
         for name, button in self.nav_buttons.items():

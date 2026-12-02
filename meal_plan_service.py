@@ -2,6 +2,17 @@ from Data.DataManager import DataManager
 from Logic.logic_manager import LogicManager
 from Meals.meal_plan import MealPlan
 from Meals.meal_plan_request import MealPlanRequest
+from Profile import allergen_catalog
+
+
+# what the AI is told for one saved allergy: its name and the foods that contain it,
+# e.g. "Crustaceans (shellfish): prawns, shrimp, ..., dried shrimp (hae bee), ..."
+def describe_allergy(allergy: str) -> str:
+    entries = allergen_catalog.resolve(allergy)
+    if not entries:
+        return allergy
+    return "; ".join(
+        f"{entry.name}: {', '.join(entry.examples + entry.hidden_sources)}" for entry in entries)
 
 
 # the steps shared by the terminal and the GUI to turn a request into a meal plan:
@@ -25,7 +36,11 @@ class MealPlanService:
                 "number_of_meals": request.number_of_meals,
                 "ingredients_at_home": request.ingredients_at_home,
                 "dietary_requirements": request.dietary_requirements,
-                "allergies": request.allergies,
+                "allergies": [describe_allergy(allergy) for allergy in request.allergies],
+                "custom_restrictions": [
+                    {"name": r.name, "type": r.kind_label, "avoid": r.avoid, "note": r.note}
+                    for r in request.custom_restrictions
+                ],
             }
         )
         meal_plan = self.__logic_manager.build_final_meal_plan(

@@ -1,4 +1,7 @@
+import textwrap
+
 from Meals.meal_plan_validator import MealPlanValidator
+from Profile import allergen_catalog
 from Profile.user_profile import UserProfile
 
 
@@ -39,7 +42,9 @@ class ProfileIO:
             print("Your diet and allergies were not changed.")
             return current
 
-        profile = UserProfile(dietary_requirements, allergies)
+        # custom restrictions are added in the GUI; keep any that are saved
+        custom = current.custom_restrictions if current is not None else []
+        profile = UserProfile(dietary_requirements, allergies, custom)
         store.save(profile)
         print("\nSaved. Every meal plan will use:")
         self.display_profile(profile)
@@ -47,20 +52,43 @@ class ProfileIO:
 
     def ask_allergies(self) -> list[str] | None:
         print("\nFood allergies")
-        print("Type them separated by commas, e.g. peanuts, shellfish. Type none if you have none.")
+        print("Type them separated by commas, e.g. peanuts, prawns, milk, eggs, gluten, sesame.")
+        print("Type none if you have none.")
         while True:
             typed = self.__io.get_user_input("Your allergies: ")
             if typed is None:
                 return None
             try:
-                return UserProfile.parse_allergies(typed)
+                allergies = UserProfile.parse_allergies(typed)
             except ValueError as error:
                 print(f"{error} Please try again.")
+                continue
+            self.explain_allergies(allergies)
+            return allergies
+
+    # what each allergy means and which foods will be avoided, e.g. prawns -> Crustaceans
+    @staticmethod
+    def explain_allergies(allergies) -> None:
+        for allergy in allergies:
+            entries = allergen_catalog.resolve(allergy)
+            if not entries:
+                print(f"\n  {allergy.capitalize()}: not in our list, so meals containing "
+                      f"'{allergy}' will be removed.")
+                continue
+            for entry in entries:
+                print(f"\n  {entry.name}")
+                for line in (entry.summary,
+                             "Avoid: " + ", ".join(entry.examples),
+                             "Also found in: " + ", ".join(entry.hidden_sources)):
+                    print(textwrap.fill(line, width=69, initial_indent="    ",
+                                        subsequent_indent="    "))
 
     @staticmethod
     def display_profile(profile: UserProfile) -> None:
         print(f"  Diet: {profile.describe_diet()}")
         print(f"  Allergies: {profile.describe_allergies()}")
+        if profile.custom_restrictions:
+            print(f"  Custom restrictions: {profile.describe_custom_restrictions()}")
 
     # the parsed message mentioned a diet different from the saved one:
     # asks whether to save it. Returns the profile to use
@@ -84,6 +112,7 @@ class ProfileIO:
             print("Keeping your saved diet.")
             return profile
         updated = (profile or UserProfile()).with_dietary_requirements(dietary_requirements)
+        # (keeps the saved allergies and custom restrictions)
         store.save(updated)
         print("Saved.")
         return updated

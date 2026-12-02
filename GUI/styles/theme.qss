@@ -74,3 +74,28 @@ QDialog#pantryItemDialog {
     color: #1F2937;
 }
 QLabel#scanHighlightImage { background: #F3F4F6; border-radius: 12px; color: #6B7280; }
+
+/* Diet & Allergies page */
+QScrollArea#profileScroll, QWidget#profileContent { background: transparent; }
+QFrame#statusBar { background: #FFFFFF; border-top: 1px solid #E5E7EB; }
+QLabel#savedStatus { color: #176B48; font-weight: 600; }
+QFrame#welcomeBanner { background: #ECFDF3; border: 1px solid #BBF7D0; border-radius: 14px; }
+QLabel#welcomeTitle { color: #14532D; font-size: 18px; font-weight: 700; background: transparent; }
+QLabel#welcomeText { color: #166534; background: transparent; }
+QLabel#groupLabel { color: #4B5563; font-size: 13px; font-weight: 600; margin-top: 4px; }
+QPushButton#choiceChip { background: #FFFFFF; border: 1px solid #D1D5DB; border-radius: 18px; padding: 8px 18px; }
+QPushButton#choiceChip:hover { background: #F0FDF4; border-color: #22A05A; }
+QPushButton#choiceChip:checked { background: #DCFCE7; border: 2px solid #22A05A; color: #166534; font-weight: 600; }
+QPushButton#addChip { background: #F9FAFB; border: 1px dashed #9CA3AF; border-radius: 16px; color: #374151; padding: 7px 14px; }
+QPushButton#addChip:hover { background: #ECFDF3; border: 1px solid #22A05A; color: #166534; }
+QLineEdit#allergySearch { font-size: 15px; padding: 12px 14px; }
+QFrame#allergyCard { background: #FFFBF5; border: 1px solid #FCDDB0; border-radius: 12px; }
+QFrame#customCard { background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 12px; }
+QFrame#customForm { background: #F9FAFB; border: 1px dashed #CBD5E1; border-radius: 12px; }
+QLabel#itemName { color: #111827; font-size: 16px; font-weight: 700; background: transparent; }
+QLabel#itemSummary { color: #4B5563; background: transparent; }
+QLabel#itemDetail { color: #1F2937; background: transparent; }
+QLabel#kindTag { background: #E0F2FE; border-radius: 8px; color: #075985; font-size: 12px; font-weight: 600; padding: 2px 8px; }
+QLabel#pantryWarning { background: #FEF3C7; border-radius: 8px; color: #92400E; padding: 6px 10px; }
+QPushButton#removeButton { background: transparent; border: 0; color: #B42318; padding: 4px 8px; }
+QPushButton#removeButton:hover { color: #7F1D1D; text-decoration: underline; }

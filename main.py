@@ -173,6 +173,7 @@ class SmartGrocerApp:
             request.budget, request.number_of_meals, at_home, request.dietary_requirements,
             pantry_expiry_dates={**request.pantry_expiry_dates, **pantry_expiry_dates},
             allergies=request.allergies,
+            custom_restrictions=request.custom_restrictions,
         )
 
     # with new inputs the user types everything they have, so pantry items they left out may be

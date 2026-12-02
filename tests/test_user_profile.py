@@ -22,7 +22,8 @@ from Profile.user_profile import UserProfile
 class UserProfileTests(unittest.TestCase):
     def test_allergies_are_tidied_and_validated(self):
         self.assertEqual(UserProfile.parse_allergies(" Peanuts, shellfish ;peanuts,  Tree  Nuts"),
-                         ["peanuts", "shellfish", "tree nuts"])
+                         ["peanuts", "shellfish", "tree_nuts"])   # known ones saved by key
+        self.assertEqual(UserProfile.parse_allergies("prawns, kiwi"), ["crustaceans", "kiwi"])
         self.assertEqual(UserProfile.parse_allergies("none"), [])
         with self.assertRaises(ValueError):
             UserProfile.parse_allergies("peanuts, 123")
@@ -71,13 +72,13 @@ class ProfileIOTests(unittest.TestCase):
 
     def test_first_run_asks_once_and_saves(self):
         profile = self.answer("1, 4", "peanuts, prawns")
-        self.assertEqual(profile, UserProfile(["vegetarian", "halal"], ["peanuts", "prawns"]))
+        self.assertEqual(profile, UserProfile(["vegetarian", "halal"], ["peanuts", "crustaceans"]))
         self.assertEqual(self.store.load(), profile)
         # second run: nothing is asked (input would raise StopIteration if it were)
         self.assertEqual(self.answer(), profile)
 
     def test_invalid_allergy_is_asked_again(self):
-        self.assertEqual(self.answer("0", "nuts!!", "nuts").allergies, ["nuts"])
+        self.assertEqual(self.answer("0", "nuts!!", "nuts").allergies, ["tree_nuts"])
 
 
 class FakeAIManager:
@@ -110,7 +111,10 @@ class MealPlanServiceProfileTests(unittest.TestCase):
                                       profile_store=store)
             plan = service.generate_plan(MealPlanRequest(30, 1, [], []), persist=False)
 
-        self.assertEqual(ai.received["allergies"], ["peanuts"])   # sent to the AI
+        # sent to the AI with the foods that contain it
+        self.assertEqual(len(ai.received["allergies"]), 1)
+        self.assertTrue(ai.received["allergies"][0].startswith("Peanuts: peanuts"))
+        self.assertIn("satay sauce", ai.received["allergies"][0])
         self.assertEqual([m.name for m in plan.meals], ["Tomato Egg"])   # and filtered
         self.assertEqual(plan.request.allergies, ["peanuts"])     # kept for meal swaps
 
