@@ -46,7 +46,7 @@ QLabel#subtitle {
 /* Cards */
 QFrame#dashboardCard {
     background-color: #FFFDF7;
-    border: 1px solid #EFE3BF;
+    border: 2px solid #EFE3BF;
     border-radius: 16px;
 }
 
@@ -69,3 +69,9 @@ QPushButton#greenButton:hover {
 QStackedWidget#contentArea {
     background-color: #FFF6D9;
 }
+
+/* Light everywhere, even when Windows is in dark mode */
+QDialog, QMessageBox { background-color: #FFFDF7; color: #1F2937; }
+QToolTip { background-color: #FFFFFF; color: #1F2937; border: 1px solid #EFE3BF; padding: 4px 6px; }
+QAbstractItemView { background-color: #FFFFFF; color: #1F2937; selection-background-color: #DCFCE7; selection-color: #166534; }
+QScrollArea, QScrollArea > QWidget > QWidget { background: transparent; }

@@ -3,9 +3,6 @@ import os
 import sys
 import tempfile
 import unittest
-from contextlib import redirect_stdout
-from io import StringIO
-from unittest.mock import patch
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -14,8 +11,6 @@ from Kitchen import features
 from Kitchen.appliance import Appliance
 from Kitchen.appliance_lookup import ApplianceLookup, ApplianceNotFoundError
 from Kitchen.appliance_store import ApplianceStore
-from Kitchen.kitchen_io import KitchenIO
-from IO.io_manager import IOManager
 from Logic.appliance_rule import ApplianceRule
 from Meals.meal_plan_request import MealPlanRequest
 from Profile.cooking_preferences import CookingPreferences
@@ -168,21 +163,6 @@ class LookupTest(unittest.TestCase):
         self.assertFalse(lookup.available)
         with self.assertRaises(RuntimeError):
             lookup.lookup("oven", "A", "B")
-
-
-class KitchenIOTest(unittest.TestCase):
-    def test_add_model_other_and_remove(self):
-        with tempfile.TemporaryDirectory() as folder:
-            store = ApplianceStore(os.path.join(folder, "test.db"))
-            lookup = ApplianceLookup(store, lambda _p: json.dumps(CONVECTION))
-            answers = ["a", "3", "Panasonic", "NN-CD87", "y",
-                       "o", "bread maker", "d2", "0"]
-            with patch("builtins.input", side_effect=answers), redirect_stdout(StringIO()) as out:
-                KitchenIO(IOManager()).manage(store, lookup)
-            self.assertEqual([a.display_name for a in store.list()],
-                             ["Panasonic NN-CD87 Convection Microwave"])
-            self.assertIn("Found online", out.getvalue())
-            self.assertIn("Removed Bread maker", out.getvalue())
 
 
 if __name__ == "__main__":

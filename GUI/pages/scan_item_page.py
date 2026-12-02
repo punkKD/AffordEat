@@ -26,7 +26,7 @@ from Pantry.pantry_item import PantryItem
 from Pantry.shelf_life import estimate_expiry
 
 
-# boxed copies go where the terminal app puts them: scans/detected (Kah Ding)
+# boxed copies are saved in scans/detected (Kah Ding)
 DEFAULT_SCAN_DIR = Path(
     os.getenv("SMART_GROCER_SCAN_DIR") or Path(__file__).resolve().parents[2] / "scans"
 )

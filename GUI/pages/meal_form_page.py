@@ -511,7 +511,7 @@ class MealFormMixin:
             section.setStyleSheet("""
                 QFrame#dietarySection {
                     background-color: #FFFDF7;
-                    border: 1px solid #EFE3BF;
+                    border: 2px solid #EFE3BF;
                     border-radius: 10px;
                 }
                 QFrame#dietarySection QLabel {
@@ -543,14 +543,14 @@ class MealFormMixin:
                     QPushButton#dietaryCard {
                         background-color: #FFFDF7;
                         color: #1F2937;
-                        border: 1px solid #EFE3BF;
+                        border: 2px solid #EFE3BF;
                         border-radius: 8px;
                         padding: 10px;
                         font-size: 14px;
                     }
                     QPushButton#dietaryCard:hover {
                         background-color: #F0FDF4;
-                        border: 1px solid #22A05A;
+                        border: 2px solid #22A05A;
                     }
                     QPushButton#dietaryCard:checked {
                         background-color: #DCFCE7;
@@ -584,7 +584,7 @@ class MealFormMixin:
             QPushButton#dietaryCard {
                 background-color: #FFFDF7;
                 color: #1F2937;
-                border: 1px solid #EFE3BF;
+                border: 2px solid #EFE3BF;
                 border-radius: 8px;
                 padding: 10px;
             }

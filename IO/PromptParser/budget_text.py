@@ -1,9 +1,6 @@
 import re
 
-# Budget patterns moved out of io_manager.py so both get_budget() and
-# PromptParser can use them without copying the code.
-# In io_manager.py, replace the originals with:
-#     from IO.budget_text import get_budget_range
+# Budget patterns for reading a budget out of a one-sentence request (PromptParser).
 
 NUM = r"(?:s?\$|sgd)?\s*(\d[\d,]*(?:\.\d{1,2})?)\s*(k)?(?:\s*(?:sgd|dollars?|bucks))?"
 UNIT_WORDS = (

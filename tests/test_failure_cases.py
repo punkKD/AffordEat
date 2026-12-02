@@ -111,7 +111,7 @@ class ImageScannerTests(unittest.TestCase):
         self.assertIn('"bbox_2d"', IngredientImageScanner.prompt_for("xyxy_1000", 10, 10))
         self.assertIn("1000x500 image", IngredientImageScanner.prompt_for("xyxy_pixels", 1000, 500))
 
-    # the GUI shows annotate()'s picture and saves it with save(); the terminal uses draw()
+    # the GUI shows annotate()'s picture and saves it with save(); draw() does both
     def test_annotator_draws_and_saves_to_detected_folder(self):
         annotator = ImageAnnotator(str(Path(self.temp_dir.name) / "scans" / "detected"))
         image = Image.open(self.photo).convert("RGB")

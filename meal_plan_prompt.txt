@@ -40,7 +40,8 @@ cooking: what the user can cook with and how far they want to go.
     whole fish, whole crab, squid or cuttlefish, offal, yeast.
 
 Rules:
-Suggest 3 more meals than number_of_meals, so the app can choose from them and the user can swap meals.
+Return EXACTLY meals_to_suggest different meals in "meals" (number_of_meals for the plan,
+plus spares the user can swap in). Never return fewer.
 Prefer meals that use the ingredients already at home.
 List EVERY ingredient each meal needs, including ones already at home.
 Ingredient names: lowercase, simple and generic, e.g. "rice", "eggs", "chicken breast".

@@ -1,19 +1,14 @@
-import builtins
 import json
 import os
 import sqlite3
 import sys
 import tempfile
 import unittest
-from contextlib import redirect_stdout
-from io import StringIO
 from pathlib import Path
-from unittest.mock import patch
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from app_context import build_logic_manager
-from IO.io_manager import IOManager
 from Logic.appliance_rule import ApplianceRule
 from Logic.difficulty_rule import DifficultyRule
 from Logic.spice_rule import SpiceRule
@@ -25,7 +20,6 @@ from Meals.meal_plan_request import MealPlanRequest
 from Profile.cooking_preferences import CookingPreferences, appliances_needed, missing_equipment
 from Profile.profile_store import ProfileStore
 from Profile.user_profile import UserProfile
-from Recipes.recipe_io import RecipeIO, badge_text
 from Recipes.recipe_store import RecipeStore
 
 ICON_DIR = Path(__file__).resolve().parent.parent / "GUI" / "assets" / "icons"
@@ -94,8 +88,8 @@ class RecipeLevelTests(unittest.TestCase):
         meal = Meal.from_dict(recipe(spice_level=2, advance_prep_minutes=600))
         kinds = [badge.kind for badge in recipe_levels.badges_for(meal)]
         self.assertEqual(kinds, ["time", "steps", "equipment", "spice", "difficulty", "prep"])
-        self.assertEqual(badge_text(meal), "25 min | 2 steps | 2 items | Spice: Medium | "
-                                           "Difficulty: Easy | Prep overnight")
+        self.assertEqual([badge.label for badge in recipe_levels.badges_for(meal)][3:5],
+                         ["Medium", "Easy"])
 
 
 class MealRecipeTests(unittest.TestCase):
@@ -130,7 +124,7 @@ class MealRecipeTests(unittest.TestCase):
         badges = recipe_levels.badges_for(meal)
         self.assertEqual(badges[-1].icon_name, "agar_agar")
         self.assertIn("chicken breast", badges[-1].detail)
-        self.assertIn("Agar-agar", badge_text(meal))
+        self.assertEqual(badges[-1].label, "Agar-agar")
         self.assertTrue(Meal.from_dict(meal.to_dict()).ingredients[0].agar_agar)
         # nothing to eyeball: no badge, and the flag isn't saved
         plain = Meal.from_dict(recipe())
@@ -343,23 +337,6 @@ class SavedRecipePlanTests(unittest.TestCase):
                          ["Stovetop / hob", "Rice cooker"])
         self.assertEqual(ai.received["cooking"]["max_difficulty"], "1 (Easy)")
         self.assertEqual(plan.meals[0].steps, ["Cook rice.", "Stir-fry chicken."])
-
-
-class RecipeIOTests(unittest.TestCase):
-    def test_view_and_save_from_a_plan(self):
-        with tempfile.TemporaryDirectory() as folder:
-            store = RecipeStore(str(Path(folder) / "smart_grocer"))
-            plan = build_logic_manager().build_final_meal_plan(
-                [recipe("Egg Rice", ("eggs", "rice"))], MealPlanRequest(30, 1, [], []))
-            output = StringIO()
-            with patch.object(builtins, "input", side_effect=["1", "s1", "s1", "x", "0"]), \
-                    redirect_stdout(output):
-                RecipeIO(IOManager()).browse_plan(plan, store)
-            self.assertTrue(store.is_saved("Egg Rice"))
-            text = output.getvalue()
-            self.assertIn("Method", text)
-            self.assertIn("150 g", text)
-            self.assertIn("already in your saved recipes", text)
 
 
 if __name__ == "__main__":

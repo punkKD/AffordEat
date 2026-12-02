@@ -1,21 +1,14 @@
-import builtins
 import os
 import sys
 import tempfile
 import unittest
-from contextlib import redirect_stdout
-from io import StringIO
 from pathlib import Path
-from unittest.mock import patch
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from IO.io_manager import IOManager
 from Logic.allergy_rule import AllergyRule
 from Meals.meal_plan_request import MealPlanRequest
 from meal_plan_service import MealPlanService
-from Profile.cooking_preferences import CookingPreferences
-from Profile.profile_io import ProfileIO
 from Profile.profile_store import ProfileStore
 from Profile.user_profile import UserProfile
 
@@ -57,36 +50,6 @@ class ProfileStoreTests(unittest.TestCase):
     def test_without_a_profile_requests_are_unchanged(self):
         request = MealPlanRequest(30, 5, [], ["halal"])
         self.assertIs(ProfileStore(self.db_name).apply_to(request), request)
-
-
-class ProfileIOTests(unittest.TestCase):
-    def setUp(self):
-        self.folder = tempfile.TemporaryDirectory()
-        self.addCleanup(self.folder.cleanup)
-        self.store = ProfileStore(str(Path(self.folder.name) / "smart_grocer"))
-        self.profile_io = ProfileIO(IOManager())
-
-    def answer(self, *answers):
-        with patch.object(builtins, "input", side_effect=list(answers)), \
-                redirect_stdout(StringIO()):
-            return self.profile_io.ensure_profile(self.store)
-
-    def test_first_run_asks_once_and_saves(self):
-        profile = self.answer("1, 4", "peanuts, prawns", "1, 4", "2", "1")
-        self.assertEqual(profile, UserProfile(
-            ["vegetarian", "halal"], ["peanuts", "crustaceans"], [],
-            CookingPreferences(["stovetop", "rice_cooker"], 2, 1)))
-        self.assertEqual(self.store.load(), profile)
-        # second run: nothing is asked (input would raise StopIteration if it were)
-        self.assertEqual(self.answer(), profile)
-
-    def test_invalid_allergy_is_asked_again(self):
-        self.assertEqual(self.answer("0", "nuts!!", "nuts", "0", "3", "3").allergies,
-                         ["tree_nuts"])
-
-    def test_invalid_cooking_answers_are_asked_again(self):
-        profile = self.answer("0", "none", "9", "abc", "0", "5", "0", "0", "2")
-        self.assertEqual(profile.cooking, CookingPreferences([], 0, 2))
 
 
 class FakeAIManager:

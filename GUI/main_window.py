@@ -1,10 +1,12 @@
 from pathlib import Path
 
+from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import (
     QMainWindow, QWidget, QHBoxLayout,
     QVBoxLayout, QPushButton, QLabel,
     QFrame, QStackedWidget, QMessageBox
 )
+from GUI.components.app_message_box import AppMessageBox
 from GUI.pages.dashboard_page import DashboardPage
 from GUI.pages.kitchen_page import KitchenPage
 from GUI.pages.meal_planner_page import MealPlannerPage
@@ -26,7 +28,7 @@ class MainWindow(QMainWindow):
         self.pages = {}
         self.nav_buttons = {}
 
-        # every service is built in app_context.py, shared with the terminal app
+        # every service is built in app_context.py
         context = context or build_app_context()
         self.pantry_manager = context.pantry_manager
         self.__profile_store = context.profile_store
@@ -132,6 +134,37 @@ class MainWindow(QMainWindow):
         if self.__profile_store.load() is None:
             self.__profile_page.set_first_run(True)
             self.show_page("profile")
+        else:
+            # rule 13: once the window is open, ask once about items that have expired
+            QTimer.singleShot(0, self.check_expired_items)
+
+    # asks once about each pantry item that expired since the last check: remove it,
+    # or keep it and never be reminded about it again. Closing the box asks next time
+    def check_expired_items(self):
+        try:
+            expired = self.pantry_manager.get_newly_expired()
+        except Exception:
+            return
+        for item in expired:
+            quantity = f"{item.quantity:g} {item.unit}".strip()
+            answer = AppMessageBox.question(
+                self, "Expired pantry item",
+                f"{item.name.title()} ({quantity}) expired on "
+                f"{item.expiry_date.strftime('%d %b %Y')}. Remove it from your pantry?",
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No
+                | QMessageBox.StandardButton.Cancel,
+                QMessageBox.StandardButton.Yes,
+                labels={QMessageBox.StandardButton.Yes: "Remove it",
+                        QMessageBox.StandardButton.No: "Keep it",
+                        QMessageBox.StandardButton.Cancel: "Ask me later"})
+            if answer == QMessageBox.StandardButton.Yes:
+                self.pantry_manager.remove_item_by_id(item.item_id)
+            elif answer == QMessageBox.StandardButton.No:
+                self.pantry_manager.mark_notified(item)
+            else:
+                break
+        if expired and self.stack.currentWidget() is self.__pantry_page:
+            self.__pantry_page.refresh()
 
     def closeEvent(self, event):
         if self.__scan_item_page.is_busy:

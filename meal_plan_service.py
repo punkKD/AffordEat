@@ -6,6 +6,9 @@ from Meals.meal_plan import MealPlan
 from Meals.meal_plan_request import MealPlanRequest
 from Profile import allergen_catalog
 
+# how many more meals than the plan needs the AI is asked for, so the user can swap
+SPARE_MEALS = 3
+
 
 # what the AI is told for one saved allergy: its name and the foods that contain it,
 # e.g. "Crustaceans (shellfish): prawns, shrimp, ..., dried shrimp (hae bee), ..."
@@ -17,7 +20,7 @@ def describe_allergy(allergy: str) -> str:
         f"{entry.name}: {', '.join(entry.examples + entry.hidden_sources)}" for entry in entries)
 
 
-# the steps shared by the terminal and the GUI to turn a request into a meal plan:
+# the steps to turn a request into a meal plan:
 # apply the saved diet and allergies, ask the AI, then apply the business rules
 class MealPlanService:
     def __init__(self, ai_manager, logic_manager: LogicManager, data_manager: DataManager,
@@ -40,6 +43,8 @@ class MealPlanService:
             {
                 "weekly_grocery_budget_sgd": request.budget,
                 "number_of_meals": request.number_of_meals,
+                # the extra meals are spares the user can swap in
+                "meals_to_suggest": request.number_of_meals + SPARE_MEALS,
                 "ingredients_at_home": request.ingredients_at_home,
                 "dietary_requirements": request.dietary_requirements,
                 "allergies": [describe_allergy(allergy) for allergy in request.allergies],

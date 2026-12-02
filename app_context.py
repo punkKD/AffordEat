@@ -34,8 +34,7 @@ from Kitchen.appliance_store import ApplianceStore
 from Profile.profile_store import ProfileStore
 from Recipes.recipe_store import RecipeStore
 
-# builds every object the app needs, once, for both the terminal (main.py) and the
-# GUI (main_gui.py), so the two can't drift apart
+# builds every object the app needs, once, for the GUI (main_gui.py) and the tests
 
 PROJECT_DIR = Path(__file__).resolve().parent
 HISTORY_TABLE = "meal_plans"

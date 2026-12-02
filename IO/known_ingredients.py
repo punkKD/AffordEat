@@ -1,6 +1,6 @@
-# Common ingredient words, used by IOManager's get_ingredients() in io_manager.py to spot typos and
+# Common ingredient words, used by IO/ingredient_input.py to spot typos and
 # random input such as "abc". Words are in singular form ("egg", not "eggs"), because
-# IOManager's is_known_ingredient also tries a word without its last 1 or 2 letters. Plurals that change
+# is_known_ingredient also tries a word without its last 1 or 2 letters. Plurals that change
 # more than that ("berries", "leaves") are listed in full.
 # An ingredient is recognised if ANY of its words is in this list, so "chicken breast",
 # "jasmine rice" and "extra virgin olive oil" are all recognised.
