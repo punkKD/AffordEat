@@ -1,4 +1,5 @@
 import sqlite3
+from datetime import datetime
 
 from PySide6.QtCore import QSignalBlocker
 from PySide6.QtWidgets import (
@@ -14,6 +15,7 @@ from Meals.grocery_item import GroceryItem
 from Meals.meal import Meal
 from Meals.meal_plan import MealPlan
 from Meals.meal_plan_notes import get_plan_notes
+from GUI.components.text import title_case
 
 
 
@@ -49,6 +51,14 @@ class MealResultsMixin:
         self.save_plan_button.setObjectName("greenButton")
         self.save_plan_button.clicked.connect(self.save_current_plan)
         header.addWidget(self.save_plan_button)
+
+        self.finish_plan_button = QPushButton("✓  Finish plan")
+        self.finish_plan_button.setObjectName("greenButton")
+        self.finish_plan_button.setToolTip("Done cooking from this plan? It stays in your "
+                                           "history.")
+        self.finish_plan_button.clicked.connect(self.finish_current_plan)
+        self.finish_plan_button.hide()
+        header.addWidget(self.finish_plan_button)
 
         layout.addLayout(header)
 
@@ -179,14 +189,94 @@ class MealResultsMixin:
         self._current_meal_plan = meal_plan
         self._bought = {}       # a new plan starts with nothing bought
         self._plan_saved = False
-        self.save_plan_button.setText("Save Final Plan")
-        self.save_plan_button.setEnabled(True)
-        self.save_status_label.setText(
-            "Swap meals as desired, then save your final plan."
-        )
+        self._plan_id = None
+        self._show_saved_state()
         self._render_current_plan()
         self.status_label.clear()
         self._stack.setCurrentIndex(self.RESULTS_PAGE)
+
+    # Save Final Plan before saving; Finish plan once it is the current plan
+    def _show_saved_state(self, saved_on=None):
+        saved = self._plan_saved
+        self.save_plan_button.setVisible(not saved)
+        self.save_plan_button.setText("Save Final Plan")
+        self.save_plan_button.setEnabled(True)
+        self.finish_plan_button.setVisible(saved and self._plan_id is not None)
+        if not saved:
+            self.save_status_label.setText("Swap meals as desired, then save your final plan.")
+        elif saved_on:
+            self.save_status_label.setText(
+                f"Your current plan, saved {saved_on}. Tick items as you buy them; "
+                "tap Finish plan when you're done cooking from it.")
+        else:
+            self.save_status_label.setText(
+                "Saved. This is your current plan: it stays here when you close AffordEat. "
+                "Tap Finish plan when you're done cooking from it.")
+
+    # after a restart: the saved plan the user is cooking from, with its ticks
+    def _restore_current_plan(self):
+        if self._meal_plan_service is None or not hasattr(self._meal_plan_service,
+                                                          "current_plan"):
+            return False
+        try:
+            found = self._meal_plan_service.current_plan()
+        except (sqlite3.Error, RuntimeError, ValueError, KeyError, TypeError):
+            return False
+        if found is None:
+            return False
+        plan_id, plan, bought, saved_on = found
+        self._current_meal_plan = plan
+        self._plan_saved = True
+        self._plan_id = plan_id
+        self._bought = dict(bought)
+        self._request_budget = plan.request.budget
+        self._show_saved_state(self._saved_date(saved_on))
+        self._render_current_plan()
+        self._stack.setCurrentIndex(self.RESULTS_PAGE)
+        return True
+
+    @staticmethod
+    def _saved_date(value):
+        try:
+            saved = datetime.fromisoformat(str(value))
+        except ValueError:
+            return None
+        return f"{saved.day} {saved:%b}"
+
+    @property
+    def has_current_plan(self):
+        return self._current_meal_plan is not None and self._plan_id is not None
+
+    # done cooking from it: it stays in the history, and planning starts fresh
+    def finish_current_plan(self):
+        if self._plan_id is None:
+            return False
+        answer = AppMessageBox.question(
+            self, "Finish this plan?",
+            "Done cooking from this plan? It stays in your history, and its recipes stay "
+            "in My Recipes.",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.Yes,
+            labels={QMessageBox.StandardButton.Yes: "Finish plan",
+                    QMessageBox.StandardButton.No: "Keep cooking from it"})
+        if answer != QMessageBox.StandardButton.Yes:
+            return False
+        try:
+            self._meal_plan_service.finish_plan(self._plan_id)
+        except sqlite3.Error as error:
+            QMessageBox.critical(self, "Could not finish the plan", str(error))
+            return False
+        self._close_plan()
+        return True
+
+    def _close_plan(self):
+        self._current_meal_plan = None
+        self._plan_saved = False
+        self._plan_id = None
+        self._bought = {}
+        self._use_saved_recipes = False
+        self._show_saved_state()
+        self._stack.setCurrentIndex(self.MODE_PAGE)
 
 
     def _render_current_plan(self):
@@ -261,7 +351,7 @@ class MealResultsMixin:
         number.setObjectName("mealNumber")
         card_layout.addWidget(number)
 
-        meal_title = QLabel(meal.name.title())
+        meal_title = QLabel(title_case(meal.name))
         meal_title.setObjectName("mealTitle")
         meal_title.setWordWrap(True)
         card_layout.addWidget(meal_title)
@@ -274,7 +364,7 @@ class MealResultsMixin:
             if self._ingredient_name(ingredient)
         ]
         preview = QLabel(
-            ", ".join(name.title() for name in ingredient_names)
+            ", ".join(title_case(name) for name in ingredient_names)
             if ingredient_names
             else "Ingredient details unavailable"
         )
@@ -319,11 +409,11 @@ class MealResultsMixin:
             actions.addWidget(recipe_button)
         if self._recipe_store is not None and getattr(meal, "has_recipe", False):
             saved = self._is_recipe_saved(meal)
-            save_button = QPushButton("♥  Saved" if saved else "♡  Save")
+            save_button = QPushButton("♥  Favourite" if saved else "♡  Favourite")
             save_button.setObjectName("saveRecipeButton")
             save_button.setCheckable(True)
             save_button.setChecked(saved)
-            save_button.setToolTip("Keep this recipe in My Recipes")
+            save_button.setToolTip("Favourites are shown first in My Recipes")
             save_button.clicked.connect(
                 lambda _checked=False, chosen=meal: self._toggle_recipe_saved(chosen))
             actions.addWidget(save_button)
@@ -385,7 +475,7 @@ class MealResultsMixin:
         for meal, button in getattr(self, "_save_buttons", []):
             saved = self._is_recipe_saved(meal)
             button.setChecked(saved)
-            button.setText("♥  Saved" if saved else "♡  Save")
+            button.setText("♥  Favourite" if saved else "♡  Favourite")
 
 
     def _create_ingredient_row(self, ingredient):
@@ -400,7 +490,7 @@ class MealResultsMixin:
 
         labels = QVBoxLayout()
         amount = ingredient.amount_text() if hasattr(ingredient, "amount_text") else ""
-        name_label = QLabel((name.title() if name else "Ingredient")
+        name_label = QLabel((title_case(name) if name else "Ingredient")
                             + (f"  ·  {amount}" if amount else ""))
         name_label.setObjectName("ingredientName")
         labels.addWidget(name_label)
@@ -462,7 +552,7 @@ class MealResultsMixin:
             row_layout = QHBoxLayout(card)
             row_layout.setContentsMargins(16, 12, 16, 12)
 
-            checkbox = QCheckBox(item.name.title())
+            checkbox = QCheckBox(title_case(item.name))
             checkbox.setObjectName("shoppingItemCheck")
             checkbox.setAccessibleDescription(item.product)
             checkbox.setToolTip("Tick it when it's in your basket: it goes straight "
@@ -530,11 +620,11 @@ class MealResultsMixin:
         if dialog.saved is not None:
             self._reprice_current_plan()
             self.save_status_label.setText(
-                f"Saved: {item.name.title()} at ${dialog.saved.price:.2f} "
+                f"Saved: {title_case(item.name)} at ${dialog.saved.price:.2f} "
                 f"({dialog.saved.where}). Every plan uses your price from now on.")
         elif dialog.reset:
             self.save_status_label.setText(
-                f"{item.name.title()} goes back to the AI's estimate from your next plan.")
+                f"{title_case(item.name)} goes back to the AI's estimate from your next plan.")
             self._render_current_plan()
 
 
@@ -575,9 +665,14 @@ class MealResultsMixin:
             with QSignalBlocker(checkbox):
                 checkbox.setChecked(not bought)
             QMessageBox.warning(self, "Pantry not updated",
-                                f"Could not update {item.name.title()} in your pantry: {error}")
+                                f"Could not update {title_case(item.name)} in your pantry: {error}")
         for box, tag in zip(self.shopping_checkboxes, self._pantry_tags):
             tag.setVisible(box.isChecked())
+        if self._plan_saved and self._plan_id is not None:
+            try:     # so the ticks are still there after a restart
+                self._meal_plan_service.remember_bought(self._plan_id, self._bought)
+            except sqlite3.Error:
+                pass
 
 
     def _update_shopping_progress(self):
@@ -667,6 +762,11 @@ class MealResultsMixin:
                     labels={QMessageBox.StandardButton.Yes: "Start new plan", QMessageBox.StandardButton.No: "Keep this plan"})
                 if answer != QMessageBox.StandardButton.Yes:
                     return False
+                if self._plan_id is not None:
+                    try:
+                        self._meal_plan_service.replace_plan(self._plan_id)
+                    except sqlite3.Error:
+                        pass
             else:
                 answer = AppMessageBox.question(
                     self, "Start a new meal plan?",
@@ -681,10 +781,7 @@ class MealResultsMixin:
                     return False
                 if answer == QMessageBox.StandardButton.Save and not self.save_current_plan():
                     return False
-        self._current_meal_plan = None
-        self._plan_saved = False
-        self._use_saved_recipes = False
-        self._stack.setCurrentIndex(self.MODE_PAGE)
+        self._close_plan()
         return True
 
 
@@ -705,7 +802,7 @@ class MealResultsMixin:
             return False
 
         try:
-            self._meal_plan_service.save_plan(self._current_meal_plan)
+            plan_id = self._meal_plan_service.save_plan(self._current_meal_plan, self._bought)
         except (OSError, RuntimeError, ValueError, sqlite3.Error) as error:
             QMessageBox.critical(
                 self,
@@ -715,9 +812,8 @@ class MealResultsMixin:
             return False
 
         self._plan_saved = True
-        self.save_plan_button.setText("Plan Saved")
-        self.save_plan_button.setEnabled(False)
-        self.save_status_label.setText("Your final meal plan was saved to history.")
+        self._plan_id = plan_id if isinstance(plan_id, int) else None
+        self._show_saved_state()
         self._render_current_plan()
         return True
 

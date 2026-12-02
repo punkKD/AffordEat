@@ -46,12 +46,12 @@ class PlanningModeMixin:
         self.one_sentence_button.clicked.connect(self._choose_one_sentence)
         card_layout.addWidget(self.one_sentence_button)
 
-        self.saved_recipes_button = QPushButton("Plan from my saved recipes (no AI)")
+        self.saved_recipes_button = QPushButton("Plan from My Recipes (no AI)")
         self.saved_recipes_button.setObjectName("secondaryButton")
         self.saved_recipes_button.setMinimumHeight(52)
         self.saved_recipes_button.setToolTip(
-            "Instant and works offline: picks the cheapest of your saved recipes "
-            "that fit your budget, diet and allergies.")
+            "Instant and works offline: picks the cheapest of all your recipes "
+            "that fit your budget, diet, allergies and kitchen.")
         self.saved_recipes_button.clicked.connect(lambda: self._choose_source(True))
         card_layout.addWidget(self.saved_recipes_button)
         layout.addWidget(card)
@@ -63,14 +63,14 @@ class PlanningModeMixin:
     def _choose_source(self, use_saved_recipes):
         if use_saved_recipes:
             try:
-                count = self._recipe_store.count() if self._recipe_store else 0
+                count = self._recipe_store.library_count() if self._recipe_store else 0
             except sqlite3.Error:
                 count = 0
             if not count:
                 QMessageBox.information(
-                    self, "No saved recipes yet",
-                    "Save recipes from a meal plan with the ♡ button first, "
-                    "then you can plan from them without the AI.")
+                    self, "No recipes yet",
+                    "Make a meal plan with the AI first. Its recipes are kept in "
+                    "My Recipes, and then you can plan from them without the AI.")
                 return
         self._use_saved_recipes = use_saved_recipes
         self._show_plan_source()
@@ -80,7 +80,7 @@ class PlanningModeMixin:
     def _show_plan_source(self):
         if self._use_saved_recipes:
             self.form_subtitle.setText("Planning from My Recipes: no AI needed. The cheapest "
-                                       "saved recipes that fit your preferences are chosen.")
+                                       "of all your recipes that fit you are chosen.")
             self.generate_button.setText("Plan From My Recipes")
         else:
             self.form_subtitle.setText(

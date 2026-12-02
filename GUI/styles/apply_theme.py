@@ -7,7 +7,8 @@ from PySide6.QtGui import QColor, QPalette
 def apply_theme(widget):
     """Apply the shared UI theme to a page and its child widgets."""
     path = Path(__file__).with_name("theme.qss")
-    widget.setStyleSheet(path.read_text(encoding="utf-8"))
+    icons = (Path(__file__).resolve().parent.parent / "assets" / "icons").as_posix()
+    widget.setStyleSheet(path.read_text(encoding="utf-8").replace("@ICONS@", icons))
 
 
 def use_light_mode(app):

@@ -22,6 +22,7 @@ from GUI.dialogs.pantry_item_dialog import PantryItemDialog
 from GUI.styles.apply_theme import apply_theme
 from Meals.servings import format_number
 from Pantry.ingredient_name_matcher import IngredientNameMatcher
+from GUI.components.text import title_case
 
 
 class PantryPage(QWidget):
@@ -156,7 +157,7 @@ class PantryPage(QWidget):
         for row, item in enumerate(items):
             quantity = format_number(item.quantity)
             values = (
-                item.name.title(),
+                title_case(item.name),
                 quantity,
                 item.unit or "—",
                 item.expiry_date.isoformat() if item.expiry_date else "—",
@@ -241,7 +242,7 @@ class PantryPage(QWidget):
             answer = QMessageBox.question(
                 self,
                 "Possible pantry match",
-                f"Did you mean '{match.title()}' (already in your pantry)?",
+                f"Did you mean '{title_case(match)}' (already in your pantry)?",
                 QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
                 QMessageBox.StandardButton.No,
             )
@@ -256,7 +257,7 @@ class PantryPage(QWidget):
             answer = QMessageBox.question(
                 self,
                 "Did you mean this ingredient?",
-                f"Did you mean '{suggestion.title()}'?",
+                f"Did you mean '{title_case(suggestion)}'?",
                 QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
                 QMessageBox.StandardButton.No,
             )
@@ -305,7 +306,7 @@ class PantryPage(QWidget):
         answer = QMessageBox.question(
             self,
             "Remove pantry item",
-            f"Remove {name.title()} from your pantry?",
+            f"Remove {title_case(name)} from your pantry?",
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
             QMessageBox.StandardButton.No,
         )

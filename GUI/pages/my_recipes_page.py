@@ -2,28 +2,34 @@ import sqlite3
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
-    QButtonGroup, QFrame, QHBoxLayout, QLabel, QLineEdit, QPushButton, QScrollArea,
+    QFrame, QHBoxLayout, QMessageBox, QLabel, QLineEdit, QPushButton, QScrollArea,
     QStackedWidget, QVBoxLayout, QWidget,
 )
 
 from GUI.components.recipe_badges import RecipeBadgeRow
+from GUI.components.recipe_editor import RecipeEditor
 from GUI.components.recipe_view import RecipeView, clear_layout
 from GUI.styles.apply_theme import apply_theme
+from GUI.components.text import title_case
 
 
-# My Recipes: the recipes the user saved, or every recipe ever generated (All recipes,
-# including the spares for swapping). Search, open the full recipe, save or remove it;
-# "Plan from my recipes" goes to the planner, which plans from the saved ones without AI
+# My Recipes: every recipe ever generated (including the spares for swapping), with the
+# user's favourites at the top. Search, open the full recipe, favourite it or not;
+# "Plan from my recipes" goes to the planner, which plans from all of them without AI.
+# "+ New recipe" and "✎ Edit" open the editor: editing an AI recipe saves the user's own
+# copy; their own recipes ("Mine") are edited in place and can be deleted.
+# check(meal) -> why plans would skip a recipe, shown before saving
 class MyRecipesPage(QWidget):
     navigate = Signal(str)
-    LIST_PAGE, RECIPE_PAGE = 0, 1
+    LIST_PAGE, RECIPE_PAGE, EDITOR_PAGE = 0, 1, 2
 
-    def __init__(self, recipe_store):
+    def __init__(self, recipe_store, check=None):
         super().__init__()
         self.setObjectName("myRecipesPage")
         self._store = recipe_store
-        self._recipes = []
-        self._show_all = False      # All recipes instead of Saved
+        self._favourites = []
+        self._others = []
+        self._own = set()
 
         self._stack = QStackedWidget()
         outer = QVBoxLayout(self)
@@ -45,6 +51,11 @@ class MyRecipesPage(QWidget):
         heading.addWidget(self.count_label)
         header.addLayout(heading)
         header.addStretch()
+        self.new_button = QPushButton("+ New recipe")
+        self.new_button.setObjectName("secondaryButton")
+        self.new_button.setToolTip("Write down a recipe of your own")
+        self.new_button.clicked.connect(lambda: self.open_editor(None))
+        header.addWidget(self.new_button, alignment=Qt.AlignmentFlag.AlignTop)
         self.plan_button = QPushButton("Plan from my recipes")
         self.plan_button.setObjectName("greenButton")
         self.plan_button.setToolTip("Make a meal plan from these recipes, without the AI")
@@ -52,25 +63,10 @@ class MyRecipesPage(QWidget):
         header.addWidget(self.plan_button, alignment=Qt.AlignmentFlag.AlignTop)
         layout.addLayout(header)
 
-        tabs = QHBoxLayout()
-        tabs.setSpacing(8)
-        self.saved_tab = QPushButton("♥  Saved")
-        self.all_tab = QPushButton("All recipes")
-        group = QButtonGroup(self)
-        for button, show_all in ((self.saved_tab, False), (self.all_tab, True)):
-            button.setObjectName("choiceChip")
-            button.setCheckable(True)
-            button.setCursor(Qt.CursorShape.PointingHandCursor)
-            button.clicked.connect(lambda _checked, value=show_all: self._set_view(value))
-            group.addButton(button)
-            tabs.addWidget(button)
-        self.saved_tab.setChecked(True)
-        tabs.addStretch()
-        layout.addLayout(tabs)
-
         self.search_input = QLineEdit()
         self.search_input.setObjectName("allergySearch")
-        self.search_input.setPlaceholderText("Search your recipes, e.g. chicken, curry, tofu")
+        self.search_input.setPlaceholderText(
+            "Search by name or ingredient, e.g. chicken, congee, tofu")
         self.search_input.setClearButtonEnabled(True)
         self.search_input.textChanged.connect(self._render)
         layout.addWidget(self.search_input)
@@ -90,32 +86,35 @@ class MyRecipesPage(QWidget):
         self._stack.addWidget(page)
 
         # ----- one recipe -----
-        self.recipe_view = RecipeView(recipe_store, back_text="← Back to My Recipes")
+        self.recipe_view = RecipeView(recipe_store, back_text="← Back to My Recipes",
+                                      editable=True)
         self.recipe_view.back_requested.connect(self._back_to_list)
         self.recipe_view.saved_changed.connect(lambda *_: self.refresh(keep_page=True))
+        self.recipe_view.edit_requested.connect(self.open_editor)
         self._stack.addWidget(self.recipe_view)
+
+        # ----- editor -----
+        self.editor = RecipeEditor(recipe_store, check)
+        self.editor.saved.connect(self._editor_saved)
+        self.editor.cancelled.connect(self._editor_cancelled)
+        self._stack.addWidget(self.editor)
+        self._edit_from_view = False
 
         apply_theme(self)
         self.refresh()
 
     def refresh(self, keep_page=False):
         try:
-            self._recipes = self._store.library() if self._show_all else self._store.list()
-            saved, total = self._store.count(), self._store.library_count()
+            self._favourites = self._store.list()
+            names = {recipe.name.lower() for recipe in self._favourites}
+            self._others = [recipe for recipe in self._store.library()
+                            if recipe.name.lower() not in names]
+            self._own = self._store.own_names()
         except sqlite3.Error:
-            self._recipes, saved, total = [], 0, 0
-        self._saved_count = saved
-        self.saved_tab.setText(f"♥  Saved ({saved})")
-        self.all_tab.setText(f"All recipes ({total})")
+            self._favourites, self._others, self._own = [], [], set()
         if not keep_page:
             self._stack.setCurrentIndex(self.LIST_PAGE)
         self._render()
-
-    def _set_view(self, show_all):
-        self._show_all = show_all
-        self.all_tab.setChecked(show_all)
-        self.saved_tab.setChecked(not show_all)
-        self.refresh()
 
     def _back_to_list(self):
         self.refresh()
@@ -123,24 +122,29 @@ class MyRecipesPage(QWidget):
     def _render(self, *_):
         clear_layout(self._list)
         query = self.search_input.text().strip().lower()
-        shown = [recipe for recipe in self._recipes if self._matches(recipe, query)]
-        total = len(self._recipes)
+        favourites = [r for r in self._favourites if self._matches(r, query)]
+        others = [r for r in self._others if self._matches(r, query)]
+        total = len(self._favourites) + len(self._others)
         self.count_label.setText(
-            "Every recipe from your meal plans, including the spares for swapping."
-            if self._show_all else
-            "Recipes you saved. Plan from them any time, even without the AI.")
-        self.plan_button.setEnabled(bool(self._saved_count))
+            f"{total} recipe{'s' if total != 1 else ''} from your meal plans, "
+            f"{len(self._favourites)} of them favourites. Plan from them any time, "
+            "even without the AI.")
+        self.plan_button.setEnabled(bool(total))
 
         if not total:
             self._list.addWidget(self._empty(
-                "No recipes yet. Every recipe from your meal plans will appear here."
-                if self._show_all else
-                "No saved recipes yet. Open a meal plan and tap ♡ Save on the meals you "
-                "like, or save one from All recipes."))
-        elif not shown:
-            self._list.addWidget(self._empty(f"No saved recipe matches “{query}”."))
-        for recipe in shown:
-            self._list.addWidget(self._recipe_card(recipe))
+                "No recipes yet. Every recipe from your meal plans will appear here."))
+        elif not favourites and not others:
+            self._list.addWidget(self._empty(f"No recipe matches “{query}”."))
+        for title, recipes, favourite in (("♥  Favourites", favourites, True),
+                                          ("All other recipes", others, False)):
+            if not recipes:
+                continue
+            heading = QLabel(f"{title} ({len(recipes)})")
+            heading.setObjectName("sectionTitle")
+            self._list.addWidget(heading)
+            for recipe in recipes:
+                self._list.addWidget(self._recipe_card(recipe, favourite))
         self._list.addStretch()
 
     @staticmethod
@@ -157,34 +161,57 @@ class MyRecipesPage(QWidget):
         label.setWordWrap(True)
         return label
 
-    def _recipe_card(self, recipe):
+    def _recipe_card(self, recipe, favourite):
         card = QFrame()
         card.setObjectName("dashboardCard")
         layout = QVBoxLayout(card)
         layout.setContentsMargins(20, 16, 20, 16)
         layout.setSpacing(10)
-        name = QLabel(recipe.name.title())
+        own = recipe.name.lower() in self._own
+        title = QHBoxLayout()
+        name = QLabel(title_case(recipe.name))
         name.setObjectName("mealTitle")
         name.setWordWrap(True)
-        layout.addWidget(name)
+        title.addWidget(name, 1)
+        if own:
+            mine = QLabel("Mine")
+            mine.setObjectName("mineTag")
+            mine.setToolTip("A recipe you wrote or edited")
+            title.addWidget(mine, alignment=Qt.AlignmentFlag.AlignTop)
+        layout.addLayout(title)
         layout.addWidget(RecipeBadgeRow(recipe))
-        preview = QLabel(", ".join(n.title() for n in recipe.ingredient_names()))
+        preview = QLabel(", ".join(title_case(n) for n in recipe.ingredient_names()))
         preview.setObjectName("mealIngredientPreview")
         preview.setWordWrap(True)
         layout.addWidget(preview)
 
         actions = QHBoxLayout()
-        if self._is_saved(recipe):
-            remove = QPushButton("Remove from saved" if self._show_all else "Remove")
-            remove.setObjectName("removeButton")
+        if favourite:
+            remove = QPushButton("♥  Favourite")
+            remove.setObjectName("saveRecipeButton")
+            remove.setCheckable(True)
+            remove.setChecked(True)
+            remove.setToolTip("Remove from favourites (the recipe stays in your list)")
             remove.clicked.connect(lambda _checked=False, r=recipe: self._remove(r))
             actions.addWidget(remove)
         else:
-            save = QPushButton("♡  Save")
+            save = QPushButton("♡  Favourite")
+            save.setToolTip("Add to favourites: shown at the top")
             save.setObjectName("saveRecipeButton")
             save.clicked.connect(lambda _checked=False, r=recipe: self._save(r))
             actions.addWidget(save)
         actions.addStretch()
+        if own:
+            delete = QPushButton("Delete")
+            delete.setObjectName("removeButton")
+            delete.clicked.connect(lambda _checked=False, r=recipe: self._delete_own(r))
+            actions.addWidget(delete)
+        edit = QPushButton("✎  Edit")
+        edit.setObjectName("secondaryButton")
+        edit.setToolTip("Edit your recipe" if own else
+                        "Make your own version (the original stays as it was)")
+        edit.clicked.connect(lambda _checked=False, r=recipe: self.open_editor(r))
+        actions.addWidget(edit)
         view = QPushButton("View recipe")
         view.setObjectName("secondaryButton")
         view.clicked.connect(lambda _checked=False, r=recipe: self.open_recipe(r))
@@ -196,13 +223,41 @@ class MyRecipesPage(QWidget):
         self.recipe_view.show_meal(recipe)
         self._stack.setCurrentIndex(self.RECIPE_PAGE)
 
-    def _is_saved(self, recipe):
-        if not self._show_all:
-            return True
+    # ---------- editor ----------
+
+    def open_editor(self, recipe=None):
+        self._edit_from_view = self._stack.currentIndex() == self.RECIPE_PAGE
+        own = recipe is not None and recipe.name.lower() in self._own
+        self.editor.edit(recipe, own=own)
+        self._stack.setCurrentIndex(self.EDITOR_PAGE)
+
+    def _editor_cancelled(self):
+        if self._edit_from_view:
+            self._stack.setCurrentIndex(self.RECIPE_PAGE)
+        else:
+            self.refresh()
+
+    def _editor_saved(self, name):
+        self.refresh(keep_page=True)
+        recipe = next((r for r in self._favourites + self._others
+                       if r.name.lower() == name.lower()), None)
+        if recipe is None:
+            self._stack.setCurrentIndex(self.LIST_PAGE)
+        else:
+            self.open_recipe(recipe)
+
+    def _delete_own(self, recipe):
+        answer = QMessageBox.question(
+            self, "Delete recipe",
+            f"Delete “{title_case(recipe.name)}” for good? Meal plans that used it keep "
+            "their copy.")
+        if answer != QMessageBox.StandardButton.Yes:
+            return
         try:
-            return self._store.is_saved(recipe.name)
+            self._store.delete_own(recipe.name)
         except sqlite3.Error:
-            return False
+            pass
+        self.refresh()
 
     def _save(self, recipe):
         try:

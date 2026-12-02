@@ -5,6 +5,8 @@ from Logic.meal_rule import MealRule
 
 # business rule 1: remove meals that do not match the user's dietary requirements (Xie Loong)
 class DietaryRule(MealRule):
+    REASON = "don't fit your diet"
+
     # Ingredients to avoid for each dietary requirement.
     _RESTRICTED_INGREDIENTS = {
         "vegetarian": (

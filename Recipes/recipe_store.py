@@ -14,7 +14,9 @@ def _now():
 
 
 # the recipe library, in the same SQLite database as the pantry:
-#   recipes            every recipe the AI has generated, planned or spare, once per name
+#   recipes            every recipe the AI has generated, planned or spare, once per name,
+#                      and the user's own (source 'mine', based_on = the recipe they
+#                      edited a copy of). The AI never overwrites the user's own recipes
 #   saved_recipes      the ones the user saved ("My Recipes"), joined to recipes
 #   meal_plan_recipes  which recipes each saved meal plan used, joined to meal_plans.id
 #   recipe_servings    how many servings each user cooks a recipe for; the recipe
@@ -62,6 +64,13 @@ class RecipeStore:
                     PRIMARY KEY (user_id, recipe_id)
                 );
             """)
+            columns = self.__columns(connection, self.RECIPES)
+            if "source" not in columns:
+                connection.execute(f"ALTER TABLE {self.RECIPES} ADD COLUMN source TEXT "
+                                   "NOT NULL DEFAULT 'ai'")
+            if "based_on" not in columns:
+                connection.execute(f"ALTER TABLE {self.RECIPES} ADD COLUMN based_on INTEGER "
+                                   f"REFERENCES {self.RECIPES}(id) ON DELETE SET NULL")
             if "recipe_json" in old_saved:
                 self.__move_old_saved(connection)
 
@@ -94,7 +103,8 @@ class RecipeStore:
             f"""INSERT INTO {self.RECIPES} (name, recipe_json, created_at, updated_at)
                 VALUES (?, ?, ?, ?)
                 ON CONFLICT(name) DO UPDATE SET recipe_json = excluded.recipe_json,
-                                                updated_at = excluded.updated_at""",
+                                                updated_at = excluded.updated_at
+                WHERE {self.RECIPES}.source = 'ai'""",
             (meal.name.strip(), json.dumps(meal.to_dict()), now, now))
         return connection.execute(f"SELECT id FROM {self.RECIPES} WHERE name = ?",
                                   (meal.name.strip(),)).fetchone()[0]
@@ -184,6 +194,63 @@ class RecipeStore:
     def count(self) -> int:
         with self.__connect() as connection:
             return connection.execute(f"SELECT COUNT(*) FROM {self.SAVED}").fetchone()[0]
+
+    # ---------- the user's own recipes ----------
+
+    def own_names(self) -> set[str]:
+        with self.__connect() as connection:
+            rows = connection.execute(
+                f"SELECT name FROM {self.RECIPES} WHERE source = 'mine'").fetchall()
+        return {row[0].lower() for row in rows}
+
+    def is_own(self, name: str) -> bool:
+        return name.strip().lower() in self.own_names()
+
+    # saves a recipe the user wrote or edited, and makes it a favourite.
+    # replacing: the name of the user's own recipe being edited (it may be renamed);
+    # based_on: the name of the recipe they copied, e.g. an AI one, which is unchanged
+    def save_own(self, meal: Meal, *, replacing: str | None = None,
+                 based_on: str | None = None) -> None:
+        name = " ".join(meal.name.split())
+        if not name:
+            raise ValueError("Give the recipe a name.")
+        meal.name = name
+        now = _now()
+        with self.__connect() as connection, connection:
+            def recipe_id(recipe_name, source=None):
+                if not recipe_name:
+                    return None
+                query = f"SELECT id, source FROM {self.RECIPES} WHERE name = ?"
+                row = connection.execute(query, (recipe_name.strip(),)).fetchone()
+                return row[0] if row and (source is None or row[1] == source) else None
+
+            editing = recipe_id(replacing, "mine")
+            taken = recipe_id(name)
+            if taken is not None and taken != editing:
+                raise ValueError(f"You already have a recipe called “{name}”. "
+                                 "Please choose another name.")
+            recipe_json = json.dumps(meal.to_dict())
+            if editing is not None:
+                connection.execute(
+                    f"UPDATE {self.RECIPES} SET name = ?, recipe_json = ?, updated_at = ? "
+                    "WHERE id = ?", (name, recipe_json, now, editing))
+                new_id = editing
+            else:
+                new_id = connection.execute(
+                    f"""INSERT INTO {self.RECIPES}
+                            (name, recipe_json, created_at, updated_at, source, based_on)
+                        VALUES (?, ?, ?, ?, 'mine', ?)""",
+                    (name, recipe_json, now, now, recipe_id(based_on))).lastrowid
+            connection.execute(f"INSERT OR IGNORE INTO {self.SAVED} VALUES (?, ?)",
+                               (new_id, now))
+
+    # deletes one of the user's own recipes for good; AI recipes can't be deleted
+    def delete_own(self, name: str) -> bool:
+        with self.__connect() as connection, connection:
+            cursor = connection.execute(
+                f"DELETE FROM {self.RECIPES} WHERE name = ? AND source = 'mine'",
+                (name.strip(),))
+        return cursor.rowcount > 0
 
     # ---------- servings ----------
 

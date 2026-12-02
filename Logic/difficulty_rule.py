@@ -5,6 +5,8 @@ from Meals.meal import Meal
 # business rule 17: remove recipes harder than the user's cooking skill. Difficulty is
 # the beginner difficulty of the hardest technique or ingredient (Meals/cooking_difficulty.py)
 class DifficultyRule(MealRule):
+    REASON = "are harder than your cooking skill"
+
     def apply(self, meals, request) -> list:
         preferences = request.cooking_preferences
         if preferences is None or preferences.max_difficulty >= 3:

@@ -87,3 +87,28 @@ def _fraction(amount):
 
 def _join(number, unit):
     return f"{number} {unit}".strip()
+
+
+_TYPED_FRACTIONS = {"¼": 0.25, "½": 0.5, "¾": 0.75, "⅓": 1 / 3, "⅔": 2 / 3}
+
+
+# reads an amount the user typed: "2", "0.5", "½", "1½", "1 1/2" or "3/4".
+# None for an empty box; ValueError for anything else
+def parse_amount(text) -> float | None:
+    text = " ".join(str(text or "").replace(",", ".").split())
+    if not text:
+        return None
+    total = 0.0
+    for part in text.replace("½", " ½").replace("¼", " ¼").replace("¾", " ¾").split():
+        if part in _TYPED_FRACTIONS:
+            total += _TYPED_FRACTIONS[part]
+        elif "/" in part:
+            top, _, bottom = part.partition("/")
+            if not float(bottom):
+                raise ValueError("Enter an amount above 0, e.g. 2, 0.5 or ½.")
+            total += float(top) / float(bottom)
+        else:
+            total += float(part)
+    if not 0 < total < 100000:
+        raise ValueError("Enter an amount above 0, e.g. 2, 0.5 or ½.")
+    return round(total, 3)

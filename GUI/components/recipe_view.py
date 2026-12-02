@@ -10,6 +10,7 @@ from GUI.components.flow_layout import FlowLayout
 from GUI.components.recipe_badges import RecipeBadgeRow, icon_pixmap
 from Meals import cooking_difficulty
 from Meals.servings import MAX_SERVINGS, MIN_SERVINGS, scale_factor, scaled_amount
+from GUI.components.text import title_case
 
 
 def clear_layout(layout):
@@ -69,8 +70,9 @@ class StepRow(QFrame):
 class RecipeView(QWidget):
     back_requested = Signal()
     saved_changed = Signal(str, bool)     # recipe name, saved now?
+    edit_requested = Signal(object)       # the meal; only when editable
 
-    def __init__(self, recipe_store=None, back_text="← Back to meal plan"):
+    def __init__(self, recipe_store=None, back_text="← Back to meal plan", editable=False):
         super().__init__()
         self.setObjectName("recipeView")
         self._store = recipe_store
@@ -88,6 +90,13 @@ class RecipeView(QWidget):
         self.back_button.clicked.connect(self.back_requested.emit)
         top.addWidget(self.back_button)
         top.addStretch()
+        self.edit_button = QPushButton("✎  Edit")
+        self.edit_button.setObjectName("secondaryButton")
+        self.edit_button.setToolTip("Change this recipe (other people's recipes are copied "
+                                    "first, so the original stays as it was)")
+        self.edit_button.clicked.connect(lambda: self.edit_requested.emit(self._meal))
+        self.edit_button.setVisible(editable)
+        top.addWidget(self.edit_button)
         self.save_button = QPushButton()
         self.save_button.setObjectName("saveRecipeButton")
         self.save_button.setCheckable(True)
@@ -125,7 +134,7 @@ class RecipeView(QWidget):
         sheet_layout = QVBoxLayout(sheet)
         sheet_layout.setContentsMargins(24, 22, 24, 22)
         sheet_layout.setSpacing(12)
-        title = QLabel(meal.name.title())
+        title = QLabel(title_case(meal.name))
         title.setObjectName("recipeTitle")
         title.setWordWrap(True)
         sheet_layout.addWidget(title)
@@ -218,7 +227,7 @@ class RecipeView(QWidget):
             amount.setFixedWidth(84)
             self._amount_labels.append((item, amount))
             row.addWidget(amount)
-            name = QLabel(html.escape(self._value(item, "name").title())
+            name = QLabel(html.escape(title_case(self._value(item, "name")))
                           + (f"<br><span style='color:#7C6F57'>"
                              f"{html.escape(self._value(item, 'product'))}</span>"
                              if self._value(item, "product") else ""))
@@ -359,7 +368,7 @@ class RecipeView(QWidget):
         saved = self._is_saved()
         self.save_button.setVisible(self._store is not None)
         self.save_button.setChecked(saved)
-        self.save_button.setText("♥  Saved to My Recipes" if saved else "♡  Save recipe")
+        self.save_button.setText("♥  Favourite" if saved else "♡  Add to favourites")
 
     def _toggle_saved(self):
         if self._store is None or self._meal is None:

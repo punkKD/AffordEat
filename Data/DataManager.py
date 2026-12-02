@@ -1,7 +1,8 @@
 import json
 import math
 import sqlite3
-from datetime import datetime
+from contextlib import closing
+from datetime import date, datetime
 
 from Data.DataStorage import DataStorage
 from Data.PastData import PastData
@@ -14,6 +15,10 @@ HISTORY_COLUMNS = [
 ]
 # columns stored as JSON text, because SQLite has no list type
 JSON_COLUMNS = ["ingredients", "dietary_requirements", "meals", "shopping_list"]
+
+# a saved plan's status: the plan the user is cooking from now ('active', at most one),
+# one they marked as done ('completed'), or one a newer saved plan took over ('replaced')
+ACTIVE, COMPLETED, REPLACED = "active", "completed", "replaced"
 
 
 # creates the meal plan history table if it doesn't exist yet.
@@ -34,9 +39,21 @@ def create_history_table(db_name: str, table_name: str) -> None:
                 estimated_total_sgd DECIMAL(8, 2),
                 budget_remaining_sgd DECIMAL(8, 2),
                 within_budget BOOLEAN,
-                budget_feasible BOOLEAN
+                budget_feasible BOOLEAN,
+                status TEXT NOT NULL DEFAULT 'active',
+                bought TEXT
             );
         """)
+        # older databases: add the columns; only the newest plan stays the current one
+        columns = {row[1] for row in connection.execute(f"PRAGMA table_info({table_name})")}
+        if "status" not in columns:
+            connection.execute(f"ALTER TABLE {table_name} ADD COLUMN status TEXT "
+                               f"NOT NULL DEFAULT '{ACTIVE}'")
+            connection.execute(f"UPDATE {table_name} SET status = '{REPLACED}' "
+                               f"WHERE id < (SELECT MAX(id) FROM {table_name})")
+        if "bought" not in columns:
+            # shopping-list name -> expiry date of the pack put in the pantry (JSON)
+            connection.execute(f"ALTER TABLE {table_name} ADD COLUMN bought TEXT")
         connection.commit()
     finally:
         connection.close()
@@ -55,11 +72,60 @@ class DataManager:
             return None
         return PastData(self.__decode(rows[-1]))
 
-    # saves one finished MealPlan as one row; returns its id (None if unknown)
-    def save_plan(self, meal_plan) -> int | None:
+    # saves one finished MealPlan as one row; returns its id (None if unknown).
+    # It becomes the current plan: an older active plan is marked replaced
+    def save_plan(self, meal_plan, bought=None) -> int | None:
         row = self.__encode(meal_plan.to_dict())
-        return self.storage.save_data(self.storage.db_name, self.storage.table_name,
-                               HISTORY_COLUMNS, [row[column] for column in HISTORY_COLUMNS])
+        plan_id = self.storage.save_data(self.storage.db_name, self.storage.table_name,
+                                         HISTORY_COLUMNS,
+                                         [row[column] for column in HISTORY_COLUMNS])
+        if isinstance(plan_id, int):
+            with self.__connect() as connection, connection:
+                connection.execute(
+                    f"UPDATE {self.storage.table_name} SET status = ? "
+                    "WHERE status = ? AND id != ?", (REPLACED, ACTIVE, plan_id))
+            if bought:
+                self.set_bought(plan_id, bought)
+        return plan_id
+
+    # ---------- the current plan ----------
+
+    # (plan id, PastData, bought) for the plan the user is cooking from, or None.
+    # bought: shopping-list name -> expiry of the pack put in the pantry (or None)
+    def get_current_plan(self):
+        table = self.storage.table_name
+        with self.__connect() as connection:
+            connection.row_factory = sqlite3.Row
+            row = connection.execute(
+                f"SELECT * FROM {table} WHERE status = ? ORDER BY id DESC LIMIT 1",
+                (ACTIVE,)).fetchone()
+        if row is None:
+            return None
+        row = dict(row)
+        try:
+            saved = json.loads(row.get("bought") or "{}")
+            bought = {str(name): date.fromisoformat(expiry) if expiry else None
+                      for name, expiry in saved.items()}
+        except (ValueError, TypeError, AttributeError):
+            bought = {}
+        return row["id"], PastData(self.__decode(row)), bought
+
+    def set_status(self, plan_id: int, status: str) -> None:
+        if status not in (ACTIVE, COMPLETED, REPLACED):
+            raise ValueError(f"Unknown plan status: {status}")
+        with self.__connect() as connection, connection:
+            connection.execute(f"UPDATE {self.storage.table_name} SET status = ? WHERE id = ?",
+                               (status, plan_id))
+
+    # remembers which shopping-list items were ticked as bought
+    def set_bought(self, plan_id: int, bought: dict) -> None:
+        with self.__connect() as connection, connection:
+            connection.execute(f"UPDATE {self.storage.table_name} SET bought = ? WHERE id = ?",
+                               (json.dumps({name: expiry.isoformat() if expiry else None
+                                            for name, expiry in bought.items()}), plan_id))
+
+    def __connect(self):
+        return closing(sqlite3.connect(f"{self.storage.db_name}.db"))
 
     # prepares MealPlan.to_dict() for SQLite: lists as JSON text, booleans as 0/1 (Kah Ding)
     @staticmethod

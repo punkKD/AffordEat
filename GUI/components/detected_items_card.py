@@ -14,6 +14,7 @@ from PySide6.QtWidgets import (
 from GUI.styles.tokens import Spacing
 from GUI.components.quantity_control import QuantityControl
 from ImageScanner.image_annotator import ImageAnnotator
+from GUI.components.text import title_case
 
 
 class DetectedItemsCard(QFrame):
@@ -124,7 +125,7 @@ class DetectedItemsCard(QFrame):
             row.addWidget(swatch)
 
             # items the AI named but could not place are not drawn, so say so
-            label = f"{number}. {detection.name.title()}"
+            label = f"{number}. {title_case(detection.name)}"
             if not detection.boxes:
                 label += " (not boxed)"
             checkbox = QCheckBox(label)

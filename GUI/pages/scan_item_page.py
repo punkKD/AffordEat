@@ -25,6 +25,7 @@ from GUI.workers.image_scan_worker import ImageScanWorker
 from ImageScanner.image_annotator import ImageAnnotator
 from Pantry.pantry_item import PantryItem
 from Pantry.shelf_life import estimate_expiry
+from GUI.components.text import title_case
 
 
 # boxed copies are saved in scans/detected (Kah Ding)
@@ -261,7 +262,7 @@ class ScanItemPage(QWidget):
                 QMessageBox.warning(
                     self,
                     "Could not add item",
-                    f"Could not add {detection.name.title()}: {error}\n"
+                    f"Could not add {title_case(detection.name)}: {error}\n"
                     + (
                         f"Added before the error: {', '.join(added)}."
                         if added
@@ -274,7 +275,7 @@ class ScanItemPage(QWidget):
                 )
                 self._update_add_button()
                 return
-            added.append(detection.name.title())
+            added.append(title_case(detection.name))
             checkbox.setChecked(False)
 
         self._clear_results()

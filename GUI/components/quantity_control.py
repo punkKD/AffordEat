@@ -7,13 +7,14 @@ from PySide6.QtWidgets import (
 )
 
 from GUI.styles.tokens import Spacing
+from GUI.components.text import title_case
 
 class QuantityControl(QWidget):
     def __init__(self, value, ingredient_name):
         super().__init__()
         self._value = value
         self.setObjectName("quantityControl")
-        self.setAccessibleName(f"Quantity for {ingredient_name.title()}")
+        self.setAccessibleName(f"Quantity for {title_case(ingredient_name)}")
 
         layout = QHBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
@@ -22,7 +23,7 @@ class QuantityControl(QWidget):
         self.decrement_button = QPushButton("-")
         self.decrement_button.setObjectName("quantityStepButton")
         self.decrement_button.setAccessibleName(
-            f"Decrease {ingredient_name.title()} quantity"
+            f"Decrease {title_case(ingredient_name)} quantity"
         )
         self.decrement_button.clicked.connect(lambda: self.setValue(self._value - 1))
         layout.addWidget(self.decrement_button)
@@ -36,7 +37,7 @@ class QuantityControl(QWidget):
         self.increment_button = QPushButton("+")
         self.increment_button.setObjectName("quantityStepButton")
         self.increment_button.setAccessibleName(
-            f"Increase {ingredient_name.title()} quantity"
+            f"Increase {title_case(ingredient_name)} quantity"
         )
         self.increment_button.clicked.connect(lambda: self.setValue(self._value + 1))
         layout.addWidget(self.increment_button)

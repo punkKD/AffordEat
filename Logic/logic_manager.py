@@ -54,6 +54,19 @@ class LogicManager:
             meals = rule.apply(meals, request)
         return len(meals) > 0
 
+    # why meals were left out, one line per rule that removed any, e.g.
+    # ["3 need a Stovetop / hob, which My Kitchen doesn't list"]
+    def explain_removed(self, meals, request) -> list[str]:
+        options = [meal.to_dict() if isinstance(meal, Meal) else meal for meal in meals]
+        reasons = []
+        for rule in self.__meal_rules:
+            if rule.REASON is None:
+                continue
+            removed = [meal for meal in options if not rule.apply([meal], request)]
+            if removed:
+                reasons.append(f"{len(removed)} {rule.reason_for(removed, request)}")
+        return reasons
+
     @staticmethod
     def __total_cost(grocery_list) -> float:
         return sum(item["estimated_price_sgd"] for item in grocery_list)

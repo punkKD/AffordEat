@@ -10,6 +10,7 @@ from GUI.components.recipe_view import clear_layout
 from GUI.styles.apply_theme import apply_theme
 from Meals.servings import format_amount
 from Pantry.ingredient_name_matcher import IngredientNameMatcher
+from GUI.components.text import title_case
 
 EXPIRING_WITHIN_DAYS = 7      # same window the planner uses to put these first
 MAX_EXPIRING_CARDS = 12
@@ -43,6 +44,7 @@ class DashboardPage(QWidget):
         top.addWidget(self._build_expiring_section(), 1)
         layout.addLayout(top)
 
+        self._card_parts = {}             # page name -> (description, button)
         cards = QHBoxLayout()
         cards.setSpacing(16)
         cards.addWidget(self.create_card(
@@ -123,6 +125,30 @@ class DashboardPage(QWidget):
         self.budget_status.style().unpolish(self.budget_status)
         self.budget_status.style().polish(self.budget_status)
 
+    # "View current plan" while a saved plan is still being cooked from
+    def _refresh_planner_card(self):
+        parts = self._card_parts.get("plan_meals")
+        if parts is None:
+            return
+        description, button = parts
+        current = None
+        if self._history is not None and hasattr(self._history, "get_current_plan"):
+            try:
+                current = self._history.get_current_plan()
+            except (sqlite3.Error, RuntimeError, ValueError, KeyError, TypeError):
+                current = None
+        if current is None:
+            description.setText("Create a meal plan based on your budget and pantry.")
+            button.setText("Start Planning")
+            return
+        _plan_id, plan, bought = current
+        meals = plan.get_data("number_of_meals") or 0
+        items = len(plan.get_data("shopping_list") or [])
+        description.setText(
+            f"Current plan: {meals} meal{'s' if meals != 1 else ''}, saved "
+            f"{self._date(plan)}. {min(len(bought), items)} of {items} items bought.")
+        button.setText("View current plan")
+
     @staticmethod
     def _date(plan):
         try:
@@ -181,6 +207,7 @@ class DashboardPage(QWidget):
 
     def refresh(self):
         self._refresh_budget()
+        self._refresh_planner_card()
         items = self._expiring_items()
         clear_layout(self.expiring_row)
         self.expiring_scroll.setVisible(bool(items))
@@ -245,7 +272,7 @@ class DashboardPage(QWidget):
         badge.setProperty("urgency", "high" if days <= 1 else "medium" if days <= 3 else "low")
         layout.addWidget(badge, alignment=Qt.AlignmentFlag.AlignLeft)
 
-        name = QLabel(item.name.title())
+        name = QLabel(title_case(item.name))
         name.setObjectName("expiringName")
         name.setWordWrap(True)
         layout.addWidget(name)
@@ -254,7 +281,7 @@ class DashboardPage(QWidget):
         layout.addWidget(quantity)
 
         recipe = self._recipe_using(item.name, recipes)
-        idea = QLabel(f"Try: {recipe.title()}" if recipe else "No saved recipe uses it yet")
+        idea = QLabel(f"Try: {title_case(recipe)}" if recipe else "No saved recipe uses it yet")
         idea.setObjectName("expiringIdea" if recipe else "expiringNoIdea")
         idea.setWordWrap(True)
         layout.addWidget(idea)
@@ -291,5 +318,7 @@ class DashboardPage(QWidget):
             lambda: self.navigate.emit(page_name)
         )
         layout.addWidget(button)
+        if hasattr(self, "_card_parts"):
+            self._card_parts[page_name] = (description_label, button)
 
         return card

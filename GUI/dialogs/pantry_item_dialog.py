@@ -15,6 +15,7 @@ from PySide6.QtWidgets import (
 )
 
 from Pantry.pantry_item import PantryItem
+from GUI.components.text import title_case
 
 
 class PantryItemDialog(QDialog):
@@ -33,13 +34,13 @@ class PantryItemDialog(QDialog):
         self.ingredient_name = ingredient_name
         self.__existing_item = item
         action = "Edit" if item is not None else "Add"
-        self.setWindowTitle(f"{action} {ingredient_name.title()} in Pantry")
+        self.setWindowTitle(f"{action} {title_case(ingredient_name)} in Pantry")
         self.setMinimumWidth(400)
         self.setObjectName("pantryItemDialog")
 
         layout = QVBoxLayout(self)
 
-        heading = QLabel(f"{action} details for {ingredient_name.title()}")
+        heading = QLabel(f"{action} details for {title_case(ingredient_name)}")
         heading.setObjectName("cardTitle")
         layout.addWidget(heading)
 

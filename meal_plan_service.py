@@ -2,6 +2,7 @@ import sqlite3
 
 from Data.DataManager import DataManager
 from Logic.logic_manager import LogicManager
+from Meals.grocery_item import GroceryItem
 from Meals.meal_plan import MealPlan
 from Meals.meal_plan_request import MealPlanRequest
 from Profile import allergen_catalog
@@ -94,30 +95,79 @@ class MealPlanService:
         if self.__appliance_store is not None:
             request = self.__appliance_store.apply_to(request)
         if not recipes:
-            raise RuntimeError("You have no saved recipes yet. Save some from a meal plan first.")
+            raise RuntimeError("You have no recipes yet. Make a meal plan with the AI first: "
+                               "its recipes are kept for planning without it.")
         meals = [recipe.to_dict() for recipe in recipes]
         self.__use_my_prices(meals)
         meal_plan = self.__logic_manager.build_final_meal_plan(meals, request)
         if not meal_plan.meals:
-            raise RuntimeError("None of your saved recipes fit your diet, allergies and "
-                               "cooking preferences.")
+            reasons = self.__logic_manager.explain_removed(meals, request)
+            raise RuntimeError(
+                f"None of your {len(recipes)} recipes can be used right now: "
+                + ("; ".join(reasons) if reasons else "they don't fit your budget")
+                + ". You can change this in Diet & Allergies or My Kitchen.")
         if persist:
             self.save_plan(meal_plan)
         return meal_plan
+
+    # what about one recipe doesn't suit the user (diet, allergies, kitchen, spice,
+    # skill), e.g. to warn while they write their own. [] when it fits
+    def warnings_for(self, meal) -> list[str]:
+        request = MealPlanRequest(1, 1, [], [])
+        if self.__profile_store is not None:
+            request = self.__profile_store.apply_to(request)
+        if self.__appliance_store is not None:
+            request = self.__appliance_store.apply_to(request)
+        reasons = self.__logic_manager.explain_removed([meal], request)
+        return [reason.removeprefix("1 ") for reason in reasons]
 
     # the user's own prices replace the AI's estimates before the budget is checked
     def __use_my_prices(self, meals):
         if self.__price_store is not None:
             self.__price_store.apply_to_meals(meals)
 
-    # saves to the meal plan history and links the plan to its recipes
-    def save_plan(self, meal_plan: MealPlan) -> None:
-        plan_id = self.__data_manager.save_plan(meal_plan)
+    # saves to the meal plan history and links the plan to its recipes; it becomes the
+    # current plan. bought: the shopping-list items already ticked. Returns the plan id
+    def save_plan(self, meal_plan: MealPlan, bought=None) -> int | None:
+        plan_id = self.__data_manager.save_plan(meal_plan, bought)
         if self.__recipe_store is not None and isinstance(plan_id, int):
             try:
                 self.__recipe_store.link_plan(plan_id, meal_plan)
             except sqlite3.Error:
                 pass
+        return plan_id
+
+    # the saved plan the user is cooking from, rebuilt after a restart, or None:
+    # (plan id, MealPlan with its spare meals for swapping, bought items, date saved)
+    def current_plan(self):
+        if self.__data_manager is None:
+            return None
+        found = self.__data_manager.get_current_plan()
+        if found is None:
+            return None
+        plan_id, past, bought = found
+        spares = []
+        if self.__recipe_store is not None:
+            try:
+                spares = self.__recipe_store.recipes_for_plan(plan_id, "spare")
+            except sqlite3.Error:
+                spares = []
+        shopping = [GroceryItem(item["name"], item.get("product", ""),
+                                float(item["estimated_price_sgd"]))
+                    for item in past.get_data("shopping_list")]
+        plan = MealPlan(past.get_meals(), shopping, past.to_request(), spares)
+        return plan_id, plan, bought, past.get_data("date_created")
+
+    # the user finished cooking from this plan
+    def finish_plan(self, plan_id: int) -> None:
+        self.__data_manager.set_status(plan_id, "completed")
+
+    # the user started a new plan instead of this one
+    def replace_plan(self, plan_id: int) -> None:
+        self.__data_manager.set_status(plan_id, "replaced")
+
+    def remember_bought(self, plan_id: int, bought: dict) -> None:
+        self.__data_manager.set_bought(plan_id, bought)
 
     def close(self) -> None:
         self.__ai_manager.close()

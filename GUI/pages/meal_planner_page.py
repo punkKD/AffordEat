@@ -62,6 +62,7 @@ class MealPlannerPage(PlanningModeMixin, MealFormMixin, MealResultsMixin, QWidge
         self._sentence_read = False       # the one-sentence reader already deciphered it
         self._presenting = False          # showing "Presenting your dishes…"
         self._bought = {}                 # shopping-list name -> expiry of the pack added
+        self._plan_id = None              # the saved plan's id in the history
 
         self._stack = QStackedWidget()
         self._form_steps = QStackedWidget()
@@ -77,6 +78,7 @@ class MealPlannerPage(PlanningModeMixin, MealFormMixin, MealResultsMixin, QWidge
         self._build_form()
         self._build_results()
         apply_theme(self)
+        self._restore_current_plan()
 
 
     def generate_meal_plan(self):
@@ -253,13 +255,23 @@ class MealPlannerPage(PlanningModeMixin, MealFormMixin, MealResultsMixin, QWidge
     # no AI: the business rules choose from My Recipes, so this is instant
     def _plan_from_saved_recipes(self, request):
         try:
-            recipes = self._recipe_store.list() if self._recipe_store else []
+            recipes = self._all_recipes()
             plan = self._meal_plan_service.generate_plan_from_saved(
                 request, recipes, persist=False)
         except (RuntimeError, ValueError, sqlite3.Error) as error:
             self._show_error(str(error))
             return
         self._show_plan(plan)
+
+
+    # every recipe in the library, favourites first
+    def _all_recipes(self):
+        if self._recipe_store is None:
+            return []
+        favourites = self._recipe_store.list()
+        names = {recipe.name.lower() for recipe in favourites}
+        return favourites + [recipe for recipe in self._recipe_store.library()
+                             if recipe.name.lower() not in names]
 
 
     def _show_error(self, message):

@@ -18,6 +18,7 @@ from GUI.pages.welcome_page import STEPS as SETUP_STEPS, WelcomePage
 from Profile.user_profile import UserProfile
 from app_context import build_app_context
 from Meals.servings import format_amount
+from GUI.components.text import title_case
 
 
 class MainWindow(QMainWindow):
@@ -130,7 +131,8 @@ class MainWindow(QMainWindow):
         self.add_page("my_pantry", self.__pantry_page)
         self.add_page("plan_meals", self.__meal_planner_page)
         self.add_page("scan_items", self.__scan_item_page)
-        self.__my_recipes_page = MyRecipesPage(context.recipe_store)
+        self.__my_recipes_page = MyRecipesPage(context.recipe_store,
+                                               check=self.__meal_plan_service.warnings_for)
         self.__my_recipes_page.navigate.connect(self.__plan_from_saved_recipes)
         self.add_page("my_recipes", self.__my_recipes_page)
         self.__profile_page = ProfilePage(self.__profile_store, self.pantry_manager)
@@ -167,7 +169,7 @@ class MainWindow(QMainWindow):
             quantity = format_amount(item.quantity, item.unit)
             answer = AppMessageBox.question(
                 self, "Expired pantry item",
-                f"{item.name.title()} ({quantity}) expired on "
+                f"{title_case(item.name)} ({quantity}) expired on "
                 f"{item.expiry_date.strftime('%d %b %Y')}. Remove it from your pantry?",
                 QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No
                 | QMessageBox.StandardButton.Cancel,

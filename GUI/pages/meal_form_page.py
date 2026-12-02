@@ -12,6 +12,7 @@ from IO.ingredient_input import parse_ingredients
 from Meals.meal_plan_validator import MealPlanValidator
 from Meals.servings import format_amount
 from Pantry.ingredient_name_matcher import IngredientNameMatcher
+from GUI.components.text import title_case
 
 
 
@@ -370,7 +371,7 @@ class MealFormMixin:
                 else "No expiry date"
             )
             checkbox = QCheckBox(
-                f"{item.name.title()} ({amount}) - {expiry}"
+                f"{title_case(item.name)} ({amount}) - {expiry}"
             )
             checkbox.setObjectName("pantryIngredientCheck")
             checkbox.setChecked(

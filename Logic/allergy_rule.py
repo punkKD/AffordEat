@@ -11,6 +11,8 @@ from Profile import allergen_catalog
 # food lists the user sees on the Diet & Allergies page (Profile/allergen_catalog.py).
 # This is a best-effort word match, not a guarantee: users must still check food labels
 class AllergyRule(MealRule):
+    REASON = "contain something you're allergic to or avoid"
+
     def apply(self, meals, request) -> list:
         words = self.words_to_avoid(getattr(request, "allergies", []),
                                     getattr(request, "custom_restrictions", []))

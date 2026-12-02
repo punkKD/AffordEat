@@ -6,6 +6,7 @@ from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QComboBox, QDialog, QFor
 
 from GUI.styles.apply_theme import apply_theme
 from Prices.price_store import CHANNELS, MAX_PRICE, STORES
+from GUI.components.text import title_case
 
 # a price this far from the AI's estimate is double-checked (a typo, e.g. 25 for 2.50)
 SURPRISING_RATIO = 3
@@ -17,7 +18,7 @@ SURPRISING_RATIO = 3
 class PriceDialog(QDialog):
     def __init__(self, price_store, ingredient, product, estimate, parent=None):
         super().__init__(parent)
-        self.setWindowTitle(f"Correct the price of {ingredient.title()}")
+        self.setWindowTitle(f"Correct the price of {title_case(ingredient)}")
         self.setMinimumWidth(440)
         self._store = price_store
         self._ingredient = ingredient
@@ -32,7 +33,7 @@ class PriceDialog(QDialog):
 
         layout = QVBoxLayout(self)
         layout.setSpacing(12)
-        heading = QLabel(f"What did {ingredient.title()} cost you?")
+        heading = QLabel(f"What did {title_case(ingredient)} cost you?")
         heading.setObjectName("sectionTitle")
         layout.addWidget(heading)
         note = QLabel(
