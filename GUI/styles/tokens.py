@@ -8,9 +8,12 @@ class Spacing:
 class Colors:
     PRIMARY = "#176B48"
     PRIMARY_SOFT = "#DCFCE7"
-    BACKGROUND = "#F7F9F7"
-    SURFACE = "#FFFFFF"
-    SURFACE_MUTED = "#F3F4F6"
+    BACKGROUND = "#FFF6D9"      # pastel yellow page
+    SURFACE = "#FFFDF7"         # warm near-white cards
+    INPUT = "#FFFFFF"           # inputs stay white so they read as editable
+    SURFACE_MUTED = "#FBF1D3"
     TEXT = "#1F2937"
     MUTED = "#6B7280"
-    BORDER = "#E5E7EB"
+    BORDER = "#EFE3BF"
+    WARNING_BG = "#FFE4D6"      # peach, so warnings still stand out on yellow
+    WARNING_TEXT = "#9A3412"

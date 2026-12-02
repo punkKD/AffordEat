@@ -5,6 +5,7 @@ from IO.io_manager import IOManager
 from Meals.meal_plan_request import MealPlanRequest
 from Pantry.pantry_io import PantryIO
 from Profile.profile_io import ProfileIO
+from Recipes.recipe_io import RecipeIO
 from app_context import build_app_context
 
 
@@ -17,6 +18,8 @@ class SmartGrocerApp:
         self.__pantry_io = PantryIO()
         self.__profile_io = ProfileIO(self.__io)
         self.__profiles = context.profile_store
+        self.__recipe_io = RecipeIO(self.__io)
+        self.__recipes = context.recipe_store       # My saved recipes
         self.__data = context.data_manager
         self.__pantry = context.pantry_manager
         self.__parser = context.prompt_parser
@@ -57,6 +60,10 @@ class SmartGrocerApp:
             self.__pantry_io.display_pantry(self.__pantry)
         elif choice == "6":
             self.__profile_io.manage_profile(self.__profiles)
+        elif choice == "7":
+            self.__recipe_io.manage_saved(self.__recipes)
+        elif choice == "8":
+            self.__plan_from_saved_recipes()
 
     # ---------- getting the request ----------
 
@@ -107,6 +114,29 @@ class SmartGrocerApp:
                                             request.dietary_requirements)
         self.generate_plan(request)
 
+    # no AI: the business rules pick the cheapest saved recipes that fit
+    def __plan_from_saved_recipes(self):
+        recipes = self.__recipes.list()
+        if not recipes:
+            self.__io.display_error("You have no saved recipes yet. Make a meal plan and "
+                                    "save the recipes you like first.")
+            return
+        print(f"\nPlanning from your {len(recipes)} saved "
+              f"recipe{'s' if len(recipes) != 1 else ''}.")
+        budget = self.__io.get_budget()
+        if budget is None:
+            return
+        number_of_meals = self.__io.get_number_of_meals()
+        if number_of_meals is None:
+            return
+        request = self.__add_pantry_items(MealPlanRequest(budget, number_of_meals, [], []))
+        try:
+            meal_plan = self.__service.generate_plan_from_saved(request, recipes, persist=False)
+        except RuntimeError as error:
+            self.__io.display_error(str(error))
+            return
+        self.__finish_plan(meal_plan)
+
     # ---------- making the plan ----------
 
     def generate_plan(self, request):
@@ -127,9 +157,14 @@ class SmartGrocerApp:
             self.__io.display_error(str(error))
             return
 
+        self.__finish_plan(meal_plan)
+
+    # shows the plan, lets the user swap meals, saves it, then offers the recipes
+    def __finish_plan(self, meal_plan):
         self.__show_plan(meal_plan)
         meal_plan = self.__swap_meals(meal_plan)   # meal swap (Trexi)
         self.__service.save_plan(meal_plan)        # save the final plan, after any swaps
+        self.__recipe_io.browse_plan(meal_plan, self.__recipes)
 
     # shows the meal plan, grocery list and notes
     # (moved out of generate_plan by Trexi so the plan can be shown again after a swap)
@@ -174,6 +209,7 @@ class SmartGrocerApp:
             pantry_expiry_dates={**request.pantry_expiry_dates, **pantry_expiry_dates},
             allergies=request.allergies,
             custom_restrictions=request.custom_restrictions,
+            cooking_preferences=request.cooking_preferences,
         )
 
     # with new inputs the user types everything they have, so pantry items they left out may be

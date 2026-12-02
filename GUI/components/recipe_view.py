@@ -1,0 +1,309 @@
+import html
+import sqlite3
+
+from PySide6.QtCore import Qt, Signal
+from PySide6.QtWidgets import (
+    QFrame, QHBoxLayout, QLabel, QPushButton, QScrollArea, QVBoxLayout, QWidget,
+)
+
+from GUI.components.flow_layout import FlowLayout
+from GUI.components.recipe_badges import RecipeBadgeRow, icon_pixmap
+from Meals import cooking_difficulty
+
+
+def clear_layout(layout):
+    while layout.count():
+        item = layout.takeAt(0)
+        widget = item.widget()
+        if widget is not None:
+            widget.hide()
+            widget.setParent(None)
+            widget.deleteLater()
+        elif item.layout() is not None:
+            clear_layout(item.layout())
+
+
+# one step of the method. Clicking it ticks it off, so the user can keep their place
+# while cooking (a simple "cooking mode")
+class StepRow(QFrame):
+    toggled = Signal(bool)
+
+    def __init__(self, number, text):
+        super().__init__()
+        self.setObjectName("stepRow")
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setToolTip("Click to tick this step off")
+        self.done = False
+        layout = QHBoxLayout(self)
+        layout.setContentsMargins(12, 10, 14, 10)
+        layout.setSpacing(12)
+        self.number = QLabel(str(number))
+        self.number.setObjectName("stepNumber")
+        self.number.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.number.setFixedSize(30, 30)
+        layout.addWidget(self.number, alignment=Qt.AlignmentFlag.AlignTop)
+        self._number_text = str(number)
+        self.text = QLabel(text)
+        self.text.setObjectName("stepText")
+        self.text.setWordWrap(True)
+        layout.addWidget(self.text, 1)
+
+    def mousePressEvent(self, event):
+        self.set_done(not self.done)
+        super().mousePressEvent(event)
+
+    def set_done(self, done):
+        self.done = done
+        self.number.setText("✓" if done else self._number_text)
+        for widget in (self, self.number, self.text):
+            widget.setProperty("done", done)
+            widget.style().unpolish(widget)
+            widget.style().polish(widget)
+        self.toggled.emit(done)
+
+
+# a full recipe shown inside the page (not a popup): badges, why it is that difficulty,
+# advance prep, ingredients with amounts, equipment and the method.
+# Used by the meal plan results and by My Recipes
+class RecipeView(QWidget):
+    back_requested = Signal()
+    saved_changed = Signal(str, bool)     # recipe name, saved now?
+
+    def __init__(self, recipe_store=None, back_text="← Back to meal plan"):
+        super().__init__()
+        self.setObjectName("recipeView")
+        self._store = recipe_store
+        self._meal = None
+        self._steps = []
+
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.setSpacing(12)
+
+        top = QHBoxLayout()
+        self.back_button = QPushButton(back_text)
+        self.back_button.setObjectName("linkButton")
+        self.back_button.clicked.connect(self.back_requested.emit)
+        top.addWidget(self.back_button)
+        top.addStretch()
+        self.save_button = QPushButton()
+        self.save_button.setObjectName("saveRecipeButton")
+        self.save_button.setCheckable(True)
+        self.save_button.clicked.connect(self._toggle_saved)
+        top.addWidget(self.save_button)
+        outer.addLayout(top)
+
+        scroll = QScrollArea()
+        scroll.setObjectName("recipeScroll")
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self._scroll = scroll
+        content = QWidget()
+        content.setObjectName("recipeContent")
+        scroll.setWidget(content)
+        self._layout = QVBoxLayout(content)
+        self._layout.setContentsMargins(0, 0, 8, 12)
+        self._layout.setSpacing(14)
+        outer.addWidget(scroll, 1)
+
+    @property
+    def meal(self):
+        return self._meal
+
+    def show_meal(self, meal):
+        self._meal = meal
+        self._steps = []
+        clear_layout(self._layout)
+        layout = self._layout
+
+        sheet = QFrame()
+        sheet.setObjectName("recipeSheet")
+        sheet_layout = QVBoxLayout(sheet)
+        sheet_layout.setContentsMargins(24, 22, 24, 22)
+        sheet_layout.setSpacing(12)
+        title = QLabel(meal.name.title())
+        title.setObjectName("recipeTitle")
+        title.setWordWrap(True)
+        sheet_layout.addWidget(title)
+        serves = f"Serves {meal.servings}" if meal.has_recipe else "Recipe details unavailable"
+        count = len(meal.ingredients)
+        subtitle = QLabel(f"{serves}  ·  {count} ingredient{'s' if count != 1 else ''}")
+        subtitle.setObjectName("subtitle")
+        sheet_layout.addWidget(subtitle)
+        sheet_layout.addWidget(RecipeBadgeRow(meal, icon_size=22))
+
+        if meal.has_recipe:
+            level, reasons = meal.difficulty_rating()
+            why = QLabel(f"<b>{cooking_difficulty.LEVEL_NAMES[level]} for a beginner.</b> "
+                         + html.escape(" ".join(reasons[:2]
+                                                or [cooking_difficulty.LEVEL_DESCRIPTIONS[level]])))
+            why.setObjectName("difficultyNote")
+            why.setWordWrap(True)
+            why.setTextFormat(Qt.TextFormat.RichText)
+            sheet_layout.addWidget(why)
+        layout.addWidget(sheet)
+
+        if meal.advance_prep_minutes >= 180:
+            layout.addWidget(self._prep_banner(meal))
+
+        layout.addWidget(self._ingredients_card(meal))
+        if meal.equipment:
+            layout.addWidget(self._equipment_card(meal))
+        layout.addWidget(self._method_card(meal))
+        layout.addStretch()
+        self._update_save_button()
+        self._scroll.verticalScrollBar().setValue(0)
+
+    # ---------- sections ----------
+
+    @staticmethod
+    def _section(title):
+        card = QFrame()
+        card.setObjectName("dashboardCard")
+        card_layout = QVBoxLayout(card)
+        card_layout.setContentsMargins(22, 18, 22, 18)
+        card_layout.setSpacing(10)
+        heading = QLabel(title)
+        heading.setObjectName("sectionTitle")
+        card_layout.addWidget(heading)
+        return card, card_layout
+
+    @staticmethod
+    def _prep_banner(meal):
+        banner = QFrame()
+        banner.setObjectName("prepBanner")
+        row = QHBoxLayout(banner)
+        row.setContentsMargins(16, 12, 16, 12)
+        row.setSpacing(12)
+        icon = QLabel()
+        icon.setPixmap(icon_pixmap("prep", 28))
+        row.addWidget(icon, alignment=Qt.AlignmentFlag.AlignTop)
+        hours = meal.advance_prep_minutes / 60
+        when = "the night before" if meal.advance_prep_minutes >= 480 else f"{hours:g} hours ahead"
+        text = QLabel(f"<b>Start {when}.</b> "
+                      + html.escape(meal.advance_prep_note or "This recipe needs advance prep."))
+        text.setObjectName("prepText")
+        text.setWordWrap(True)
+        text.setTextFormat(Qt.TextFormat.RichText)
+        row.addWidget(text, 1)
+        return banner
+
+    def _ingredients_card(self, meal):
+        card, layout = self._section("Ingredients")
+        if meal.agar_agar_ingredients():
+            hint = QLabel("Amounts tagged Agar-agar don't need measuring: "
+                          "just eyeball them to your taste.")
+            hint.setObjectName("questionDescription")
+            hint.setWordWrap(True)
+            layout.addWidget(hint)
+        for item in meal.ingredients:
+            row = QHBoxLayout()
+            row.setSpacing(12)
+            amount = QLabel(self._amount(item) or "–")
+            amount.setObjectName("ingredientAmount")
+            amount.setFixedWidth(84)
+            row.addWidget(amount)
+            name = QLabel(html.escape(self._value(item, "name").title())
+                          + (f"<br><span style='color:#7C6F57'>"
+                             f"{html.escape(self._value(item, 'product'))}</span>"
+                             if self._value(item, "product") else ""))
+            name.setTextFormat(Qt.TextFormat.RichText)
+            name.setWordWrap(True)
+            row.addWidget(name, 1)
+            if self._value(item, "agar_agar"):
+                agar = QLabel("Agar-agar")
+                agar.setObjectName("agarAgarTag")
+                agar.setToolTip("No need to measure exactly: eyeball it to your taste.")
+                row.addWidget(agar, alignment=Qt.AlignmentFlag.AlignTop)
+            if self._value(item, "already_at_home"):
+                home = QLabel("At home")
+                home.setObjectName("atHomeTag")
+                row.addWidget(home, alignment=Qt.AlignmentFlag.AlignTop)
+            layout.addLayout(row)
+        return card
+
+    @staticmethod
+    def _equipment_card(meal):
+        card, layout = RecipeView._section("Equipment")
+        chips = FlowLayout(spacing=8)
+        for item in meal.equipment:
+            chip = QLabel(item[:1].upper() + item[1:])
+            chip.setObjectName("equipmentChip")
+            chips.addWidget(chip)
+        layout.addLayout(chips)
+        return card
+
+    def _method_card(self, meal):
+        card, layout = self._section("Method")
+        if not meal.steps:
+            empty = QLabel("This meal was planned before recipes were added, so it has no "
+                           "method. Plan again to get the full recipe.")
+            empty.setObjectName("emptyState")
+            empty.setWordWrap(True)
+            layout.addWidget(empty)
+            return card
+        hint = QLabel("Tap a step to tick it off while you cook.")
+        hint.setObjectName("questionDescription")
+        layout.addWidget(hint)
+        self.progress_label = QLabel()
+        self.progress_label.setObjectName("stepProgress")
+        for number, text in enumerate(meal.steps, start=1):
+            step = StepRow(number, text)
+            step.toggled.connect(lambda _done: self._update_progress())
+            self._steps.append(step)
+            layout.addWidget(step)
+        layout.addWidget(self.progress_label)
+        self._update_progress()
+        return card
+
+    def _update_progress(self):
+        done = sum(step.done for step in self._steps)
+        total = len(self._steps)
+        self.progress_label.setText("All done, enjoy your meal!" if done == total
+                                    else f"{done} of {total} steps done")
+
+    # ---------- saving ----------
+
+    def _is_saved(self):
+        if self._store is None or self._meal is None:
+            return False
+        try:
+            return self._store.is_saved(self._meal.name)
+        except sqlite3.Error:
+            return False
+
+    def _update_save_button(self):
+        saved = self._is_saved()
+        self.save_button.setVisible(self._store is not None)
+        self.save_button.setChecked(saved)
+        self.save_button.setText("♥  Saved to My Recipes" if saved else "♡  Save recipe")
+
+    def _toggle_saved(self):
+        if self._store is None or self._meal is None:
+            return
+        try:
+            if self._is_saved():
+                self._store.delete(self._meal.name)
+                saved = False
+            else:
+                self._store.save(self._meal)
+                saved = True
+        except sqlite3.Error:
+            self._update_save_button()
+            return
+        self._update_save_button()
+        self.saved_changed.emit(self._meal.name, saved)
+
+    # ---------- helpers ----------
+
+    @staticmethod
+    def _value(item, field):
+        value = item.get(field) if isinstance(item, dict) else getattr(item, field, None)
+        return value if value is not None else ""
+
+    @classmethod
+    def _amount(cls, item):
+        if hasattr(item, "amount_text"):
+            return item.amount_text()
+        return ""

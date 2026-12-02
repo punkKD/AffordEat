@@ -24,7 +24,7 @@ class AppMessageBox(QDialog):
         "text": "#1F2937",
         "muted": "#64748B",
         "border": "#E2E8F0",
-        "background": "#FFFFFF",
+        "background": "#FFFDF7",
         "info": "#2563EB",
         "success": "#218344",
         "warning": "#D97706",

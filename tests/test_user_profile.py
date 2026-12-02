@@ -14,6 +14,7 @@ from IO.io_manager import IOManager
 from Logic.allergy_rule import AllergyRule
 from Meals.meal_plan_request import MealPlanRequest
 from meal_plan_service import MealPlanService
+from Profile.cooking_preferences import CookingPreferences
 from Profile.profile_io import ProfileIO
 from Profile.profile_store import ProfileStore
 from Profile.user_profile import UserProfile
@@ -71,14 +72,21 @@ class ProfileIOTests(unittest.TestCase):
             return self.profile_io.ensure_profile(self.store)
 
     def test_first_run_asks_once_and_saves(self):
-        profile = self.answer("1, 4", "peanuts, prawns")
-        self.assertEqual(profile, UserProfile(["vegetarian", "halal"], ["peanuts", "crustaceans"]))
+        profile = self.answer("1, 4", "peanuts, prawns", "1, 4", "2", "1")
+        self.assertEqual(profile, UserProfile(
+            ["vegetarian", "halal"], ["peanuts", "crustaceans"], [],
+            CookingPreferences(["stovetop", "rice_cooker"], 2, 1)))
         self.assertEqual(self.store.load(), profile)
         # second run: nothing is asked (input would raise StopIteration if it were)
         self.assertEqual(self.answer(), profile)
 
     def test_invalid_allergy_is_asked_again(self):
-        self.assertEqual(self.answer("0", "nuts!!", "nuts").allergies, ["tree_nuts"])
+        self.assertEqual(self.answer("0", "nuts!!", "nuts", "0", "3", "3").allergies,
+                         ["tree_nuts"])
+
+    def test_invalid_cooking_answers_are_asked_again(self):
+        profile = self.answer("0", "none", "9", "abc", "0", "5", "0", "0", "2")
+        self.assertEqual(profile.cooking, CookingPreferences([], 0, 2))
 
 
 class FakeAIManager:

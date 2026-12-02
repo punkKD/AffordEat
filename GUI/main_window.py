@@ -7,6 +7,7 @@ from PySide6.QtWidgets import (
 )
 from GUI.pages.dashboard_page import DashboardPage
 from GUI.pages.meal_planner_page import MealPlannerPage
+from GUI.pages.my_recipes_page import MyRecipesPage
 from GUI.pages.pantry_page import PantryPage
 from GUI.pages.profile_page import ProfilePage
 from GUI.pages.scan_item_page import ScanItemPage
@@ -58,6 +59,7 @@ class MainWindow(QMainWindow):
             ("plan_meals", "♜  Plan Meals"),
             ("scan_items", "▣  Scan Items"),
             ("my_pantry", "☷  My Pantry"),
+            ("my_recipes", "♨  My Recipes"),
             ("profile", "♥  Diet && Allergies"),
         ]
 
@@ -102,6 +104,7 @@ class MainWindow(QMainWindow):
             context.prompt_parser,
             context.meal_swapper,
             profile_store=self.__profile_store,
+            recipe_store=context.recipe_store,
         )
         self.__pantry_page = PantryPage(self.pantry_manager)
         self.__scan_item_page = ScanItemPage(
@@ -109,6 +112,9 @@ class MainWindow(QMainWindow):
         self.add_page("my_pantry", self.__pantry_page)
         self.add_page("plan_meals", self.__meal_planner_page)
         self.add_page("scan_items", self.__scan_item_page)
+        self.__my_recipes_page = MyRecipesPage(context.recipe_store)
+        self.__my_recipes_page.navigate.connect(self.__plan_from_saved_recipes)
+        self.add_page("my_recipes", self.__my_recipes_page)
         self.__profile_page = ProfilePage(self.__profile_store, self.pantry_manager)
         self.__profile_page.navigate.connect(self.show_page)
         self.add_page("profile", self.__profile_page)
@@ -170,11 +176,21 @@ class MainWindow(QMainWindow):
 
         self.stack.setCurrentWidget(self.pages[page_id])
         page = self.pages[page_id]
-        if isinstance(page, (PantryPage, ProfilePage)):
+        if isinstance(page, (PantryPage, ProfilePage, MyRecipesPage)):
             page.refresh()
+        elif page is self.__meal_planner_page:
+            page.sync_saved_recipes()
 
         for name, button in self.nav_buttons.items():
             button.setChecked(name == page_id)
+
+    # "Plan from my recipes" on My Recipes: the planner's form, planning without the AI
+    def __plan_from_saved_recipes(self, _page_id=None):
+        if self.__meal_planner_page.is_busy:
+            self.show_page("plan_meals")
+            return
+        self.show_page("plan_meals")
+        self.__meal_planner_page._choose_source(True)
 
     def apply_styles(self):
         stylesheet_path = (

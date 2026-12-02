@@ -39,15 +39,26 @@ Asked for each item added through **Update my pantry items**, and for new pantry
 | **<span style="color:green">bought_more</span>** | **<span style="color:green">list</span>** | **<span style="color:green">["eggs"]</span>** | **<span style="color:green">Typed items already in the pantry that the user bought more of; Enter to skip</span>** |
 | **<span style="color:green">remove_expired_item</span>** | **<span style="color:green">str</span>** | **<span style="color:green">"y"</span>** | **<span style="color:green">`y` or `n`, asked once for each pantry item that has expired</span>** |
 
-**Diet and allergy profile inputs**
+**Diet, allergy and cooking profile inputs**
 
-Asked the first time the app starts (terminal and GUI), saved in the `user_profile` table, and applied to every meal plan. Changed with main menu option **6. My diet & allergies** or the GUI's **Diet & Allergies** page, which saves each change straight away. In the GUI, allergies are found by typing an allergy or a food (for example, `prawn` finds crustaceans); each one shows what it is, the foods to avoid, hidden sources such as sauces, and any matching pantry items. Known allergies come from `Profile/allergen_catalog.py`.
+Asked the first time the app starts (terminal and GUI), saved in the `user_profile` table, and applied to every meal plan. Changed with main menu option **6. My diet, allergies & kitchen** or the GUI's **Diet & Allergies** page, which saves each change straight away. In the GUI, allergies are found by typing an allergy or a food (for example, `prawn` finds crustaceans); each one shows what it is, the foods to avoid, hidden sources such as sauces, and any matching pantry items. Known allergies come from `Profile/allergen_catalog.py`.
 
 | Variable Name | Data Type | Example | Validation |
 |---|---|---|---|
 | `dietary_requirements` | list | ["vegetarian", "halal"] | Same rules as the meal planning input above |
 | `allergies` | list | ["peanuts", "crustaceans"] | Separated by commas, or `none`. Letters, spaces, hyphens and apostrophes only; at most 20. A known allergy is saved under its catalogue name, so `prawns` is saved as `crustaceans` |
 | `custom_restrictions` | list | [{"name": "No beef", "kind": "diet", "avoid": ["beef", "oxtail"]}] | GUI only. For allergies or diets the app doesn't list. A name (up to 40 characters, unique), allergy or dietary restriction, at least one food to avoid, and an optional note of up to 200 characters |
+| `appliances` | list | ["stovetop", "rice_cooker"] | Menu numbers separated by commas, or `0` to skip. Stovetop, oven, microwave, rice cooker, air fryer, blender, steamer, slow/pressure cooker. None selected means recipes may use any appliance |
+| `spice_tolerance` | int | 2 | `0` no chilli, `1` mild, `2` medium, `3` hot |
+| `max_difficulty` | int | 1 | Cooking skill: `1` beginner, `2` home cook, `3` confident |
+
+**Recipe inputs**
+
+| Variable Name | Data Type | Example | Validation |
+|---|---|---|---|
+| `view_or_save_recipe` | str | "2" or "s2" | After a plan: a meal number to view its recipe, `s` and a number to save it to My Recipes, or `0` to continue |
+| `view_or_remove_saved` | str | "1" or "d1" | Menu option 7: a number to view a saved recipe, `d` and a number to remove it, or `0` to go back |
+| `plan_from_saved_recipes` | budget, int | 30, 5 | Menu option 8: the weekly budget and number of meals, then the rules pick from the saved recipes without the AI |
 
 **<span style="color:green">Photo scanning inputs</span>**
 
@@ -72,6 +83,19 @@ The AI will return the meal options, required ingredients, estimated quantities,
 | Ingredients required | Rice, eggs, chicken breast, garlic |
 | Estimated quantities | Rice – 150g, Eggs – 2, Chicken breast – 200g, Garlic – 10g |
 | Supermarket online product & price | Chicken breast 500g – $6.50 |
+| Recipe | Servings, total minutes, advance prep (e.g. marinate overnight), steps, equipment, techniques, difficulty (1-3), spice level (0-3) and which ingredient amounts can be eyeballed (agar-agar) |
+
+Each recipe shows icon badges (`GUI/assets/icons`, made by `tools/make_recipe_icons.py`), each with 3 levels:
+
+| Badge | Level 1 | Level 2 | Level 3 |
+|---|---|---|---|
+| Time (clock) | 30 min or less | 31-60 min | over 1 hour |
+| Steps (staircase) | 5 or fewer | 6-10 | 11 or more |
+| Equipment (pots and pans) | 1 item | 2 items | 3 or more |
+| Spice (chillies) | mild | medium | hot (no badge if not spicy) |
+| Difficulty (chef hat) | easy | medium | hard |
+
+A separate moon badge shows when a recipe needs 3 hours or more of advance prep, such as marinating overnight. An **Agar-agar** badge (Singlish for estimating by eye) shows when some amounts, such as garlic, soy sauce or chilli, don't need measuring; those ingredients are tagged "agar-agar" in the recipe. Difficulty is how hard the recipe is for a **beginner**, decided by its hardest technique or ingredient rather than by how many there are (`Meals/cooking_difficulty.py`): for example deep-frying, rempah from scratch, whole fish or squid are hard; searing, braising or shell-on prawns are medium; boiling, steaming and stir-frying are easy. The AI's own rating is used when nothing in the recipe is in the tables, and the higher of the two is kept.
 
 ## 4. Business Rules
 
@@ -92,6 +116,9 @@ The logic manager will apply the following rules to the AI-generated outputs to 
 12. **<span style="color:green">Validate pantry item details (new)</span>** — The item name cannot be empty, the quantity must be greater than 0 and a whole number for pieces, and the expiry date cannot be before the purchase date.
 13. **<span style="color:green">Remind the user about expired items once (new)</span>** — The user is asked about an expired pantry item the first time it expires. Updating its expiry date resets the reminder.
 14. **Remove meals containing the user's allergens or custom restrictions** — The saved allergies (with the foods that contain them) and custom restrictions are sent to the AI, and any meal whose ingredient name or product contains one of those foods (including hidden sources, such as satay sauce for peanuts or belacan for crustaceans) is removed. This is a best-effort word match, so users should still check product labels.
+15. **<span style="color:green">Use only the user's appliances (new)</span>** — If the user picked their appliances, remove recipes whose equipment needs one they don't have (for example an oven bake for someone with a stove and a rice cooker). A steamer or slow cooker can be replaced by the stovetop.
+16. **<span style="color:green">Respect spice tolerance (new)</span>** — Remove recipes spicier than the user's spice tolerance.
+17. **<span style="color:green">Respect cooking skill (new)</span>** — Remove recipes whose beginner difficulty (hardest technique or ingredient) is above the user's cooking skill.
 
 <br><br>
 

@@ -23,6 +23,7 @@ class MealPlannerPage(PlanningModeMixin, MealFormMixin, MealResultsMixin, QWidge
     ONE_SENTENCE_PAGE = 1
     FORM_PAGE = 2
     RESULTS_PAGE = 3
+    RECIPE_PAGE = 4
 
     def __init__(
         self,
@@ -32,6 +33,7 @@ class MealPlannerPage(PlanningModeMixin, MealFormMixin, MealResultsMixin, QWidge
         prompt_parser=None,
         meal_swapper=None,
         profile_store=None,
+        recipe_store=None,
     ):
         super().__init__()
         self._meal_plan_service = meal_plan_service
@@ -40,6 +42,8 @@ class MealPlannerPage(PlanningModeMixin, MealFormMixin, MealResultsMixin, QWidge
         self._prompt_parser = prompt_parser
         self._meal_swapper = meal_swapper
         self._profile_store = profile_store   # saved diet and allergies
+        self._recipe_store = recipe_store     # My Recipes
+        self._use_saved_recipes = False       # plan from My Recipes instead of the AI
         self._worker = None
         self._parser_worker = None
         self._current_meal_plan = None
@@ -182,6 +186,9 @@ class MealPlannerPage(PlanningModeMixin, MealFormMixin, MealResultsMixin, QWidge
     def _start_generation(self, request):
         self._request_budget = request.budget
         self._mock_mode_active = False
+        if self._use_saved_recipes:
+            self._plan_from_saved_recipes(request)
+            return
         self.generate_button.setEnabled(False)
         self.status_label.setText("Generating your meal plan. Please wait...")
 
@@ -194,6 +201,18 @@ class MealPlannerPage(PlanningModeMixin, MealFormMixin, MealResultsMixin, QWidge
         self._worker.failed.connect(self._show_error)
         self._worker.finished.connect(self._generation_finished)
         self._worker.start()
+
+
+    # no AI: the business rules choose from My Recipes, so this is instant
+    def _plan_from_saved_recipes(self, request):
+        try:
+            recipes = self._recipe_store.list() if self._recipe_store else []
+            plan = self._meal_plan_service.generate_plan_from_saved(
+                request, recipes, persist=False)
+        except (RuntimeError, ValueError, sqlite3.Error) as error:
+            self._show_error(str(error))
+            return
+        self._show_plan(plan)
 
 
     def _show_error(self, message):

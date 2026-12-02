@@ -10,6 +10,7 @@ from IO.ingredient_input import parse_ingredients
 from Meals.grocery_item import GroceryItem
 from Meals.meal_plan import MealPlan
 from Meals.meal_plan_notes import get_plan_notes
+from Recipes.recipe_io import badge_text
 from Meals.meal_plan_request import MealPlanRequest   # created by IOManager.collect_user_inputs() (Jerry)
 
 class IOManager:
@@ -260,6 +261,10 @@ class IOManager:
             )
             for line in lines[1:]:
                 print(f"{'':<{number_width}}  {'':<{name_width}}  {line}")
+            # time, steps, equipment, spice, difficulty and advance prep
+            if getattr(meal, "has_recipe", False):
+                for line in textwrap.wrap(badge_text(meal), width=69 - number_width - 2):
+                    print(f"{'':<{number_width}}  {line}")
         print(separator + "\n")
         return
 
@@ -541,20 +546,22 @@ class IOManager:
 
     # main menu; returns the choice as text, or None if cancelled
     def show_main_menu(self) -> str:
-        options = ["0", "1", "2", "3", "4", "5", "6"]
+        options = ["0", "1", "2", "3", "4", "5", "6", "7", "8"]
         print("\n" + "SMART GROCER".center(69))
         print("  [1] Plan meals (step by step)")
         print("  [2] Plan meals (describe in one message)")
         print("  [3] Update my pantry items")
         print("  [4] Scan pantry items from a photo")
         print("  [5] View my pantry")
-        print("  [6] My diet & allergies")
+        print("  [6] My diet, allergies & kitchen")
+        print("  [7] My saved recipes")
+        print("  [8] Plan meals from my saved recipes (no AI)")
         print("  [0] Exit")
         while True:
             choice = self.get_user_input("Choose an option: ")
             if choice is None or choice in options:
                 return choice
-            print("Please enter a number from 0 to 6.")
+            print("Please enter a number from 0 to 8.")
 
     # lists the photos in the scans folder so the user picks one by number.
     # This also works in Docker, where the container can't see the rest of your computer:

@@ -1,11 +1,12 @@
 import textwrap
 
 from Meals.meal_plan_validator import MealPlanValidator
-from Profile import allergen_catalog
+from Profile import allergen_catalog, cooking_preferences
+from Profile.cooking_preferences import CookingPreferences
 from Profile.user_profile import UserProfile
 
 
-# terminal questions for the saved diet and allergies.
+# terminal questions for the saved diet, allergies and cooking preferences.
 # Uses IOManager for input, so Ctrl+C and empty answers behave like every other question
 class ProfileIO:
     def __init__(self, io_manager):
@@ -16,7 +17,7 @@ class ProfileIO:
         profile = store.load()
         if profile is not None:
             return profile
-        print("\nWelcome to Smart-Grocer! Let's set up your diet and allergies first.")
+        print("\nWelcome to Smart-Grocer! Let's set up your diet, allergies and kitchen first.")
         print("They are saved and used for every meal plan, so you only enter them once.")
         return self.edit_profile(store, None)
 
@@ -42,9 +43,14 @@ class ProfileIO:
             print("Your diet and allergies were not changed.")
             return current
 
+        cooking = self.ask_cooking()
+        if cooking is None:
+            print("Your diet and allergies were not changed.")
+            return current
+
         # custom restrictions are added in the GUI; keep any that are saved
         custom = current.custom_restrictions if current is not None else []
-        profile = UserProfile(dietary_requirements, allergies, custom)
+        profile = UserProfile(dietary_requirements, allergies, custom, cooking)
         store.save(profile)
         print("\nSaved. Every meal plan will use:")
         self.display_profile(profile)
@@ -65,6 +71,50 @@ class ProfileIO:
                 continue
             self.explain_allergies(allergies)
             return allergies
+
+    # appliances, spice tolerance and cooking skill; None if the user cancels
+    def ask_cooking(self) -> CookingPreferences | None:
+        keys = list(cooking_preferences.APPLIANCES)
+        print("\nKitchen appliances you have")
+        for number, key in enumerate(keys, start=1):
+            print(f"{number}. {cooking_preferences.APPLIANCES[key][0]}")
+        print("0. Skip (recipes may use any appliance)")
+        while True:
+            typed = self.__io.get_user_input("Your appliances, e.g. 1, 4: ")
+            if typed is None:
+                return None
+            choices = [part.strip() for part in typed.split(",") if part.strip()]
+            if choices == ["0"]:
+                appliances = []
+                break
+            if choices and all(c.isdigit() and 1 <= int(c) <= len(keys) for c in choices):
+                appliances = [keys[int(c) - 1] for c in choices]
+                break
+            print(f"Enter numbers from 1 to {len(keys)} separated by commas, or 0 to skip.")
+
+        print("\nSpice tolerance")
+        for level, text in cooking_preferences.SPICE_DESCRIPTIONS.items():
+            print(f"{level}. {text}")
+        spice = self.__ask_number("How spicy can your food be? (0-3): ", 0, 3)
+        if spice is None:
+            return None
+
+        print("\nCooking skill (recipes harder than this are left out)")
+        for level, text in cooking_preferences.SKILL_DESCRIPTIONS.items():
+            print(f"{level}. {text}")
+        skill = self.__ask_number("Your cooking skill (1-3): ", 1, 3)
+        if skill is None:
+            return None
+        return CookingPreferences(appliances, spice, skill)
+
+    def __ask_number(self, question, low, high) -> int | None:
+        while True:
+            typed = self.__io.get_user_input(question)
+            if typed is None:
+                return None
+            if typed.isdigit() and low <= int(typed) <= high:
+                return int(typed)
+            print(f"Please enter a number from {low} to {high}.")
 
     # what each allergy means and which foods will be avoided, e.g. prawns -> Crustaceans
     @staticmethod
@@ -89,6 +139,9 @@ class ProfileIO:
         print(f"  Allergies: {profile.describe_allergies()}")
         if profile.custom_restrictions:
             print(f"  Custom restrictions: {profile.describe_custom_restrictions()}")
+        print(f"  Appliances: {profile.cooking.describe_appliances()}")
+        print(f"  Spice: {profile.cooking.describe_spice()}")
+        print(f"  Cooking skill: {profile.cooking.describe_skill()}")
 
     # the parsed message mentioned a diet different from the saved one:
     # asks whether to save it. Returns the profile to use

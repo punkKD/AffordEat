@@ -1,6 +1,6 @@
 /* Main application */
 QMainWindow {
-    background-color: #F7F9FC;
+    background-color: #FFF6D9;
 }
 
 /* Sidebar */
@@ -45,8 +45,8 @@ QLabel#subtitle {
 
 /* Cards */
 QFrame#dashboardCard {
-    background-color: white;
-    border: 1px solid #DCE3ED;
+    background-color: #FFFDF7;
+    border: 1px solid #EFE3BF;
     border-radius: 16px;
 }
 
@@ -64,4 +64,8 @@ QPushButton#greenButton {
 
 QPushButton#greenButton:hover {
     background-color: #216E34;
+}
+/* Pastel-yellow page behind every card */
+QStackedWidget#contentArea {
+    background-color: #FFF6D9;
 }

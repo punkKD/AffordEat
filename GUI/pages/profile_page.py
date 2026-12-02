@@ -1,23 +1,27 @@
 import html
 import sqlite3
 
-from PySide6.QtCore import QStringListModel, Qt, QTimer, Signal
+from PySide6.QtCore import QSize, QStringListModel, Qt, QTimer, Signal
+from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import (
     QButtonGroup, QCompleter, QFrame, QHBoxLayout, QLabel, QLineEdit,
     QPushButton, QScrollArea, QVBoxLayout, QWidget,
 )
 
 from GUI.components.flow_layout import FlowLayout
+from GUI.components.recipe_badges import icon_pixmap
 from GUI.styles.apply_theme import apply_theme
 from Logic.allergy_rule import AllergyRule
 from Meals.meal_plan_validator import MealPlanValidator
-from Profile import allergen_catalog
+from Profile import allergen_catalog, cooking_preferences
+from Profile.cooking_preferences import CookingPreferences
 from Profile.custom_restriction import CustomRestriction
 from Profile.user_profile import UserProfile
 
 
 # the Diet & Allergies page: dietary requirements, allergies (search as you type, with an
-# explanation of what to avoid) and the user's own custom restrictions.
+# explanation of what to avoid), the user's own custom restrictions and their cooking
+# preferences (appliances, spice tolerance and skill).
 # Every change is saved straight away and used for every meal plan
 class ProfilePage(QWidget):
     navigate = Signal(str)          # e.g. "dashboard" after first-run setup
@@ -36,6 +40,9 @@ class ProfilePage(QWidget):
         self._profile = UserProfile()
         self._suggestions = {}          # text shown in the suggestion list -> catalogue key
         self.diet_buttons = {}
+        self.appliance_buttons = {}
+        self.spice_buttons = {}
+        self.skill_buttons = {}
 
         scroll = QScrollArea()
         scroll.setObjectName("profileScroll")
@@ -67,7 +74,8 @@ class ProfilePage(QWidget):
         title = QLabel("Diet & Allergies")
         title.setObjectName("pageTitle")
         layout.addWidget(title)
-        subtitle = QLabel("Saved automatically and applied to every meal plan.")
+        subtitle = QLabel("Your diet, allergies and cooking preferences. Saved automatically "
+                          "and applied to every meal plan.")
         subtitle.setObjectName("subtitle")
         layout.addWidget(subtitle)
 
@@ -75,6 +83,7 @@ class ProfilePage(QWidget):
         layout.addWidget(self._build_diet_card())
         layout.addWidget(self._build_allergy_card())
         layout.addWidget(self._build_custom_card())
+        layout.addWidget(self._build_cooking_card())
         layout.addStretch()
 
         apply_theme(self)
@@ -140,6 +149,66 @@ class ProfilePage(QWidget):
                 row.addWidget(button)
             layout.addLayout(row)
         return card
+
+    def _build_cooking_card(self):
+        card, layout = self._card(
+            "Cooking preferences",
+            "So every recipe suits your kitchen, your taste and how confident you feel.")
+
+        label = QLabel("Appliances you have · leave all unselected to allow any")
+        label.setObjectName("groupLabel")
+        layout.addWidget(label)
+        row = FlowLayout(spacing=10)
+        for key, (name, _words) in cooking_preferences.APPLIANCES.items():
+            button = self._chip(name)
+            button.clicked.connect(lambda _checked: self._cooking_changed("Appliances saved."))
+            self.appliance_buttons[key] = button
+            row.addWidget(button)
+        layout.addLayout(row)
+
+        label = QLabel("Spice tolerance")
+        label.setObjectName("groupLabel")
+        layout.addWidget(label)
+        row = FlowLayout(spacing=10)
+        for level, name in ((0, "No chilli"), (1, "Mild"), (2, "Medium"), (3, "Hot")):
+            button = self._chip(name, f"spice_{level}" if level else None)
+            button.setToolTip(cooking_preferences.SPICE_DESCRIPTIONS[level])
+            button.clicked.connect(
+                lambda _checked, chosen=level: self._pick(self.spice_buttons, chosen,
+                                                          "Spice tolerance saved."))
+            self.spice_buttons[level] = button
+            row.addWidget(button)
+        layout.addLayout(row)
+
+        label = QLabel("Cooking skill · recipes harder than this are left out")
+        label.setObjectName("groupLabel")
+        layout.addWidget(label)
+        row = FlowLayout(spacing=10)
+        for level, name in ((1, "Beginner"), (2, "Home cook"), (3, "Confident")):
+            button = self._chip(name, f"difficulty_{level}")
+            button.setToolTip(cooking_preferences.SKILL_DESCRIPTIONS[level])
+            button.clicked.connect(
+                lambda _checked, chosen=level: self._pick(self.skill_buttons, chosen,
+                                                          "Cooking skill saved."))
+            self.skill_buttons[level] = button
+            row.addWidget(button)
+        layout.addLayout(row)
+        self.skill_description = QLabel()
+        self.skill_description.setObjectName("itemSummary")
+        self.skill_description.setWordWrap(True)
+        layout.addWidget(self.skill_description)
+        return card
+
+    @staticmethod
+    def _chip(text, icon_name=None):
+        button = QPushButton(text)
+        button.setObjectName("choiceChip")
+        button.setCheckable(True)
+        button.setCursor(Qt.CursorShape.PointingHandCursor)
+        if icon_name:
+            button.setIcon(QIcon(icon_pixmap(icon_name, 20)))
+            button.setIconSize(QSize(20, 20))
+        return button
 
     def _build_allergy_card(self):
         card, layout = self._card(
@@ -278,6 +347,14 @@ class ProfilePage(QWidget):
         self._render_common_chips()
         self._render_allergies()
         self._render_custom_restrictions()
+        cooking = self._profile.cooking
+        for key, button in self.appliance_buttons.items():
+            button.setChecked(key in cooking.appliances)
+        for level, button in self.spice_buttons.items():
+            button.setChecked(level == cooking.spice_tolerance)
+        for level, button in self.skill_buttons.items():
+            button.setChecked(level == cooking.max_difficulty)
+        self.skill_description.setText(cooking.describe_skill() + ".")
 
     def set_first_run(self, first_run):
         self.welcome_banner.setVisible(first_run)
@@ -461,6 +538,19 @@ class ProfilePage(QWidget):
         selected = [c for c, button in self.diet_buttons.items() if button.isChecked()]
         self._save(lambda profile: profile.with_dietary_requirements(selected),
                    "Dietary requirements saved.")
+
+    # one choice from a row of chips, e.g. spice tolerance
+    def _pick(self, buttons, chosen, message):
+        for value, button in buttons.items():
+            button.setChecked(value == chosen)
+        self._cooking_changed(message)
+
+    def _cooking_changed(self, message):
+        appliances = [k for k, button in self.appliance_buttons.items() if button.isChecked()]
+        spice = next(v for v, button in self.spice_buttons.items() if button.isChecked())
+        skill = next(v for v, button in self.skill_buttons.items() if button.isChecked())
+        self._save(lambda profile: profile.with_cooking(
+            CookingPreferences(appliances, spice, skill)), message)
 
     def add_allergy(self, key):
         if key in self._profile.allergies:

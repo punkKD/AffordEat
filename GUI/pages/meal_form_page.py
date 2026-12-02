@@ -69,10 +69,10 @@ class MealFormMixin:
         title.setObjectName("pageTitle")
         layout.addWidget(title)
 
-        subtitle = QLabel("Tell us your preferences to create your personalized meal plan.")
-        subtitle.setObjectName("subtitle")
-        subtitle.setWordWrap(True)
-        layout.addWidget(subtitle)
+        self.form_subtitle = QLabel("Tell us your preferences to create your personalized meal plan.")
+        self.form_subtitle.setObjectName("subtitle")
+        self.form_subtitle.setWordWrap(True)
+        layout.addWidget(self.form_subtitle)
 
         self.step_label = QLabel("Step 1 of 4")
         self.step_label.setObjectName("stepLabel")
@@ -502,8 +502,8 @@ class MealFormMixin:
             section.setObjectName("dietarySection")
             section.setStyleSheet("""
                 QFrame#dietarySection {
-                    background-color: #FFFFFF;
-                    border: 1px solid #DCE5EF;
+                    background-color: #FFFDF7;
+                    border: 1px solid #EFE3BF;
                     border-radius: 10px;
                 }
                 QFrame#dietarySection QLabel {
@@ -533,9 +533,9 @@ class MealFormMixin:
                 button.setMinimumHeight(60)
                 button.setStyleSheet("""
                     QPushButton#dietaryCard {
-                        background-color: #FFFFFF;
+                        background-color: #FFFDF7;
                         color: #1F2937;
-                        border: 1px solid #DCE5EF;
+                        border: 1px solid #EFE3BF;
                         border-radius: 8px;
                         padding: 10px;
                         font-size: 14px;
@@ -574,9 +574,9 @@ class MealFormMixin:
         self.no_restrictions_button.setMinimumHeight(48)
         self.no_restrictions_button.setStyleSheet("""
             QPushButton#dietaryCard {
-                background-color: #FFFFFF;
+                background-color: #FFFDF7;
                 color: #1F2937;
-                border: 1px solid #DCE5EF;
+                border: 1px solid #EFE3BF;
                 border-radius: 8px;
                 padding: 10px;
             }

@@ -3,10 +3,11 @@ import re
 from Meals.meal_plan_request import MealPlanRequest
 from Meals.meal_plan_validator import MealPlanValidator
 from Profile import allergen_catalog
+from Profile.cooking_preferences import CookingPreferences
 from Profile.custom_restriction import CustomRestriction
 
 
-# the user's saved diet, allergies and custom restrictions. Asked once on first use, then
+# the user's saved diet, allergies, custom restrictions and cooking preferences. Asked once on first use, then
 # applied to every meal plan, so they never have to be entered again (see MealPlanService)
 class UserProfile:
     MAX_ALLERGIES = 20
@@ -16,7 +17,8 @@ class UserProfile:
     # "tree_nuts"), e.g. "shellfish", "soy-bean"
     __ALLERGY_PATTERN = re.compile(r"[a-z][a-z'_ -]*")
 
-    def __init__(self, dietary_requirements=None, allergies=None, custom_restrictions=None):
+    def __init__(self, dietary_requirements=None, allergies=None, custom_restrictions=None,
+                 cooking=None):
         dietary_requirements = list(dietary_requirements or [])
         MealPlanValidator.validate_dietary_requirements(dietary_requirements)
         # menu order, so the same choices always look the same
@@ -33,6 +35,8 @@ class UserProfile:
         if len(names) != len(set(names)):
             raise ValueError("Each custom restriction needs a different name.")
         self.__custom_restrictions = restrictions
+        self.__cooking = (cooking if isinstance(cooking, CookingPreferences)
+                          else CookingPreferences.from_dict(cooking))
 
     @property
     def dietary_requirements(self):
@@ -45,6 +49,10 @@ class UserProfile:
     @property
     def custom_restrictions(self):
         return list(self.__custom_restrictions)
+
+    @property
+    def cooking(self):
+        return self.__cooking
 
     # checks and tidies a list of allergies: lowercase, no repeats, and a known allergy is
     # saved under its catalogue key ("prawns" -> "crustaceans"), so it is shown and
@@ -101,17 +109,25 @@ class UserProfile:
             pantry_expiry_dates=request.pantry_expiry_dates,
             allergies=self.allergies,
             custom_restrictions=self.custom_restrictions,
+            cooking_preferences=self.__cooking,
         )
 
     # copies with one part changed and the rest kept
     def with_dietary_requirements(self, dietary_requirements):
-        return UserProfile(dietary_requirements, self.__allergies, self.__custom_restrictions)
+        return UserProfile(dietary_requirements, self.__allergies, self.__custom_restrictions,
+                           self.__cooking)
 
     def with_allergies(self, allergies):
-        return UserProfile(self.__dietary_requirements, allergies, self.__custom_restrictions)
+        return UserProfile(self.__dietary_requirements, allergies, self.__custom_restrictions,
+                           self.__cooking)
 
     def with_custom_restrictions(self, custom_restrictions):
-        return UserProfile(self.__dietary_requirements, self.__allergies, custom_restrictions)
+        return UserProfile(self.__dietary_requirements, self.__allergies, custom_restrictions,
+                           self.__cooking)
+
+    def with_cooking(self, cooking):
+        return UserProfile(self.__dietary_requirements, self.__allergies,
+                           self.__custom_restrictions, cooking)
 
     def describe_diet(self):
         return ", ".join(MealPlanValidator.DIETARY_OPTIONS[code]
@@ -128,16 +144,17 @@ class UserProfile:
     def to_dict(self):
         return {"dietary_requirements": self.dietary_requirements,
                 "allergies": self.allergies,
-                "custom_restrictions": [r.to_dict() for r in self.__custom_restrictions]}
+                "custom_restrictions": [r.to_dict() for r in self.__custom_restrictions],
+                "cooking": self.__cooking.to_dict()}
 
     @classmethod
     def from_dict(cls, data):
         return cls(data.get("dietary_requirements"), data.get("allergies"),
-                   data.get("custom_restrictions"))
+                   data.get("custom_restrictions"), data.get("cooking"))
 
     def __eq__(self, other):
         return isinstance(other, UserProfile) and self.to_dict() == other.to_dict()
 
     def __repr__(self):
         return (f"UserProfile({self.dietary_requirements!r}, {self.allergies!r}, "
-                f"{self.__custom_restrictions!r})")
+                f"{self.__custom_restrictions!r}, {self.__cooking!r})")

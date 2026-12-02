@@ -16,17 +16,21 @@ from IO.PromptParser.prompt_parser import PromptParser
 from ImageScanner.image_annotator import ImageAnnotator
 from ImageScanner.ingredient_image_scanner import IngredientImageScanner
 from Logic.allergy_rule import AllergyRule
+from Logic.appliance_rule import ApplianceRule
 from Logic.dietary_rule import DietaryRule
+from Logic.difficulty_rule import DifficultyRule
 from Logic.duplicate_rule import DuplicateRule
 from Logic.expiring_first_rule import ExpiringFirstRule
 from Logic.logic_manager import LogicManager
 from Logic.meal_swapper import MealSwapper
 from Logic.rank_by_cost_rule import RankByCostRule
 from Logic.remove_home_rule import RemoveHomeRule
+from Logic.spice_rule import SpiceRule
 from Logic.variety_rule import VarietyRule
 from meal_plan_service import MealPlanService
 from Pantry.pantry_manager import PantryManager
 from Profile.profile_store import ProfileStore
+from Recipes.recipe_store import RecipeStore
 
 # builds every object the app needs, once, for both the terminal (main.py) and the
 # GUI (main_gui.py), so the two can't drift apart
@@ -62,6 +66,7 @@ class AppContext:
     data_manager: DataManager
     pantry_manager: PantryManager
     profile_store: ProfileStore
+    recipe_store: RecipeStore
     logic_manager: LogicManager
     meal_swapper: MealSwapper
     meal_plan_service: MealPlanService
@@ -77,6 +82,9 @@ def build_logic_manager() -> LogicManager:
         meal_rules=[
             DietaryRule(),                       # rule 1
             AllergyRule(),                       # rule 14
+            ApplianceRule(),                     # rule 15
+            SpiceRule(),                         # rule 16
+            DifficultyRule(),                    # rule 17
             RankByCostRule(),                    # rule 6
             ExpiringFirstRule(),                 # rule 8
             VarietyRule(),                       # rule 4
@@ -116,6 +124,7 @@ def build_app_context(paths: AppPaths | None = None, env=None) -> AppContext:
         data_manager=data_manager,
         pantry_manager=pantry_manager,
         profile_store=profile_store,
+        recipe_store=RecipeStore(db_name),
         logic_manager=logic_manager,
         meal_swapper=MealSwapper(logic_manager),
         meal_plan_service=MealPlanService(ai_manager, logic_manager, data_manager, profile_store),

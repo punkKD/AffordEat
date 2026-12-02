@@ -41,6 +41,8 @@ class MealPlanService:
                     {"name": r.name, "type": r.kind_label, "avoid": r.avoid, "note": r.note}
                     for r in request.custom_restrictions
                 ],
+                **({"cooking": request.cooking_preferences.to_prompt()}
+                   if request.cooking_preferences is not None else {}),
             }
         )
         meal_plan = self.__logic_manager.build_final_meal_plan(
@@ -48,8 +50,26 @@ class MealPlanService:
             request,
         )
         if not meal_plan.meals:
-            raise RuntimeError("No suitable meals were found. Please try again.")
+            raise RuntimeError("No suitable meals were found. Please try again, or check "
+                               "your diet, allergies and cooking preferences.")
 
+        if persist:
+            self.save_plan(meal_plan)
+        return meal_plan
+
+    # a plan made only from "My Recipes", without asking the AI: the same rules pick the
+    # cheapest suitable recipes and build the shopping list from their saved prices
+    def generate_plan_from_saved(self, request: MealPlanRequest, recipes, *,
+                                 persist: bool = True) -> MealPlan:
+        if self.__profile_store is not None:
+            request = self.__profile_store.apply_to(request)
+        if not recipes:
+            raise RuntimeError("You have no saved recipes yet. Save some from a meal plan first.")
+        meal_plan = self.__logic_manager.build_final_meal_plan(
+            [recipe.to_dict() for recipe in recipes], request)
+        if not meal_plan.meals:
+            raise RuntimeError("None of your saved recipes fit your diet, allergies and "
+                               "cooking preferences.")
         if persist:
             self.save_plan(meal_plan)
         return meal_plan

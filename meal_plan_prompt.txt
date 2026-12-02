@@ -19,12 +19,32 @@ custom_restrictions: restrictions the user added themselves (allergies or diets 
 app does not list). Treat every food in each "avoid" list exactly like an allergen:
 never include it in any form, and follow the "note" if one is given.
 
+cooking: what the user can cook with and how far they want to go.
+- appliances_available: only suggest recipes whose equipment uses these appliances
+  (plus hand tools such as knives, bowls and a chopping board).
+- spice_tolerance: 0 not spicy, 1 mild, 2 medium, 3 hot. Never go above it.
+- max_difficulty: never suggest a recipe harder than this for a BEGINNER cook.
+  Difficulty is decided by the hardest technique or ingredient, not by how many steps:
+  1 easy: boil, simmer, steam, stir-fry, bake/roast, air-fry, microwave, rice cooker,
+    marinate, basic chopping; easy ingredients such as fillets, minced meat, tofu, eggs.
+  2 medium: searing to doneness, pan-frying, braising, poaching, reducing sauces,
+    folding dumplings, toasting and grinding spices; ingredients such as shell-on
+    prawns, clams, bone-in chicken, silken tofu, tough cuts.
+  3 hard: deep-frying, frying rempah from scratch, emulsions, tempering, dough or
+    pastry from scratch, deboning or filleting, cooking sugar; ingredients such as
+    whole fish, whole crab, squid or cuttlefish, offal, yeast.
+
 Rules:
 Suggest 5 more meals than number_of_meals, so the app can choose from them and the user can swap meals.
 Prefer meals that use the ingredients already at home.
 List EVERY ingredient each meal needs, including ones already at home.
 Ingredient names: lowercase, simple and generic, e.g. "rice", "eggs", "chicken breast".
 Do not put the store, price, brand or quantity in the name.
+quantity and unit: how much of the ingredient the recipe uses for the servings, e.g.
+150 and "g", 2 and "" (for 2 eggs), 1 and "tbsp". quantity is a number.
+agar_agar: true when the amount does not need to be exact and a beginner can eyeball it
+to taste (e.g. garlic, spring onion, soy sauce, chilli, oil, salt, pepper); false for
+amounts that matter (e.g. rice and water, flour, baking powder, meat for the servings).
 product: the brand and product to buy for that ingredient, e.g. "Songhe Jasmine Rice",
 without the pack size or units (no "5kg", "500ml", "10s"). Choose the cheapest
 suitable product.
@@ -34,11 +54,32 @@ If you cannot verify an exact price, give a reasonable positive estimate rather
 than 0 or null.
 Only suggest meals whose ingredients can all be bought at FairPrice.
 
+Every meal is a full recipe a beginner can follow:
+servings: 1 unless the user says otherwise.
+total_minutes: hands-on plus cooking time in minutes, NOT counting advance prep.
+advance_prep_minutes: waiting time needed before cooking can start, e.g. marinating
+overnight = 720, soaking beans = 480; 0 if none. advance_prep_note says what to do.
+steps: the method, one clear instruction per step, in order, no step numbers.
+equipment: every pot, pan and appliance needed, e.g. ["wok", "rice cooker"].
+techniques: the cooking techniques used, e.g. ["marinate", "stir-fry"].
+difficulty: 1, 2 or 3 as defined above. spice_level: 0, 1, 2 or 3.
+
 Return JSON only with this structure:
 {
     "meals": [{
         "name": "string",
-        "ingredients": [{"name": "string", "product": "string", "estimated_price_sgd": 2.50, "already_at_home": false}]
+        "ingredients": [{"name": "string", "product": "string", "estimated_price_sgd": 2.50,
+                         "already_at_home": false, "quantity": 150, "unit": "g",
+                         "agar_agar": false}],
+        "servings": 1,
+        "total_minutes": 25,
+        "advance_prep_minutes": 0,
+        "advance_prep_note": "",
+        "steps": ["string"],
+        "equipment": ["string"],
+        "techniques": ["string"],
+        "difficulty": 1,
+        "spice_level": 0
     }],
     "shopping_list": [{"name": "string", "product": "string", "estimated_price_sgd": 2.50}],
     "estimated_total_sgd": 2.50,

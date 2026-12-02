@@ -4,6 +4,8 @@ from PySide6.QtWidgets import (
     QScrollArea, QProgressBar, QMessageBox, QCheckBox, QTabWidget
 )
 
+from GUI.components.recipe_badges import RecipeBadgeRow
+from GUI.components.recipe_view import RecipeView
 from Meals.meal_plan_notes import get_plan_notes
 
 
@@ -129,6 +131,13 @@ class MealResultsMixin:
 
         self._stack.addWidget(page)
 
+        # the full recipe opens inside the planner (RECIPE_PAGE), with Back to the plan
+        self.recipe_view = RecipeView(self._recipe_store)
+        self.recipe_view.back_requested.connect(
+            lambda: self._stack.setCurrentIndex(self.RESULTS_PAGE))
+        self.recipe_view.saved_changed.connect(lambda *_: self.sync_saved_recipes())
+        self._stack.addWidget(self.recipe_view)
+
 
     def _show_plan(self, meal_plan):
         self._current_meal_plan = meal_plan
@@ -175,6 +184,7 @@ class MealResultsMixin:
 
         self._clear_layout(self.results_layout)
         self._clear_layout(self.shopping_list_layout)
+        self._save_buttons = []
 
         for index, meal in enumerate(meal_plan.meals, start=1):
             self.results_layout.addWidget(
@@ -218,6 +228,7 @@ class MealResultsMixin:
         meal_title.setObjectName("mealTitle")
         meal_title.setWordWrap(True)
         card_layout.addWidget(meal_title)
+        card_layout.addWidget(RecipeBadgeRow(meal))
 
         ingredients = list(getattr(meal, "ingredients", []))
         ingredient_names = [
@@ -263,6 +274,24 @@ class MealResultsMixin:
         actions.addWidget(view_button)
         actions.addStretch()
 
+        if getattr(meal, "has_recipe", False):
+            recipe_button = QPushButton("View recipe")
+            recipe_button.setObjectName("secondaryButton")
+            recipe_button.clicked.connect(
+                lambda _checked=False, chosen=meal: self._open_recipe(chosen))
+            actions.addWidget(recipe_button)
+        if self._recipe_store is not None and getattr(meal, "has_recipe", False):
+            saved = self._is_recipe_saved(meal)
+            save_button = QPushButton("♥  Saved" if saved else "♡  Save")
+            save_button.setObjectName("saveRecipeButton")
+            save_button.setCheckable(True)
+            save_button.setChecked(saved)
+            save_button.setToolTip("Keep this recipe in My Recipes")
+            save_button.clicked.connect(
+                lambda _checked=False, chosen=meal: self._toggle_recipe_saved(chosen))
+            actions.addWidget(save_button)
+            self._save_buttons.append((meal, save_button))
+
         swap_button = QPushButton("Swap meal")
         swap_button.setObjectName("secondaryButton")
         can_swap = (
@@ -288,6 +317,40 @@ class MealResultsMixin:
         return card
 
 
+    # ---------- recipes ----------
+
+    def _open_recipe(self, meal):
+        self.recipe_view.show_meal(meal)
+        self._stack.setCurrentIndex(self.RECIPE_PAGE)
+
+
+    def _is_recipe_saved(self, meal):
+        try:
+            return self._recipe_store.is_saved(meal.name)
+        except sqlite3.Error:
+            return False
+
+
+    def _toggle_recipe_saved(self, meal):
+        try:
+            if self._recipe_store.is_saved(meal.name):
+                self._recipe_store.delete(meal.name)
+            else:
+                self._recipe_store.save(meal)
+        except sqlite3.Error as error:
+            QMessageBox.warning(self, "Recipe not saved", str(error))
+        self.sync_saved_recipes()
+
+
+    # updates the ♡ buttons in place (re-rendering would untick the shopping list),
+    # e.g. after a recipe is saved from the recipe view or removed in My Recipes
+    def sync_saved_recipes(self):
+        for meal, button in getattr(self, "_save_buttons", []):
+            saved = self._is_recipe_saved(meal)
+            button.setChecked(saved)
+            button.setText("♥  Saved" if saved else "♡  Save")
+
+
     def _create_ingredient_row(self, ingredient):
         row = QFrame()
         row.setObjectName("ingredientDetailRow")
@@ -299,7 +362,9 @@ class MealResultsMixin:
         price = self._ingredient_value(ingredient, "estimated_price_sgd")
 
         labels = QVBoxLayout()
-        name_label = QLabel(name.title() if name else "Ingredient")
+        amount = ingredient.amount_text() if hasattr(ingredient, "amount_text") else ""
+        name_label = QLabel((name.title() if name else "Ingredient")
+                            + (f"  ·  {amount}" if amount else ""))
         name_label.setObjectName("ingredientName")
         labels.addWidget(name_label)
         if product:

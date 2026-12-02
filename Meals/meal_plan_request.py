@@ -1,7 +1,8 @@
 # stores everything the user entered for one meal plan (Trexi)
 class MealPlanRequest:
     def __init__(self, budget, number_of_meals, ingredients_at_home, dietary_requirements, *,
-                 pantry_expiry_dates=None, allergies=None, custom_restrictions=None):
+                 pantry_expiry_dates=None, allergies=None, custom_restrictions=None,
+                 cooking_preferences=None):
         self.__budget = budget
         self.__number_of_meals = number_of_meals
         self.__ingredients_at_home = ingredients_at_home
@@ -11,6 +12,8 @@ class MealPlanRequest:
         self.__allergies = list(allergies or [])
         # CustomRestriction objects the user added themselves, e.g. "No beef"
         self.__custom_restrictions = list(custom_restrictions or [])
+        # CookingPreferences (appliances, spice tolerance, skill); None means no limits
+        self.__cooking_preferences = cooking_preferences
 
     @property
     def budget(self):
@@ -39,6 +42,10 @@ class MealPlanRequest:
     @property
     def custom_restrictions(self):
         return list(self.__custom_restrictions)
+
+    @property
+    def cooking_preferences(self):
+        return self.__cooking_preferences
 
     # turns the MealPlanRequest into a dictionary so the Data Manager can save it (Trexi).
     # Allergies are not saved with each plan: they live in the user's profile
