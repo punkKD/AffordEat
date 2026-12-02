@@ -1,10 +1,11 @@
 import html
 import sqlite3
 
-from PySide6.QtCore import QSize, Qt, Signal
+from PySide6.QtCore import QSignalBlocker, QSize, Qt, Signal
 from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import (
-    QFrame, QHBoxLayout, QLabel, QLineEdit, QPushButton, QScrollArea, QVBoxLayout, QWidget,
+    QComboBox, QFrame, QHBoxLayout, QLabel, QLineEdit, QPushButton, QScrollArea, QVBoxLayout,
+    QWidget,
 )
 
 from GUI.components.flow_layout import FlowLayout
@@ -118,6 +119,56 @@ class KitchenPage(QWidget):
         return button
 
     @staticmethod
+    def _combo(placeholder):
+        combo = QComboBox()
+        combo.setEditable(True)
+        combo.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
+        combo.lineEdit().setPlaceholderText(placeholder)
+        combo.lineEdit().setMaxLength(40)
+        combo.setMinimumWidth(160)
+        return combo
+
+    @staticmethod
+    def _set_items(combo, items):
+        text = combo.currentText()
+        with QSignalBlocker(combo):
+            combo.clear()
+            combo.addItems(items)
+            combo.setCurrentIndex(-1)
+            combo.setEditText(text)
+
+    @staticmethod
+    def _set_invalid(widget, invalid):
+        if bool(widget.property("invalid")) == invalid:
+            return
+        widget.setProperty("invalid", invalid)
+        widget.style().unpolish(widget)
+        widget.style().polish(widget)
+        if isinstance(widget, QComboBox):
+            widget.lineEdit().style().unpolish(widget.lineEdit())
+            widget.lineEdit().style().polish(widget.lineEdit())
+
+    def _brand_text(self):
+        return " ".join(self.brand_input.currentText().split())
+
+    def _model_text(self):
+        return " ".join(self.model_input.currentText().split())
+
+    def _brand_changed(self, _text):
+        try:
+            models = self._store.models(self._brand_text()) if self._brand_text() else []
+        except sqlite3.Error:
+            models = []
+        self._set_items(self.model_input, models)
+
+    def _refresh_suggestions(self):
+        try:
+            self._set_items(self.brand_input, self._store.brands())
+        except sqlite3.Error:
+            pass
+        self._brand_changed(None)
+
+    @staticmethod
     def _group_label(text):
         label = QLabel(text)
         label.setObjectName("groupLabel")
@@ -166,8 +217,12 @@ class KitchenPage(QWidget):
             "Type the brand and model so recipes use what it can really do, e.g. a "
             "convection microwave that also bakes. Each model is looked up online once "
             "(one AI call) and saved, so it's free from then on.")
-        layout.addWidget(self._group_label("Type of appliance"))
-        row = FlowLayout(spacing=8)
+        layout.addWidget(self._group_label("Type of appliance *"))
+        # the chips sit in a frame so a missing choice can be outlined in red
+        self.kind_picker = QFrame()
+        self.kind_picker.setObjectName("kindPicker")
+        row = FlowLayout(self.kind_picker, spacing=8)
+        row.setContentsMargins(6, 6, 6, 6)
         for kind, name in feature_list.KINDS.items():
             if kind == "other":
                 continue
@@ -175,17 +230,17 @@ class KitchenPage(QWidget):
             button.clicked.connect(lambda _checked, k=kind: self._pick_kind(k))
             self.kind_buttons[kind] = button
             row.addWidget(button)
-        layout.addLayout(row)
+        layout.addWidget(self.kind_picker)
 
         fields = QHBoxLayout()
         fields.setSpacing(10)
-        self.brand_input = QLineEdit()
-        self.brand_input.setPlaceholderText("Brand, e.g. Panasonic")
-        self.brand_input.setMaxLength(40)
-        self.model_input = QLineEdit()
-        self.model_input.setPlaceholderText("Model, e.g. NN-CD87")
-        self.model_input.setMaxLength(40)
-        self.model_input.returnPressed.connect(self.look_up)
+        # editable drop-downs: type anything, or pick a brand/model looked up before
+        # (picking a saved model costs no AI call)
+        self.brand_input = self._combo("Brand, e.g. Panasonic")
+        self.brand_input.currentTextChanged.connect(self._brand_changed)
+        self.model_input = self._combo("Model *, e.g. NN-CD87")
+        self.model_input.currentTextChanged.connect(self._model_changed)
+        self.model_input.lineEdit().returnPressed.connect(self.look_up)
         fields.addWidget(self.brand_input, 1)
         fields.addWidget(self.model_input, 1)
         self.look_up_button = QPushButton("Look up features")
@@ -193,9 +248,16 @@ class KitchenPage(QWidget):
         self.look_up_button.clicked.connect(self.look_up)
         fields.addWidget(self.look_up_button)
         layout.addLayout(fields)
-        hint = QLabel("The model number is usually on a sticker at the back or bottom.")
+        hint = QLabel("* Required. The model number is usually on a sticker at the back or "
+                      "bottom. Models in the drop-down were looked up before, so they're free.")
         hint.setObjectName("questionDescription")
+        hint.setWordWrap(True)
         layout.addWidget(hint)
+        self.field_error = QLabel()
+        self.field_error.setObjectName("fieldError")
+        self.field_error.setWordWrap(True)
+        self.field_error.hide()
+        layout.addWidget(self.field_error)
         self.lookup_status = QLabel()
         self.lookup_status.setObjectName("itemSummary")
         self.lookup_status.setWordWrap(True)
@@ -206,6 +268,15 @@ class KitchenPage(QWidget):
         self.manual_button.clicked.connect(self._add_manually)
         self.manual_button.hide()
         layout.addWidget(self.manual_button, alignment=Qt.AlignmentFlag.AlignLeft)
+
+        # several appliances matched: the user picks theirs
+        self.choices = QFrame()
+        self.choices.setObjectName("customForm")
+        self.choices_layout = QVBoxLayout(self.choices)
+        self.choices_layout.setContentsMargins(16, 14, 16, 14)
+        self.choices_layout.setSpacing(8)
+        self.choices.hide()
+        layout.addWidget(self.choices)
 
         # the result, to check (and change) before adding it
         self.review = QFrame()
@@ -260,6 +331,7 @@ class KitchenPage(QWidget):
             button.setChecked(level == cooking.max_difficulty)
         self.skill_description.setText(cooking.describe_skill() + ".")
         self._render_appliances()
+        self._refresh_suggestions()
 
     def _render_appliances(self):
         clear_layout(self.appliance_list)
@@ -370,39 +442,120 @@ class KitchenPage(QWidget):
     def _pick_kind(self, kind):
         for value, button in self.kind_buttons.items():
             button.setChecked(value == kind)
+        self._set_invalid(self.kind_picker, False)
+        self._hide_field_error_when_fixed()
+
+    def _model_changed(self, text):
+        if text.strip():
+            self._set_invalid(self.model_input, False)
+            self._hide_field_error_when_fixed()
+
+    def _hide_field_error_when_fixed(self):
+        if not self.kind_picker.property("invalid") and not self.model_input.property("invalid"):
+            self.field_error.hide()
 
     def _chosen_kind(self):
         return next((k for k, b in self.kind_buttons.items() if b.isChecked()), None)
 
-    def look_up(self):
+    # checks the required fields, outlining any that are missing in red
+    def _check_required(self):
+        kind, model = self._chosen_kind(), self._model_text()
+        self._set_invalid(self.kind_picker, kind is None)
+        self._set_invalid(self.model_input, not model)
+        missing = [name for name, gone in (("the type of appliance", kind is None),
+                                           ("the model number", not model)) if gone]
+        if missing:
+            self.field_error.setText("Please choose " + " and ".join(missing) + ".")
+            self.field_error.show()
+            return False
+        self.field_error.hide()
+        return True
+
+    def look_up(self, online=False):
         if self._worker is not None:
             return
-        kind = self._chosen_kind()
-        brand = " ".join(self.brand_input.text().split())
-        model = " ".join(self.model_input.text().split())
         self.manual_button.hide()
-        if kind is None:
-            return self._lookup_message("Choose the type of appliance first.")
-        if not model:
-            return self._lookup_message("Type the model, e.g. NN-CD87. For a plain "
-                                        f"{feature_list.KINDS[kind].lower()}, tap it under "
-                                        "Appliances you have instead.")
+        if not self._check_required():
+            return
+        kind, brand, model = self._chosen_kind(), self._brand_text(), self._model_text()
         if self._lookup is None:
             return self._lookup_failed("Looking up models isn't available.")
+        self._close_choices()
+        self._close_review()
         self.look_up_button.setEnabled(False)
-        self._lookup_message(f"Looking up {brand} {model}… this can take up to a minute.")
-        self._worker = TaskWorker(self._lookup.lookup, kind, brand, model)
+        self._lookup_message(f"Looking up {brand} {model}…" + (
+            " this can take up to a minute." if online or not self._store.find_models(brand, model)
+            else ""))
+        self._worker = TaskWorker(lambda: self._lookup.lookup(kind, brand, model, online=online))
         self._worker.done.connect(self._lookup_done)
         self._worker.failed.connect(self._lookup_failed)
         self._worker.finished.connect(self._lookup_finished)
         self._worker.start()
 
     def _lookup_done(self, result):
-        appliance, used_ai = result
-        self._lookup_message("Found online. Check the features below, then add it."
-                             if used_ai else
-                             "Already looked up before, so no AI call was needed.")
+        appliances, used_ai = result
+        self._from_cache = not used_ai
+        if len(appliances) == 1:
+            self._lookup_message("Found online. Check the features below, then add it."
+                                 if used_ai else
+                                 "Already looked up before, so no AI call was needed.")
+            self._show_review(appliances[0])
+        else:
+            self._lookup_message(
+                f"Found {len(appliances)} matching appliances"
+                + (" online. " if used_ai else " looked up before (no AI call). ")
+                + "Which one is yours?")
+            self._show_choices(appliances)
+
+    # one card per matching appliance; all of them are already saved in the catalogue,
+    # only the one the user picks joins their kitchen
+    def _show_choices(self, appliances):
+        clear_layout(self.choices_layout)
+        for appliance in appliances:
+            card = QFrame()
+            card.setObjectName("customCard")
+            row = QHBoxLayout(card)
+            row.setContentsMargins(14, 10, 14, 10)
+            text = QVBoxLayout()
+            name = QLabel(html.escape(appliance.display_name))
+            name.setObjectName("itemName")
+            text.addWidget(name)
+            for detail in self._details(appliance)[:2]:
+                label = QLabel(detail)
+                label.setObjectName("itemSummary")
+                label.setTextFormat(Qt.TextFormat.RichText)
+                label.setWordWrap(True)
+                text.addWidget(label)
+            row.addLayout(text, 1)
+            tag_text, tag_name = SOURCE_TAGS.get(appliance.source, SOURCE_TAGS["manual"])
+            tag = QLabel(tag_text)
+            tag.setObjectName(tag_name)
+            row.addWidget(tag, alignment=Qt.AlignmentFlag.AlignTop)
+            pick = QPushButton("This is mine")
+            pick.setObjectName("secondaryButton")
+            pick.clicked.connect(lambda _checked=False, a=appliance: self._pick_choice(a))
+            row.addWidget(pick, alignment=Qt.AlignmentFlag.AlignVCenter)
+            self.choices_layout.addWidget(card)
+        self._add_search_online(self.choices_layout, "Not in this list?")
+        self.choices.show()
+
+    # after showing saved models for free, offer one paid search for the rest
+    def _add_search_online(self, layout, question):
+        if not getattr(self, "_from_cache", False) or self._lookup is None \
+                or not self._lookup.available:
+            return
+        button = QPushButton(f"{question} Search online (1 AI call)")
+        button.setObjectName("linkButton")
+        button.clicked.connect(lambda: self.look_up(online=True))
+        layout.addWidget(button, alignment=Qt.AlignmentFlag.AlignLeft)
+
+    def _pick_choice(self, appliance):
+        self._close_choices()
         self._show_review(appliance)
+
+    def _close_choices(self):
+        self.choices.hide()
+        clear_layout(self.choices_layout)
 
     def _lookup_failed(self, message):
         self._lookup_message(message)
@@ -419,8 +572,9 @@ class KitchenPage(QWidget):
     def _add_manually(self):
         kind = self._chosen_kind() or "other"
         generic = Appliance.generic(kind)
-        self._show_review(Appliance(kind, " ".join(self.brand_input.text().split()),
-                                    " ".join(self.model_input.text().split()),
+        self._from_cache = False
+        self._close_choices()
+        self._show_review(Appliance(kind, self._brand_text(), self._model_text(),
                                     best_for=generic.best_for, can_do=generic.can_do,
                                     source="manual"))
         self.manual_button.hide()
@@ -457,6 +611,7 @@ class KitchenPage(QWidget):
                 self.feature_buttons[feature] = (button, tier)
                 row.addWidget(button)
             self.review_layout.addLayout(row)
+        self._add_search_online(self.review_layout, "Not this one?")
         actions = QHBoxLayout()
         actions.addStretch()
         cancel = QPushButton("Cancel")
@@ -489,10 +644,11 @@ class KitchenPage(QWidget):
             self._show_error(f"Could not save: {error}")
             return
         self._close_review()
-        self.brand_input.clear()
-        self.model_input.clear()
+        self.brand_input.setEditText("")
+        self.model_input.setEditText("")
         self.lookup_status.hide()
         self._render_appliances()
+        self._refresh_suggestions()
         self._show_status(f"✓ Added {appliance.display_name}. Used for every meal plan.")
 
     def _remove(self, appliance):
@@ -517,5 +673,4 @@ class KitchenPage(QWidget):
         self.status_label.setStyleSheet("color: #B42318; font-weight: 600;")
 
 
-# re-exported for tests
 __all__ = ["KitchenPage", "ApplianceNotFoundError"]

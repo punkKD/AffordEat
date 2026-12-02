@@ -123,7 +123,7 @@ class LookupTest(unittest.TestCase):
 
     def test_a_model_is_looked_up_once(self):
         lookup = ApplianceLookup(self.store, self.ask)
-        found, used_ai = lookup.lookup("microwave", "Panasonic", "NN-CD87")
+        (found,), used_ai = lookup.lookup("microwave", "Panasonic", "NN-CD87")
         self.assertTrue(used_ai)
         self.assertIn("NN-CD87", self.calls[0])
         self.assertEqual(found.best_for, ["bake", "grill", "microwave"])
@@ -131,19 +131,19 @@ class LookupTest(unittest.TestCase):
         self.assertEqual((found.capacity_litres, found.power_watts), (34.0, 1000))
         self.assertEqual(found.source_urls, ["https://example.com/nn-cd87"])
         self.assertTrue(found.verified)
-        again, used_ai = lookup.lookup("microwave", " panasonic ", "nn-cd87")
+        (again,), used_ai = lookup.lookup("microwave", " panasonic ", "nn-cd87")
         self.assertFalse(used_ai)
         self.assertEqual(len(self.calls), 1)                         # no second AI call
         self.assertEqual(again.id, found.id)
 
     def test_model_spelling_variants_reuse_one_lookup(self):
         lookup = ApplianceLookup(self.store, self.ask)
-        found, used_ai = lookup.lookup("microwave", "Panasonic", "NN-CD87")
+        (found,), used_ai = lookup.lookup("microwave", "Panasonic", "NN-CD87")
         self.assertTrue(used_ai)
         for brand, model in (("Panasonic", "NNCD87"), ("panasonic", "nn cd87"),
                              ("PANASONIC", "NN.CD-87")):
             with self.subTest(model=model):
-                again, used_ai = lookup.lookup("microwave", brand, model)
+                (again,), used_ai = lookup.lookup("microwave", brand, model)
                 self.assertFalse(used_ai)
                 self.assertEqual(again.id, found.id)
         self.assertEqual(len(self.calls), 1)
@@ -151,17 +151,19 @@ class LookupTest(unittest.TestCase):
         self.assertIsNone(self.store.find_model("Panasonic", "--"))
 
     def test_no_model_needs_no_lookup(self):
-        appliance, used_ai = ApplianceLookup(self.store, self.ask).lookup("oven")
+        (appliance,), used_ai = ApplianceLookup(self.store, self.ask).lookup("oven")
         self.assertEqual((appliance.display_name, used_ai), ("Oven", False))
         self.assertEqual(self.calls, [])
 
     def test_answers_without_web_pages_are_not_verified(self):
         reply = json.dumps({**CONVECTION, "source_urls": []})
-        self.assertEqual(ApplianceLookup.parse(reply, "microwave", "P", "X").source, "ai")
+        self.assertEqual(ApplianceLookup.parse(reply, "microwave", "P", "X")[0].source, "ai")
 
     def test_not_found_and_bad_answers(self):
         with self.assertRaises(ApplianceNotFoundError):
             ApplianceLookup.parse('{"found": false}', "oven", "A", "B")
+        with self.assertRaises(ApplianceNotFoundError):
+            ApplianceLookup.parse('{"matches": []}', "oven", "A", "B")
         with self.assertRaises(ApplianceNotFoundError):
             ApplianceLookup.parse('{"found": true, "best_for": ["fly"]}', "oven", "A", "B")
         with self.assertRaises(RuntimeError):
@@ -177,6 +179,67 @@ class LookupTest(unittest.TestCase):
         self.assertFalse(lookup.available)
         with self.assertRaises(RuntimeError):
             lookup.lookup("oven", "A", "B")
+
+
+SERIES = {"matches": [
+    {"brand": "Philips", "model": "HD9252", "name": "Philips HD9252 Air Fryer",
+     "kind": "air_fryer", "best_for": ["air_fry"], "can_do": ["bake", "roast"],
+     "source_urls": ["https://example.com/hd9252"]},
+    {"brand": "Philips", "model": "HD9255", "name": "Philips HD9255 Air Fryer with grill",
+     "kind": "air_fryer", "best_for": ["air_fry", "grill"], "can_do": ["bake"],
+     "source_urls": ["https://example.com/hd9255"]},
+    {"brand": "Philips", "model": "HD9255", "best_for": ["air_fry"]},     # repeated
+    {"brand": "Philips", "model": "HD9999", "best_for": ["fly"]},          # says nothing
+]}
+
+
+class SeveralMatchesTest(unittest.TestCase):
+    def setUp(self):
+        self.folder = tempfile.TemporaryDirectory()
+        self.store = ApplianceStore(os.path.join(self.folder.name, "test.db"))
+        self.calls = []
+        self.lookup = ApplianceLookup(self.store, self.ask)
+
+    def tearDown(self):
+        self.folder.cleanup()
+
+    def ask(self, prompt):
+        self.calls.append(prompt)
+        return json.dumps(SERIES)
+
+    def test_every_match_is_saved_but_none_joins_the_kitchen(self):
+        found, used_ai = self.lookup.lookup("air_fryer", "Philips", "HD925")
+        self.assertTrue(used_ai)
+        self.assertEqual([a.model for a in found], ["HD9252", "HD9255"])
+        self.assertTrue(all(a.id for a in found))
+        self.assertEqual(self.store.list(), [])            # nothing is theirs yet
+        self.store.add(found[1])                           # "This is mine"
+        self.assertEqual([a.model for a in self.store.list()], ["HD9255"])
+
+    def test_the_series_is_offered_from_the_catalogue_next_time(self):
+        self.lookup.lookup("air_fryer", "Philips", "HD925")
+        found, used_ai = self.lookup.lookup("air_fryer", "philips", "hd-925")
+        self.assertFalse(used_ai)
+        self.assertEqual(len(found), 2)
+        (exact,), _ = self.lookup.lookup("air_fryer", "Philips", "HD 9255")
+        self.assertEqual(exact.model, "HD9255")             # exact match only
+        self.assertEqual(len(self.calls), 1)
+        # "not in this list": one more search online
+        self.lookup.lookup("air_fryer", "Philips", "HD925", online=True)
+        self.assertEqual(len(self.calls), 2)
+
+    def test_short_parts_and_other_brands_do_not_match(self):
+        self.lookup.lookup("air_fryer", "Philips", "HD925")
+        self.assertEqual(self.store.find_models("Philips", "HD"), [])
+        self.assertEqual(self.store.find_models("Tefal", "HD9255"), [])
+        self.assertEqual(len(self.store.find_models("", "HD9255")), 1)   # brand left blank
+
+    def test_brands_and_models_for_the_drop_downs(self):
+        self.lookup.lookup("air_fryer", "Philips", "HD925")
+        self.store.add(Appliance("oven", "Tefal", "OF-1", best_for=["bake"], source="manual"))
+        self.assertEqual(self.store.brands(), ["Philips"])                # looked up only
+        self.assertEqual(self.store.models("philips"), ["HD9252", "HD9255"])
+        self.assertEqual(self.store.models("Tefal"), [])
 
 
 if __name__ == "__main__":

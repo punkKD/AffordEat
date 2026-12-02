@@ -31,6 +31,15 @@ QPushButton#linkButton { background: transparent; border: 0; color: #176B48; pad
 QPushButton#linkButton:hover { color: #125638; text-decoration: underline; }
 QLineEdit, QSpinBox, QTextEdit { background: #FFFFFF; border: 1px solid #D1D5DB; border-radius: 8px; padding: 9px; }
 QLineEdit:focus, QSpinBox:focus, QTextEdit:focus { border: 2px solid #176B48; }
+QComboBox { background: #FFFFFF; border: 1px solid #D1D5DB; border-radius: 8px; padding: 7px 9px; }
+QComboBox:focus { border: 2px solid #176B48; }
+QComboBox QLineEdit { border: none; padding: 2px; background: transparent; }
+QComboBox::drop-down { border: none; width: 24px; }
+/* a required field left empty */
+QLineEdit[invalid="true"], QComboBox[invalid="true"] { border: 2px solid #DC2626; background: #FEF2F2; }
+QFrame#kindPicker { background: transparent; border: 2px solid transparent; border-radius: 12px; }
+QFrame#kindPicker[invalid="true"] { border: 2px solid #DC2626; background: #FEF2F2; }
+QLabel#fieldError { color: #B42318; font-weight: 600; }
 QTableWidget#pantryTable { background: #FFFDF7; alternate-background-color: #FDF6E1; border: 0; selection-background-color: #DCFCE7; selection-color: #14532D; }
 QTableWidget#pantryTable::item { border-bottom: 1px solid #EFE3BF; padding: 9px 8px; }
 QTableWidget#pantryTable::item:selected { background: #DCFCE7; color: #14532D; }

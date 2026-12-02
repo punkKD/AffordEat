@@ -1,5 +1,6 @@
 import sqlite3
 
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QFrame,
     QMessageBox, QTextEdit
@@ -90,7 +91,42 @@ class PlanningModeMixin:
     def _choose_one_sentence(self):
         self._use_saved_recipes = False
         self._show_plan_source()
+        self._offer_last_plan_sentence()
         self._stack.setCurrentIndex(self.ONE_SENTENCE_PAGE)
+
+    # the latest plan's inputs written as one sentence the app can read without the AI,
+    # e.g. "$50 for 4 meals. I have rice, eggs, garlic."
+    @staticmethod
+    def _plan_sentence(request):
+        meals = "meal" if request.number_of_meals == 1 else "meals"
+        sentence = f"${request.budget:g} for {request.number_of_meals} {meals}."
+        if request.ingredients_at_home:
+            sentence += " I have " + ", ".join(request.ingredients_at_home) + "."
+        return sentence
+
+    # one-sentence planning can reuse the latest plan too: a button fills in its inputs,
+    # which the user can still edit before reviewing
+    def _offer_last_plan_sentence(self):
+        self._last_plan_sentence = None
+        self.reuse_sentence_button.hide()
+        if self._data_manager is None:
+            return
+        try:
+            past_data = self._data_manager.get_past_data()
+            if past_data is not None:
+                self._last_plan_sentence = self._plan_sentence(past_data.to_request())
+        except (OSError, RuntimeError, ValueError, KeyError, TypeError, sqlite3.Error):
+            return
+        if self._last_plan_sentence:
+            self.reuse_sentence_button.setText(
+                f"↺  Reuse my latest plan: {self._last_plan_sentence}")
+            self.reuse_sentence_button.show()
+
+    def _use_last_plan_sentence(self):
+        if self._last_plan_sentence:
+            self.one_sentence_input.setPlainText(self._last_plan_sentence)
+            self.one_sentence_input.setFocus()
+            self.one_sentence_status.clear()
 
 
     def _build_one_sentence_input(self):
@@ -117,6 +153,15 @@ class PlanningModeMixin:
         )
         self.one_sentence_input.setMinimumHeight(140)
         layout.addWidget(self.one_sentence_input)
+
+        self._last_plan_sentence = None
+        self.reuse_sentence_button = QPushButton()
+        self.reuse_sentence_button.setObjectName("linkButton")
+        self.reuse_sentence_button.setToolTip("Fills in the budget, number of meals and "
+                                              "ingredients of your latest saved plan")
+        self.reuse_sentence_button.clicked.connect(self._use_last_plan_sentence)
+        self.reuse_sentence_button.hide()
+        layout.addWidget(self.reuse_sentence_button, alignment=Qt.AlignmentFlag.AlignLeft)
 
         self.one_sentence_status = QLabel()
         self.one_sentence_status.setObjectName("formError")

@@ -92,6 +92,49 @@ class ApplianceStore:
                 (compact(brand), compact(model))).fetchone()
         return self.__from_row(row) if row else None
 
+    # every looked-up model whose brand matches and whose model number is, or contains,
+    # what was typed: "NN-CD87" finds just that one, "NN-CD8" finds the whole series.
+    # Exact matches come first. Parts shorter than 3 characters only match exactly
+    def find_models(self, brand: str, model: str) -> list[Appliance]:
+        wanted = compact(model)
+        if not wanted:
+            return []
+        with self.__connect() as connection:
+            rows = connection.execute(
+                f"""SELECT {self.__COLUMNS} FROM {self.MODELS}
+                    WHERE source IN ('web', 'ai') AND (? = '' OR compact(brand) = ?)
+                      AND (compact(model) = ? OR (length(?) >= 3
+                           AND instr(compact(model), ?) > 0))
+                    ORDER BY compact(model) = ? DESC, source = 'web' DESC, model""",
+                (compact(brand), compact(brand), wanted, wanted, wanted, wanted)).fetchall()
+        found, seen = [], set()
+        for row in rows:
+            appliance = self.__from_row(row)
+            key = (compact(appliance.brand), compact(appliance.model))
+            if key not in seen:          # one per model, the checked-online one first
+                seen.add(key)
+                found.append(appliance)
+        return found
+
+    # brands already looked up, for the brand drop-down
+    def brands(self) -> list[str]:
+        with self.__connect() as connection:
+            rows = connection.execute(
+                f"""SELECT brand FROM {self.MODELS}
+                    WHERE source IN ('web', 'ai') AND brand != ''
+                    GROUP BY compact(brand) ORDER BY brand COLLATE NOCASE""").fetchall()
+        return [row[0] for row in rows]
+
+    # model numbers already looked up for a brand, for the model drop-down
+    def models(self, brand: str) -> list[str]:
+        with self.__connect() as connection:
+            rows = connection.execute(
+                f"""SELECT model FROM {self.MODELS}
+                    WHERE source IN ('web', 'ai') AND model != '' AND compact(brand) = ?
+                    GROUP BY compact(model) ORDER BY model COLLATE NOCASE""",
+                (compact(brand),)).fetchall()
+        return [row[0] for row in rows]
+
     # adds the appliance to the catalogue (or updates it); returns its id
     def save_model(self, appliance: Appliance) -> int:
         with self.__connect() as connection, connection:
