@@ -136,6 +136,20 @@ class LookupTest(unittest.TestCase):
         self.assertEqual(len(self.calls), 1)                         # no second AI call
         self.assertEqual(again.id, found.id)
 
+    def test_model_spelling_variants_reuse_one_lookup(self):
+        lookup = ApplianceLookup(self.store, self.ask)
+        found, used_ai = lookup.lookup("microwave", "Panasonic", "NN-CD87")
+        self.assertTrue(used_ai)
+        for brand, model in (("Panasonic", "NNCD87"), ("panasonic", "nn cd87"),
+                             ("PANASONIC", "NN.CD-87")):
+            with self.subTest(model=model):
+                again, used_ai = lookup.lookup("microwave", brand, model)
+                self.assertFalse(used_ai)
+                self.assertEqual(again.id, found.id)
+        self.assertEqual(len(self.calls), 1)
+        self.assertIsNone(self.store.find_model("Panasonic", "NN-CD88"))
+        self.assertIsNone(self.store.find_model("Panasonic", "--"))
+
     def test_no_model_needs_no_lookup(self):
         appliance, used_ai = ApplianceLookup(self.store, self.ask).lookup("oven")
         self.assertEqual((appliance.display_name, used_ai), ("Oven", False))

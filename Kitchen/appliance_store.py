@@ -1,4 +1,5 @@
 import json
+import re
 import sqlite3
 from contextlib import closing
 from datetime import datetime
@@ -8,6 +9,12 @@ from Meals.meal_plan_request import MealPlanRequest
 from Profile.cooking_preferences import CookingPreferences
 
 DEFAULT_USER = 1   # this is a single-user app for now: the user_profile row with id 1
+
+
+# brands and model numbers compared without case, spaces or punctuation, so
+# "NN-CD87", "NNCD87" and "nn cd87" are the same model (and one AI call, not three)
+def compact(text):
+    return re.sub(r"[^0-9a-z]", "", str(text or "").lower())
 
 
 def _now():
@@ -57,6 +64,7 @@ class ApplianceStore:
     def __connect(self):
         connection = sqlite3.connect(self.__db_path)
         connection.execute("PRAGMA foreign_keys = ON")
+        connection.create_function("compact", 1, compact, deterministic=True)
         return closing(connection)
 
     @staticmethod
@@ -73,14 +81,15 @@ class ApplianceStore:
 
     # a model looked up before, so no AI call is needed; None if never looked up
     def find_model(self, brand: str, model: str) -> Appliance | None:
-        if not model.strip():
+        if not compact(model):
             return None
         with self.__connect() as connection:
             row = connection.execute(
                 f"""SELECT {self.__COLUMNS} FROM {self.MODELS}
-                    WHERE brand = ? AND model = ? AND source IN ('web', 'ai')
+                    WHERE compact(brand) = ? AND compact(model) = ?
+                      AND source IN ('web', 'ai')
                     ORDER BY source = 'web' DESC, id DESC LIMIT 1""",
-                (" ".join(brand.split()), " ".join(model.split()))).fetchone()
+                (compact(brand), compact(model))).fetchone()
         return self.__from_row(row) if row else None
 
     # adds the appliance to the catalogue (or updates it); returns its id
@@ -89,7 +98,8 @@ class ApplianceStore:
             return self.__save_model(connection, appliance)
 
     def __save_model(self, connection, appliance):
-        key = "|".join([appliance.kind, appliance.brand, appliance.model] if appliance.model
+        key = "|".join([appliance.kind, compact(appliance.brand), compact(appliance.model)]
+                       if appliance.model
                        else [appliance.kind, appliance.display_name]).lower()
         connection.execute(
             f"""INSERT INTO {self.MODELS} (kind, brand, model, name, best_for, can_do,
