@@ -1,4 +1,4 @@
-from .ai_provider_error import AIProviderError
+from .ai_provider_error import AIProviderError, try_in_order
 
 
 # tries a list of text providers in order and returns the first usable answer.
@@ -12,16 +12,15 @@ class ProviderChain:
         return list(self.__providers)
 
     def get_response(self, prompt: str) -> str:
-        errors = []
-        for provider in self.__providers:
-            try:
-                response = provider.get_response(prompt)
-            except AIProviderError as error:
-                errors.append(f"{provider.name}: {error}")
-                continue
-            if isinstance(response, str) and response.strip():
-                return response
-            errors.append(f"{provider.name}: empty response")
+        def ask(provider):
+            response = provider.get_response(prompt)
+            if not isinstance(response, str) or not response.strip():
+                raise AIProviderError("empty response")
+            return response
+
+        response, errors = try_in_order(self.__providers, ask)
+        if response is not None:
+            return response
         if not errors:
             raise AIProviderError("No AI provider is configured.")
         raise AIProviderError("; ".join(errors))

@@ -57,7 +57,7 @@ class FakeAIManager:
         self.meals = meals
         self.received = None
 
-    def generate_meal_plan(self, user_information):
+    def generate_meal_plan(self, user_information, on_switch=None):
         self.received = user_information
         return {"meals": self.meals}
 

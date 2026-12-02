@@ -150,5 +150,47 @@ class ProviderChainTests(unittest.TestCase):
             ProviderChain([]).get_response("q")
 
 
+class BackupKeyTests(unittest.TestCase):
+    ENTRY = {**GEMINI, "backup_key_envs": ["GEMINI_API_KEY_2", "GEMINI_API_KEY_3"]}
+
+    def test_each_backup_key_that_is_set_becomes_the_next_provider(self):
+        providers = build_text_providers(
+            [self.ENTRY, OPENROUTER],
+            env={"GEMINI_API_KEY": "g1", "GEMINI_API_KEY_3": "g3", "OPENROUTER_API_KEY": "o"})
+        self.assertEqual([p.name for p in providers], ["Gemini", "Gemini (key 3)", "OpenRouter"])
+        self.assertEqual([p.service for p in providers], ["Gemini", "Gemini", "OpenRouter"])
+        self.assertEqual(providers[1].get_api_key(), "g3")
+
+    def test_backup_key_alone_still_works(self):
+        providers = build_text_providers([self.ENTRY], env={"GEMINI_API_KEY_2": "g2"})
+        self.assertEqual([p.name for p in providers], ["Gemini (key 2)"])
+
+    def test_rate_limit_tries_the_backup_key(self):
+        first = FakeTextProvider("Gemini", error=AIProviderError("429 RESOURCE_EXHAUSTED"))
+        backup = FakeTextProvider("Gemini (key 2)", "from key 2")
+        backup.service = first.service = "Gemini"
+        self.assertEqual(ProviderChain([first, backup]).get_response("q"), "from key 2")
+
+    def test_overloaded_service_skips_its_other_keys(self):
+        first = FakeTextProvider("Gemini", error=AIProviderError("503 UNAVAILABLE overloaded"))
+        backup = FakeTextProvider("Gemini (key 2)", "never asked")
+        backup.service = first.service = "Gemini"
+        groq = FakeTextProvider("Groq", "from groq")
+        self.assertEqual(ProviderChain([first, backup, groq]).get_response("q"), "from groq")
+
+    def test_switches_are_reported(self):
+        from AI.ai_provider_error import try_in_order
+        switches = []
+        first = FakeTextProvider("Gemini", error=AIProviderError("503 UNAVAILABLE"))
+        backup = FakeTextProvider("Gemini (key 2)", "x")
+        backup.service = first.service = "Gemini"
+        groq = FakeTextProvider("Groq", "from groq")
+        answer, errors = try_in_order([first, backup, groq], lambda p: p.get_response("q"),
+                                      lambda failed, upcoming: switches.append((failed, upcoming)))
+        self.assertEqual(answer, "from groq")
+        self.assertEqual(switches, [("Gemini", "Groq")])
+        self.assertEqual(len(errors), 1)
+
+
 if __name__ == "__main__":
     unittest.main()

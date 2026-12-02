@@ -248,6 +248,7 @@ class PlanningModeMixin:
         self.parse_message_button.setEnabled(False)
         self.one_sentence_status.clear()
         self.read_loading.start(READ_REQUEST_MESSAGES)
+        self._sentence_read = True
         self._parser_worker = PromptParserWorker(self._prompt_parser, message)
         self._parser_worker.parsed.connect(self._handle_parsed_message)
         self._parser_worker.failed.connect(self._handle_parse_error)

@@ -20,7 +20,8 @@ from AI.openai_compatible_vision_provider import OpenAICompatibleVisionProvider
 #                      when it is left out)
 #
 # An entry is skipped when its API key is not set in the environment, so a provider is
-# switched on just by adding its key to .env.
+# switched on just by adding its key to .env. `backup_key_envs` lists more keys for the
+# same service, tried next when one fails (e.g. it hit its rate limit).
 
 SECTIONS = ("meal_planner", "message_reader", "vision", "appliance_lookup")
 
@@ -48,17 +49,35 @@ def load_provider_config(path) -> dict:
 
 
 def build_text_providers(entries, env=None) -> list:
-    return [_build(entry, env, _TEXT_BUILDERS, "text") for entry in _usable(entries, env)]
+    return [_build(entry, env, _TEXT_BUILDERS, "text")
+            for entry in _usable(_with_backup_keys(entries), env)]
 
 
 def build_vision_providers(entries, env=None) -> list:
-    return [_build(entry, env, _VISION_BUILDERS, "vision") for entry in _usable(entries, env)]
+    return [_build(entry, env, _VISION_BUILDERS, "vision")
+            for entry in _usable(_with_backup_keys(entries), env)]
 
 
 # ---------- helpers ----------
 
 def _env(env):
     return os.environ if env is None else env
+
+
+# "Gemini" with backup_key_envs = ["GEMINI_API_KEY_2"] becomes "Gemini", then
+# "Gemini (key 2)" with that key; both belong to the service "Gemini"
+def _with_backup_keys(entries):
+    expanded = []
+    for entry in entries or []:
+        name = entry.get("name") or entry.get("type") or "provider"
+        expanded.append({**entry, "service": name})
+        backups = entry.get("backup_key_envs") or []
+        if isinstance(backups, str):
+            backups = [backups]
+        for number, key_name in enumerate(backups, start=2):
+            expanded.append({**entry, "name": f"{name} (key {number})",
+                             "api_key_env": key_name, "service": name})
+    return expanded
 
 
 # entries that are enabled and have their API key set (local servers need no key)
@@ -88,9 +107,11 @@ def _build(entry, env, builders, kind):
     # local servers such as Ollama accept any key, but the OpenAI client needs one
     api_key = _env(env).get(key_name, "").strip() if key_name else "not-needed"
     try:
-        return builders[provider_type](entry, name, model.strip(), api_key)
+        provider = builders[provider_type](entry, name, model.strip(), api_key)
     except (TypeError, ValueError) as error:
         raise ProviderConfigError(f"{kind} provider '{name}': {error}") from error
+    provider.service = entry.get("service", name)
+    return provider
 
 
 def _base_url(entry, name):

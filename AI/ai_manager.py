@@ -2,7 +2,7 @@ import json
 from json import JSONDecodeError
 from typing import Any
 
-from .ai_provider_error import AIProviderError
+from .ai_provider_error import AIProviderError, try_in_order
 
 
 # asks the configured AI providers for a meal plan, in order, until one gives a usable answer.
@@ -62,7 +62,10 @@ class AIManager:
                     raise AIProviderError(
                         f"{provider_name}: '{ingredient['name']}' in '{meal['name']}' has a missing or invalid price")
 
-    def generate_meal_plan(self, user_information: dict[str, Any]) -> dict[str, Any]:
+    # on_switch(failed name, next name) is called when a provider fails and the next
+    # one is tried, e.g. so the GUI can say so
+    def generate_meal_plan(self, user_information: dict[str, Any],
+                           on_switch=None) -> dict[str, Any]:
         _validate_inputs(
             user_information["weekly_grocery_budget_sgd"],
             user_information["number_of_meals"],
@@ -80,12 +83,10 @@ class AIManager:
             )
 
         prompt = self._prompt_builder.build_prompt(user_information)
-        errors = []
-        for provider in providers:
-            try:
-                return self._get_plan(provider, prompt)
-            except AIProviderError as error:
-                errors.append(f"{provider.name}: {error}")
+        result, errors = try_in_order(
+            providers, lambda provider: self._get_plan(provider, prompt), on_switch)
+        if result is not None:
+            return result
         raise RuntimeError("Could not get a meal plan from the AI. " + "; ".join(errors))
 
     # kept so callers can release resources; providers currently hold nothing to close

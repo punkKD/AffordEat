@@ -244,7 +244,7 @@ class RecipeStoreTests(unittest.TestCase):
 class GeneratedRecipesAreKeptTests(unittest.TestCase):
     def test_planned_and_spare_recipes_go_to_the_library_but_unsafe_ones_do_not(self):
         class FakeAI:
-            def generate_meal_plan(self, user_information):
+            def generate_meal_plan(self, user_information, on_switch=None):
                 return {"meals": [recipe("Egg Rice", ("eggs", "rice")),
                                   recipe("Tofu Soup", ("tofu",)),
                                   recipe("Satay Chicken", ("chicken", "satay sauce"))]}
@@ -296,7 +296,7 @@ class DifficultyLookalikeTests(unittest.TestCase):
 
 
 class RaisingAI:
-    def generate_meal_plan(self, user_information):
+    def generate_meal_plan(self, user_information, on_switch=None):
         raise AssertionError("planning from saved recipes must not call the AI")
 
 
@@ -323,7 +323,7 @@ class SavedRecipePlanTests(unittest.TestCase):
 
     def test_the_ai_is_told_the_cooking_preferences(self):
         class FakeAI:
-            def generate_meal_plan(self, user_information):
+            def generate_meal_plan(self, user_information, on_switch=None):
                 self.received = user_information
                 return {"meals": [recipe()]}
 

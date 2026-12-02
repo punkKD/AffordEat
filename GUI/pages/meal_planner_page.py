@@ -1,5 +1,7 @@
 import sqlite3
 
+from PySide6.QtCore import QTimer
+
 
 from PySide6.QtWidgets import (
     QWidget, QVBoxLayout,
@@ -7,7 +9,8 @@ from PySide6.QtWidgets import (
     QMessageBox
 )
 from GUI.components.app_message_box import AppMessageBox
-from GUI.components.loading_panel import MEAL_PLAN_MESSAGES
+from GUI.components.loading_panel import (CHEF_SWITCH_MESSAGES, MEAL_PLAN_MESSAGES,
+                                          PRESENTING_MESSAGE)
 from GUI.workers.meal_plan_worker import MealPlanWorker
 from Meals.meal_plan_request import MealPlanRequest
 from Meals.meal_plan_validator import MealPlanValidator
@@ -54,6 +57,8 @@ class MealPlannerPage(PlanningModeMixin, MealFormMixin, MealResultsMixin, QWidge
         self._validated_ingredients_text = None
         self._confirm_one_sentence_request = False
         self._one_sentence_errors = []
+        self._sentence_read = False       # the one-sentence reader already deciphered it
+        self._presenting = False          # showing "Presenting your dishes…"
 
         self._stack = QStackedWidget()
         self._form_steps = QStackedWidget()
@@ -205,17 +210,41 @@ class MealPlannerPage(PlanningModeMixin, MealFormMixin, MealResultsMixin, QWidge
         self.generate_button.setEnabled(False)
         self.ingredients_next_button.setEnabled(False)
         self.status_label.clear()
-        self.plan_loading.start(MEAL_PLAN_MESSAGES)
+        # a one-sentence request was already "deciphered" while it was read
+        self.plan_loading.start(MEAL_PLAN_MESSAGES[1:] if self._sentence_read
+                                else MEAL_PLAN_MESSAGES)
+        self._sentence_read = False
 
         self._worker = MealPlanWorker(
             self._meal_plan_service,
             request,
             persist=False,
         )
-        self._worker.plan_ready.connect(self._show_plan)
+        self._worker.plan_ready.connect(self._present_plan)
+        self._worker.switched.connect(
+            lambda _failed, _next: self.plan_loading.play(CHEF_SWITCH_MESSAGES))
         self._worker.failed.connect(self._show_error)
         self._worker.finished.connect(self._generation_finished)
         self._worker.start()
+
+
+    # the AI has replied: a moment for "Presenting your dishes…", then the plan
+    def _present_plan(self, meal_plan):
+        self._presenting = True
+        self.plan_loading.finish(PRESENTING_MESSAGE)
+        QTimer.singleShot(900, lambda: self._finish_presenting(meal_plan))
+
+
+    def _finish_presenting(self, meal_plan):
+        self._presenting = False
+        self._end_loading()
+        self._show_plan(meal_plan)
+
+
+    def _end_loading(self):
+        self.plan_loading.stop()
+        self.generate_button.setEnabled(True)
+        self.ingredients_next_button.setEnabled(True)
 
 
     # no AI: the business rules choose from My Recipes, so this is instant
@@ -231,20 +260,18 @@ class MealPlannerPage(PlanningModeMixin, MealFormMixin, MealResultsMixin, QWidge
 
 
     def _show_error(self, message):
+        self._end_loading()
         self.status_label.setText("Could not generate the meal plan.")
         QMessageBox.critical(self, "Meal Plan Error", message)
 
 
     def _generation_finished(self):
-        self.plan_loading.stop()
-        self.generate_button.setEnabled(True)
-        self.ingredients_next_button.setEnabled(True)
         self._worker = None
 
 
     @property
     def is_generating(self):
-        return self._worker is not None and self._worker.isRunning()
+        return (self._worker is not None and self._worker.isRunning()) or self._presenting
 
 
     @property

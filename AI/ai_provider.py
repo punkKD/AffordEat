@@ -9,6 +9,9 @@ class AIProvider(ABC):
         self.__model_name = model_name
         self.__api_key = api_key
         self.__name = name or model_name
+        # the service behind it, e.g. "Gemini" for "Gemini (key 2)": when a service is
+        # overloaded, its other keys are skipped
+        self.service = self.__name
 
     @abstractmethod
     def get_response(self, prompt: str) -> str:

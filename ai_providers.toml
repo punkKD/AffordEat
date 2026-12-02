@@ -14,6 +14,10 @@
 #   model_env    optional .env variable that overrides `model`
 #   api_key_env  .env variable holding the API key (leave out for local servers)
 #   enabled      set to false to turn an entry off
+#   backup_key_envs  more .env variables with keys for the same service, tried next
+#                when a key fails (e.g. its rate limit is used up). When the service
+#                itself is overloaded (HTTP 503), its backup keys are skipped and the
+#                next service is tried, since another key wouldn't help
 #
 # Extra settings for type = "openai":
 #   base_url         the service's OpenAI-compatible URL
@@ -40,6 +44,7 @@
 name = "Gemini"
 type = "gemini"
 api_key_env = "GEMINI_API_KEY"
+backup_key_envs = ["GEMINI_API_KEY_2"]
 model = "gemini-3.1-flash-lite"
 model_env = "GEMINI_MODEL"
 
@@ -87,6 +92,7 @@ enabled = false
 name = "Gemini"
 type = "gemini"
 api_key_env = "GEMINI_API_KEY"
+backup_key_envs = ["GEMINI_API_KEY_2"]
 model = "gemini-3.1-flash-lite"
 model_env = "GEMINI_MODEL"
 
@@ -117,6 +123,7 @@ json_mode = true
 name = "Gemini"
 type = "gemini"
 api_key_env = "GEMINI_API_KEY"
+backup_key_envs = ["GEMINI_API_KEY_2"]
 model = "gemini-3.8-flash"
 model_env = "GEMINI_VISION_MODEL"
 
@@ -165,5 +172,6 @@ tools = [{ type = "browser_search" }]
 name = "Gemini"
 type = "gemini"
 api_key_env = "GEMINI_API_KEY"
+backup_key_envs = ["GEMINI_API_KEY_2"]
 model = "gemini-3.1-flash-lite"
 model_env = "GEMINI_MODEL"

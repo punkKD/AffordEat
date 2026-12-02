@@ -25,6 +25,7 @@ class MealFormMixin:
             checkbox.setChecked(True)
         self.status_label.clear()
         self._one_sentence_errors = []
+        self._sentence_read = False
         self._sync_diet_step()
 
 

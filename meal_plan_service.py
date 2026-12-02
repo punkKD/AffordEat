@@ -33,7 +33,9 @@ class MealPlanService:
         self.__appliance_store = appliance_store   # My Kitchen (ApplianceStore)
 
     # persist=False lets the caller save later, e.g. after the user swaps meals
-    def generate_plan(self, request: MealPlanRequest, *, persist: bool = True) -> MealPlan:
+    # on_switch(failed, next) is passed to the AI manager: called when a provider fails
+    def generate_plan(self, request: MealPlanRequest, *, persist: bool = True,
+                      on_switch=None) -> MealPlan:
         if self.__profile_store is not None:
             request = self.__profile_store.apply_to(request)
         if self.__appliance_store is not None:
@@ -54,7 +56,8 @@ class MealPlanService:
                 ],
                 **({"cooking": request.cooking_preferences.to_prompt()}
                    if request.cooking_preferences is not None else {}),
-            }
+            },
+            on_switch=on_switch,
         )
         meal_plan = self.__logic_manager.build_final_meal_plan(
             ai_result.get("meals", []),
