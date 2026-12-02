@@ -1,0 +1,358 @@
+import functools
+import secrets
+import sqlite3
+from datetime import date
+from pathlib import Path
+
+from fastapi import FastAPI, Request
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
+
+from Meals.meal_plan_request import BUDGET_MODES, STRICT, MealPlanRequest
+from Meals.meal_plan_validator import MealPlanValidator
+from Pantry.ingredient_name_matcher import IngredientNameMatcher
+from Pantry.pantry_item import PantryItem
+from Pantry.shelf_life import estimate_expiry
+from Recipes.recipe_facts import work_out_facts
+from server.plan_state import Busy, PlanState
+from server.to_json import meal_json, pantry_item_json, plan_json, profile_json
+
+# The JSON API the phone uses. Every route is under /api and needs the server's access
+# token, so others on the same Wi-Fi can't use the app (or its AI credits). The phone
+# gets the token once, by opening the /login?token=... link printed when the server
+# starts; it is then kept in a cookie.
+#
+# The phone screens themselves (web/) are served from / once they exist.
+
+WEB_DIR = Path(__file__).resolve().parent.parent / "web"
+COOKIE = "affordeat_token"
+TOKEN_HEADER = "x-affordeat-token"
+
+
+class PlanBody(BaseModel):
+    budget: float
+    number_of_meals: int
+    ingredients: list[str] = []            # typed in, e.g. ["rice", "eggs"]
+    pantry_items: list[str] = []           # names from My Pantry to cook with
+    budget_mode: str = STRICT
+    dietary_requirements: list[str] = []   # only used before a profile is saved
+
+
+class TickBody(BaseModel):
+    name: str
+    bought: bool
+
+
+class SwapBody(BaseModel):
+    meal_index: int
+
+
+class PantryBody(BaseModel):
+    name: str = Field(min_length=1, max_length=60)
+    quantity: float = Field(1, ge=0.01, le=10000)
+    unit: str = ""
+    expiry_date: date | None = None        # None: estimated from the shelf-life list
+
+
+class PantryChange(BaseModel):
+    quantity: float | None = Field(None, ge=0.01, le=10000)
+    unit: str | None = None
+    expiry_date: date | None = None
+    clear_expiry: bool = False
+
+
+def create_app(context, *, token: str | None, run_job=None) -> FastAPI:
+    app = FastAPI(title="AffordEat", docs_url="/api/docs", openapi_url="/api/openapi.json")
+    service = context.meal_plan_service
+    pantry = context.pantry_manager
+    recipes = context.recipe_store
+    state = PlanState(service, pantry, context.meal_swapper)
+    app.state.plans = state
+
+    # requests run in parallel threads; the stores keep lists in memory, so one at a time
+    def locked(route):
+        @functools.wraps(route)
+        def run(*args, **kwargs):
+            with state.lock:
+                return route(*args, **kwargs)
+        return run
+
+    # ---------- access token ----------
+
+    @app.middleware("http")
+    async def check_token(request: Request, call_next):
+        if token and request.url.path.startswith("/api/"):
+            given = request.headers.get(TOKEN_HEADER) or request.cookies.get(COOKIE) or ""
+            if not secrets.compare_digest(given.encode(), token.encode()):
+                return JSONResponse({"detail": "Open the link shown when the AffordEat "
+                                               "server started to use it on this phone."},
+                                    status_code=401)
+        return await call_next(request)
+
+    @app.get("/login", include_in_schema=False)
+    def login(request: Request):
+        given = request.query_params.get("token", "")
+        if token and not secrets.compare_digest(given.encode(), token.encode()):
+            return HTMLResponse("<p>That link is out of date. Use the one shown when the "
+                                "AffordEat server started.</p>", status_code=401)
+        response = RedirectResponse("/", status_code=303)
+        response.set_cookie(COOKIE, token or "", max_age=365 * 24 * 3600,
+                            httponly=True, samesite="lax")
+        return response
+
+    # ---------- errors the user can act on ----------
+
+    @app.exception_handler(ValueError)
+    @app.exception_handler(RuntimeError)
+    async def bad_request(_request, error):
+        return JSONResponse({"detail": str(error)}, status_code=400)
+
+    @app.exception_handler(LookupError)
+    async def not_found(_request, error):
+        return JSONResponse({"detail": str(error).strip("'\"")}, status_code=404)
+
+    @app.exception_handler(Busy)
+    async def busy(_request, error):
+        return JSONResponse({"detail": str(error)}, status_code=409)
+
+    @app.exception_handler(sqlite3.Error)
+    async def database_error(_request, error):
+        return JSONResponse({"detail": f"Database error: {error}"}, status_code=500)
+
+    # ---------- helpers ----------
+
+    def build_request(body: PlanBody) -> MealPlanRequest:
+        if body.budget_mode not in BUDGET_MODES:
+            raise ValueError(f"Unknown budget mode: {body.budget_mode}")
+        MealPlanValidator.validate_budget(body.budget)
+        MealPlanValidator.validate_number_of_meals(body.number_of_meals)
+        profile = context.profile_store.load()
+        diet = profile.dietary_requirements if profile else list(body.dietary_requirements)
+        MealPlanValidator.validate_dietary_requirements(diet)
+
+        ingredients, seen = [], set()
+        for name in body.ingredients + body.pantry_items:
+            name = " ".join(name.split())
+            key = IngredientNameMatcher.normalise(name)
+            if name and key not in seen:
+                ingredients.append(name)
+                seen.add(key)
+        # pantry items that go off soon are cooked first (ExpiringFirstRule)
+        chosen = {IngredientNameMatcher.normalise(name) for name in body.pantry_items}
+        expiry = {}
+        for item in pantry.items:
+            key = IngredientNameMatcher.normalise(item.name)
+            if key in chosen and item.expiry_date is not None:
+                expiry[item.name] = min(item.expiry_date, expiry.get(item.name, item.expiry_date))
+        return MealPlanRequest(body.budget, body.number_of_meals, ingredients, diet,
+                               pantry_expiry_dates=expiry, budget_mode=body.budget_mode)
+
+    def held_json(held):
+        return None if held is None else plan_json(held.plan, held.bought,
+                                                   plan_id=held.plan_id,
+                                                   saved_on=held.saved_on)
+
+    # favourites first, then every other recipe ever generated or written
+    def all_recipes():
+        favourites = recipes.list()
+        names = {recipe.name.lower() for recipe in favourites}
+        return favourites, favourites + [recipe for recipe in recipes.library()
+                                         if recipe.name.lower() not in names]
+
+    def find_recipe(name):
+        _favourites, everything = all_recipes()
+        found = next((r for r in everything if r.name.lower() == name.lower()), None)
+        if found is None:
+            raise LookupError(f"No recipe called {name}.")
+        return found
+
+    # ---------- dashboard ----------
+
+    @app.get("/api/summary")
+    @locked
+    def summary():
+        with state.lock:
+            current, draft, job = state.current, state.draft, state.job
+            favourites, everything = all_recipes()
+            return {
+                "current": None if current is None else {
+                    "id": current.plan_id, "saved_on": current.saved_on,
+                    "meal_count": len(current.plan.meals),
+                    "bought_count": sum(item.name in current.bought
+                                        for item in current.plan.shopping_list),
+                    "item_count": len(current.plan.shopping_list)},
+                "has_draft": draft is not None,
+                "job": None if job is None else job.to_json(),
+                "expiring": [pantry_item_json(item) for item in pantry.get_expiring(3)
+                             if not item.is_expired()],
+                "expired": [pantry_item_json(item) for item in pantry.get_expired()],
+                "pantry_count": len(pantry.items),
+                "recipe_count": len(everything),
+                "favourite_count": len(favourites),
+                "profile": profile_json(context.profile_store.load()),
+            }
+
+    @app.get("/api/profile")
+    @locked
+    def profile():
+        return {"profile": profile_json(context.profile_store.load()),
+                "budget_modes": {key: {"label": label, "description": text}
+                                 for key, (label, text) in BUDGET_MODES.items()},
+                "diet_options": MealPlanValidator.DIETARY_OPTIONS}
+
+    # ---------- meal plans ----------
+
+    @app.get("/api/plan")
+    @locked
+    def get_plans():
+        with state.lock:
+            return {"current": held_json(state.current), "draft": held_json(state.draft),
+                    "job": None if state.job is None else state.job.to_json()}
+
+    @app.post("/api/plan/jobs", status_code=202)
+    @locked
+    def start_plan(body: PlanBody):
+        request = build_request(body)
+        return state.start_job(request, run_job).to_json()
+
+    @app.get("/api/plan/jobs/{job_id}")
+    @locked
+    def job_status(job_id: str):
+        with state.lock:
+            job = state.job
+            if job is None or job.id != job_id:
+                raise LookupError("That meal plan job is not known (the server may have "
+                                  "restarted). Please start again.")
+            return {**job.to_json(),
+                    "draft": held_json(state.draft) if job.status == "done" else None}
+
+    @app.post("/api/plan/from-recipes")
+    @locked
+    def plan_from_recipes(body: PlanBody):
+        request = build_request(body)
+        _favourites, everything = all_recipes()
+        return held_json(state.plan_from_recipes(request, everything))
+
+    @app.post("/api/plan/draft/swap")
+    @locked
+    def swap(body: SwapBody):
+        return held_json(state.swap(body.meal_index))
+
+    @app.post("/api/plan/draft/save")
+    @locked
+    def save_draft():
+        return held_json(state.save_draft())
+
+    @app.delete("/api/plan/draft", status_code=204)
+    @locked
+    def discard_draft():
+        state.discard_draft()
+
+    @app.post("/api/plan/{which}/bought")
+    @locked
+    def tick(which: str, body: TickBody):
+        return held_json(state.mark_bought(which, body.name, body.bought))
+
+    @app.post("/api/plan/current/finish", status_code=204)
+    @locked
+    def finish():
+        state.finish_current()
+
+    # ---------- recipes ----------
+
+    @app.get("/api/recipes")
+    @locked
+    def list_recipes():
+        favourites, everything = all_recipes()
+        favourite_names = {recipe.name.lower() for recipe in favourites}
+        own = recipes.own_names()
+        facts = work_out_facts(everything, pantry.get_ingredient_names(),
+                               context.price_store)
+        return {"recipes": sorted((
+            {"name": recipe.name,
+             "favourite": recipe.name.lower() in favourite_names,
+             "own": recipe.name.lower() in own,
+             "ingredient_names": recipe.ingredient_names(),
+             "facts": facts[recipe.name.lower()],
+             # why plans would skip it (diet, allergies, kitchen); [] when it fits
+             "warnings": service.warnings_for(recipe)}
+            for recipe in everything), key=lambda r: r["name"].lower())}
+
+    @app.get("/api/recipes/{name}")
+    @locked
+    def get_recipe(name: str):
+        recipe = find_recipe(name)
+        return {**meal_json(recipe),
+                "favourite": recipes.is_saved(recipe.name),
+                "own": recipes.is_own(recipe.name),
+                "preferred_servings": recipes.servings_for(recipe.name),
+                "warnings": service.warnings_for(recipe)}
+
+    @app.put("/api/recipes/{name}/favourite", status_code=204)
+    @locked
+    def add_favourite(name: str):
+        recipes.save(find_recipe(name))
+
+    @app.delete("/api/recipes/{name}/favourite", status_code=204)
+    @locked
+    def remove_favourite(name: str):
+        recipes.delete(find_recipe(name).name)
+
+    # ---------- pantry ----------
+
+    @app.get("/api/pantry")
+    @locked
+    def list_pantry():
+        pantry.load()
+        items = sorted(pantry.items, key=lambda item: (item.expiry_date or date.max,
+                                                       item.name.lower()))
+        return {"items": [pantry_item_json(item) for item in items]}
+
+    @app.post("/api/pantry", status_code=201)
+    @locked
+    def add_pantry_item(body: PantryBody):
+        name = " ".join(body.name.split())
+        today = date.today()
+        expiry = body.expiry_date or estimate_expiry(name, today)
+        stacked = pantry.add_item(PantryItem(name, body.quantity, body.unit, today, expiry))
+        return {"stacked": stacked, **list_pantry()}
+
+    def pantry_item(item_id):
+        item = next((item for item in pantry.items if item.item_id == item_id), None)
+        if item is None:
+            raise LookupError("That pantry item is no longer there.")
+        return item
+
+    @app.patch("/api/pantry/{item_id}")
+    @locked
+    def change_pantry_item(item_id: int, body: PantryChange):
+        item = pantry_item(item_id)
+        if body.quantity is not None or body.unit is not None:
+            quantity = item.quantity if body.quantity is None else body.quantity
+            unit = item.unit if body.unit is None else body.unit
+            pantry.update_amount(item.name, quantity, unit, item_id=item_id)
+        if body.clear_expiry or body.expiry_date is not None:
+            pantry.update_expiry(item.name, None if body.clear_expiry else body.expiry_date,
+                                 item_id=item_id)
+        return list_pantry()
+
+    @app.delete("/api/pantry/{item_id}")
+    @locked
+    def remove_pantry_item(item_id: int):
+        pantry_item(item_id)
+        pantry.remove_item_by_id(item_id)
+        return list_pantry()
+
+    # ---------- the phone screens ----------
+
+    if (WEB_DIR / "index.html").exists():
+        app.mount("/", StaticFiles(directory=WEB_DIR, html=True), name="web")
+    else:
+        @app.get("/", include_in_schema=False)
+        def placeholder():
+            return HTMLResponse("<h1>AffordEat server is running</h1>"
+                                "<p>The phone screens come next. The API is at "
+                                "<a href='/api/docs'>/api/docs</a>.</p>")
+
+    return app

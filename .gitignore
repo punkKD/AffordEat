@@ -25,3 +25,6 @@ scans/*
 # local archives and backups
 *.zip
 *.tar
+
+# the web server's access token (python -m server)
+server_token.txt

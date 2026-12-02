@@ -11,7 +11,7 @@ from GUI.components.recipe_badges import RecipeBadgeRow
 from GUI.components.recipe_editor import RecipeEditor
 from GUI.components.recipe_view import RecipeView, clear_layout
 from GUI.styles.apply_theme import apply_theme
-from Pantry.ingredient_name_matcher import IngredientNameMatcher
+from Recipes.recipe_facts import work_out_facts
 
 # filter menus: (label, test on the recipe's facts); the first is "any"
 DIFFICULTY_FILTERS = [("Any difficulty", None), ("Easy only", lambda f: f["level"] <= 1),
@@ -231,31 +231,7 @@ class MyRecipesPage(QWidget):
                 pantry = self._pantry.get_ingredient_names()
             except (sqlite3.Error, OSError):
                 pantry = []
-        dicts = [recipe.to_dict() for recipe in recipes]
-        if self._prices is not None:
-            try:
-                self._prices.apply_to_meals(dicts)
-            except sqlite3.Error:
-                pass
-        facts = {}
-        for recipe, data in zip(recipes, dicts):
-            names = recipe.ingredient_names()
-            at_home = [name for name in names
-                       if any(IngredientNameMatcher.same_ingredient(name, item)
-                              for item in pantry)]
-            to_buy = [item for item in data["ingredients"]
-                      if item["name"] not in at_home]
-            facts[recipe.name.lower()] = {
-                "name": recipe.name.lower(),
-                "level": recipe.difficulty_rating()[0],
-                "minutes": recipe.total_minutes or 0,
-                "spice": recipe.spice_level or 0,
-                "prep": recipe.advance_prep_minutes or 0,
-                "pantry": len(at_home),
-                "cost": round(sum(float(item.get("estimated_price_sgd") or 0)
-                                  for item in to_buy), 2),
-            }
-        return facts
+        return work_out_facts(recipes, pantry, self._prices)
 
     def _fits_me(self, recipe):
         key = recipe.name.lower()

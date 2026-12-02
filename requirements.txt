@@ -3,3 +3,6 @@ openai
 python-dotenv
 pillow
 PySide6
+fastapi
+uvicorn[standard]
+httpx

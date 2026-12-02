@@ -1,0 +1,75 @@
+from datetime import date
+
+from Meals.cooking_difficulty import LEVEL_NAMES
+
+# turns the app's objects into plain dictionaries the phone can read as JSON
+
+
+def _iso(value):
+    return value.isoformat() if isinstance(value, date) else value
+
+
+def meal_json(meal) -> dict:
+    data = meal.to_dict()
+    level, _reasons = meal.difficulty_rating()
+    data["difficulty_level"] = level
+    data["difficulty_label"] = LEVEL_NAMES.get(level, "")
+    return data
+
+
+# a plan with its shopping list ticks: bought is {item name: pantry expiry date or None}
+def plan_json(plan, bought=None, *, plan_id=None, saved_on=None) -> dict:
+    bought = bought or {}
+    request = plan.request
+    items = plan.shopping_list
+    ticked = [item for item in items if item.name in bought]
+    total = round(plan.total_cost(), 2)
+    return {
+        "id": plan_id,
+        "saved": plan_id is not None,
+        "saved_on": saved_on,
+        "meals": [meal_json(meal) for meal in plan.meals],
+        "spare_count": len(plan.spare_meals),
+        "shopping_list": [{**item.to_dict(), "bought": item.name in bought,
+                           "pantry_expiry": _iso(bought.get(item.name))} for item in items],
+        "budget": request.budget,
+        "budget_mode": request.budget_mode,
+        "spending_limit": request.spending_limit,
+        "total": total,
+        "remaining": round(request.budget - total, 2),
+        "within_budget": plan.is_within_budget(),
+        "within_limit": plan.is_within_spending_limit(),
+        "spent": round(sum(item.estimated_price_sgd for item in ticked), 2),
+        "bought_count": len(ticked),
+        "item_count": len(items),
+    }
+
+
+def pantry_item_json(item, today=None) -> dict:
+    today = today or date.today()
+    expiry = item.expiry_date
+    return {
+        "id": item.item_id,
+        "name": item.name,
+        "quantity": item.quantity,
+        "unit": item.unit,
+        "purchase_date": _iso(item.purchase_date),
+        "expiry_date": _iso(expiry),
+        "days_left": (expiry - today).days if expiry else None,
+    }
+
+
+def profile_json(profile) -> dict | None:
+    if profile is None:
+        return None
+    cooking = profile.cooking
+    return {
+        **profile.to_dict(),
+        "diet": profile.describe_diet(),
+        "allergy_text": profile.describe_allergies(),
+        "restriction_text": profile.describe_custom_restrictions(),
+        "appliance_text": cooking.describe_appliances(),
+        "cookware_text": cooking.describe_cookware(),
+        "spice_text": cooking.describe_spice(),
+        "skill_text": cooking.describe_skill(),
+    }
