@@ -24,6 +24,7 @@ class MealFormMixin:
             checkbox.setChecked(True)
         self.status_label.clear()
         self._one_sentence_errors = []
+        self._sync_diet_step()
 
 
     # reusing a past plan: its budget, meals and ingredients, but the diet saved now
@@ -281,7 +282,9 @@ class MealFormMixin:
         self.pantry_checkboxes = []
 
         self._refresh_pantry_checklist()
-        self._add_navigation(layout, "Continue", self._advance_from_ingredients, previous_step=1)
+        # becomes the generate button when the diet comes from the saved profile
+        self.ingredients_next_button = self._add_navigation(
+            layout, "Continue", self._advance_from_ingredients, previous_step=1)
 
 
     def _invalidate_ingredients(self, _text):
@@ -467,16 +470,21 @@ class MealFormMixin:
         if not self._save_new_ingredients(ingredients):
             return
 
-        # Existing navigation
-        self._form_steps.setCurrentIndex(3)
+        # the diet and allergies come from the saved profile, so plan straight away;
+        # the dietary step is only shown when no profile has been saved yet
+        if self._has_saved_profile():
+            self.generate_meal_plan()
+        else:
+            self._form_steps.setCurrentIndex(3)
 
 
     def _build_dietary_step(self):
         page, layout = self._create_step(
             "Any dietary requirements?",
             "Select all that apply. Choose at most one main diet: "
-            "Vegetarian, Vegan or Pescatarian. Your choice is saved for future plans; "
-            "allergies are set under Diet & Allergies in the sidebar.",
+            "Vegetarian, Vegan or Pescatarian. Asked only because no diet is saved yet: "
+            "your choice is saved and used for every plan. Allergies are set under "
+            "Diet & Allergies in the sidebar.",
         )
 
         groups = [
@@ -634,8 +642,25 @@ class MealFormMixin:
 
 
     def _update_progress(self, index):
-        self.step_label.setText(f"Step {index + 1} of 4")
+        total = getattr(self, "_total_steps", 4)
+        self.step_label.setText(f"Step {index + 1} of {total}")
         self.step_progress.setValue(index + 1)
+
+
+    # with a saved profile the form has 3 steps (budget, meals, ingredients) and the
+    # ingredients step plans straight away; without one, a 4th step asks for the diet
+    def _sync_diet_step(self):
+        has_profile = self._has_saved_profile()
+        self._total_steps = 3 if has_profile else 4
+        self.step_progress.setRange(0, self._total_steps)
+        self.ingredients_next_button.setText(
+            self.generate_button.text() if has_profile else "Continue")
+        self._update_progress(self._form_steps.currentIndex())
+
+
+    # the last form step: generating happens from here
+    def _last_step(self):
+        return 2 if self._has_saved_profile() else 3
 
 
     def _show_validation_error(self, message):

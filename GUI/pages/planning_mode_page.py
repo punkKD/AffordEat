@@ -84,6 +84,7 @@ class PlanningModeMixin:
             self.form_subtitle.setText(
                 "Tell us your preferences to create your personalized meal plan.")
             self.generate_button.setText("Generate Meal Plan")
+        self._sync_diet_step()
 
 
     def _choose_one_sentence(self):
@@ -103,7 +104,8 @@ class PlanningModeMixin:
 
         description = QLabel(
             "Include your weekly budget and how many meals you need. "
-            "You can also mention ingredients at home and dietary requirements."
+            "You can also mention ingredients at home. Your diet and allergies "
+            "come from Diet & Allergies, so you don't need to repeat them."
         )
         description.setObjectName("subtitle")
         description.setWordWrap(True)
@@ -111,8 +113,7 @@ class PlanningModeMixin:
 
         self.one_sentence_input = QTextEdit()
         self.one_sentence_input.setPlaceholderText(
-            "For example: I have $40 for 5 dinners, I'm vegetarian, "
-            "and I already have eggs and rice."
+            "For example: I have $40 for 5 dinners and I already have eggs and rice."
         )
         self.one_sentence_input.setMinimumHeight(140)
         layout.addWidget(self.one_sentence_input)
@@ -159,8 +160,7 @@ class PlanningModeMixin:
                     self,
                     "Reuse latest plan?",
                     "A previous meal plan is available. Would you like to reuse "
-                    "its budget, number of meals, ingredients, and dietary "
-                    "requirements?",
+                    "its budget, number of meals and ingredients?",
                     QMessageBox.StandardButton.Yes
                     | QMessageBox.StandardButton.No
                     | QMessageBox.StandardButton.Cancel,
@@ -213,9 +213,11 @@ class PlanningModeMixin:
                 "budget": draft.get("budget"),
                 "number_of_meals": draft.get("number_of_meals"),
                 "ingredients_at_home": draft.get("ingredients_at_home") or [],
-                # a diet in the message wins; otherwise the saved diet is pre-filled
-                "dietary_requirements": (draft.get("dietary_requirements")
-                                         or self._saved_dietary_requirements()),
+                # always the saved diet; a diet in the message is only used to pre-fill
+                # the dietary step when no profile has been saved yet
+                "dietary_requirements": (self._saved_dietary_requirements()
+                                         if self._has_saved_profile()
+                                         else draft.get("dietary_requirements") or []),
             }
             self._fill_form_values(request_values)
         except (TypeError, ValueError) as error:
@@ -240,7 +242,7 @@ class PlanningModeMixin:
             self.status_label.setText(" ".join(messages))
             return
 
-        self._go_to_step(3)
+        self._go_to_step(self._last_step())
         self.generate_meal_plan()
 
 

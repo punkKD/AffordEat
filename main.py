@@ -109,13 +109,12 @@ class SmartGrocerApp:
                                            self.__parser.errors)
         if request is None:
             return
-        # a diet mentioned in the message can replace the saved one, if the user agrees
-        self.__profile_io.offer_diet_update(self.__profiles, self.__profiles.load(),
-                                            request.dietary_requirements)
         self.generate_plan(request)
 
     # no AI: the business rules pick the cheapest saved recipes that fit
     def __plan_from_saved_recipes(self):
+        if not self.__has_profile():
+            return
         recipes = self.__recipes.list()
         if not recipes:
             self.__io.display_error("You have no saved recipes yet. Make a meal plan and "
@@ -137,9 +136,19 @@ class SmartGrocerApp:
             return
         self.__finish_plan(meal_plan)
 
+    # the diet and allergies always come from the saved profile; they are only asked
+    # here if none is saved yet (e.g. the first-run questions were cancelled)
+    def __has_profile(self):
+        if self.__profile_io.ensure_profile(self.__profiles) is not None:
+            return True
+        self.__io.display_error("Please set up your diet and allergies before planning.")
+        return False
+
     # ---------- making the plan ----------
 
     def generate_plan(self, request):
+        if not self.__has_profile():
+            return
         self.__save_to_pantry(request)
         request = self.__add_pantry_items(request)
 

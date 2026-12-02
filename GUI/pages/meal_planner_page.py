@@ -98,13 +98,19 @@ class MealPlannerPage(PlanningModeMixin, MealFormMixin, MealResultsMixin, QWidge
 
         ingredients = self._merge_selected_pantry_ingredients(ingredients)
 
-        try:
-            dietary_requirements = self._get_dietary_requirements()
-        except ValueError as error:
-            self._stack.setCurrentIndex(self.FORM_PAGE)
-            self._go_to_step(3)
-            self._show_validation_error(str(error))
-            return
+        # the diet and allergies come from the saved profile (Diet & Allergies page);
+        # the dietary step is only used when no profile has been saved yet
+        profile = self._saved_profile()
+        if profile is not None:
+            dietary_requirements = profile.dietary_requirements
+        else:
+            try:
+                dietary_requirements = self._get_dietary_requirements()
+            except ValueError as error:
+                self._stack.setCurrentIndex(self.FORM_PAGE)
+                self._go_to_step(3)
+                self._show_validation_error(str(error))
+                return
 
         request = MealPlanRequest(budget, meals, ingredients, dietary_requirements)
         if self._confirm_one_sentence_request:
@@ -124,8 +130,9 @@ class MealPlannerPage(PlanningModeMixin, MealFormMixin, MealResultsMixin, QWidge
                 return
             self._confirm_one_sentence_request = False
 
-        # the diet chosen here becomes the saved diet, used for every later plan too
-        self._remember_dietary_requirements(dietary_requirements)
+        # no profile yet: the diet chosen here starts one, used for every later plan
+        if profile is None:
+            self._remember_dietary_requirements(dietary_requirements)
         self._start_generation(request)
 
 
@@ -141,7 +148,8 @@ class MealPlannerPage(PlanningModeMixin, MealFormMixin, MealResultsMixin, QWidge
             f"Number of meals: {request.number_of_meals}\n"
             f"Ingredients at home: {ingredients}\n"
             f"Dietary requirements: {dietary}\n"
-            f"Allergies: {self._saved_allergies_text()}"
+            f"Allergies: {self._saved_allergies_text()}\n"
+            "(Diet and allergies come from Diet & Allergies in the sidebar.)"
             + (
                 "\n\nNote: " + " ".join(self._one_sentence_errors)
                 if self._one_sentence_errors
@@ -159,6 +167,9 @@ class MealPlannerPage(PlanningModeMixin, MealFormMixin, MealResultsMixin, QWidge
             return self._profile_store.load()
         except sqlite3.Error:
             return None
+
+    def _has_saved_profile(self):
+        return self._saved_profile() is not None
 
     # used to pre-fill the dietary step
     def _saved_dietary_requirements(self):
@@ -190,6 +201,7 @@ class MealPlannerPage(PlanningModeMixin, MealFormMixin, MealResultsMixin, QWidge
             self._plan_from_saved_recipes(request)
             return
         self.generate_button.setEnabled(False)
+        self.ingredients_next_button.setEnabled(False)
         self.status_label.setText("Generating your meal plan. Please wait...")
 
         self._worker = MealPlanWorker(
@@ -222,6 +234,7 @@ class MealPlannerPage(PlanningModeMixin, MealFormMixin, MealResultsMixin, QWidge
 
     def _generation_finished(self):
         self.generate_button.setEnabled(True)
+        self.ingredients_next_button.setEnabled(True)
         self._worker = None
 
 

@@ -430,7 +430,11 @@ class IOManager:
         print(f"  Budget: {budget_text}")
         print(f"  Number of meals: {meals_text}")
         print(f"  Pantry items: {', '.join(ingredients or []) or '(none)'}")
-        print(f"  Dietary requirements: {', '.join(dietary_requirements or []) or '(none)'}")
+        if dietary_requirements is None:
+            print("  Diet & allergies: from your saved profile (menu option 6)")
+        else:
+            print(f"  Dietary requirements: "
+                  f"{', '.join(dietary_requirements or []) or '(none)'}")
         return
 
     # shows the latest saved plan and the inputs used for it (Kah Ding)
@@ -497,7 +501,8 @@ class IOManager:
     # asks for the whole plan in one sentence, for PromptParser (Kah Ding)
     def get_plan_message(self) -> str:
         print("\nDescribe what you need in one message, e.g.")
-        print("  I have $40 for 5 dinners, I'm vegetarian and I already have eggs and rice")
+        print("  I have $40 for 5 dinners and I already have eggs and rice")
+        print("(Your diet and allergies come from your profile, menu option 6.)")
         return self.get_user_input("Your message: ")
 
     # shows what PromptParser understood, asks only for missing fields,
@@ -507,7 +512,7 @@ class IOManager:
             "budget": draft["budget"],
             "number_of_meals": draft["number_of_meals"],
             "ingredients": draft["ingredients_at_home"],
-            "dietary_requirements": draft["dietary_requirements"],
+            "dietary_requirements": None,   # always from the saved profile
         }
         for message in errors.values():   # e.g. "Budget must be at least $5."
             print(message)
@@ -529,7 +534,7 @@ class IOManager:
                 return None
             if answer.lower() in ("y", "yes"):
                 return MealPlanRequest(values["budget"], values["number_of_meals"],
-                                       values["ingredients"], values["dietary_requirements"])
+                                       values["ingredients"], [])
             if answer.lower() not in ("n", "no"):
                 print("Please enter y or n.")
                 continue

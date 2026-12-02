@@ -1,6 +1,5 @@
 import textwrap
 
-from Meals.meal_plan_validator import MealPlanValidator
 from Profile import allergen_catalog, cooking_preferences
 from Profile.cooking_preferences import CookingPreferences
 from Profile.user_profile import UserProfile
@@ -142,33 +141,6 @@ class ProfileIO:
         print(f"  Appliances: {profile.cooking.describe_appliances()}")
         print(f"  Spice: {profile.cooking.describe_spice()}")
         print(f"  Cooking skill: {profile.cooking.describe_skill()}")
-
-    # the parsed message mentioned a diet different from the saved one:
-    # asks whether to save it. Returns the profile to use
-    def offer_diet_update(self, store, profile, dietary_requirements) -> UserProfile | None:
-        if not dietary_requirements:
-            return profile
-        try:
-            MealPlanValidator.validate_dietary_requirements(dietary_requirements)
-        except ValueError:
-            return profile
-        current = profile.dietary_requirements if profile is not None else []
-        if sorted(dietary_requirements) == sorted(current):
-            return profile
-
-        names = ", ".join(MealPlanValidator.DIETARY_OPTIONS.get(code, code)
-                          for code in dietary_requirements)
-        print(f"\nYour message mentions: {names}.")
-        if profile is not None:
-            print(f"Your saved diet is: {profile.describe_diet()}.")
-        if not self.__ask_yes_no("Save this as your diet for every meal plan? (y/n): "):
-            print("Keeping your saved diet.")
-            return profile
-        updated = (profile or UserProfile()).with_dietary_requirements(dietary_requirements)
-        # (keeps the saved allergies and custom restrictions)
-        store.save(updated)
-        print("Saved.")
-        return updated
 
     def __ask_yes_no(self, question) -> bool:
         while True:
