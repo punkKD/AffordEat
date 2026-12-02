@@ -14,6 +14,8 @@ from GUI.pages.my_recipes_page import MyRecipesPage
 from GUI.pages.pantry_page import PantryPage
 from GUI.pages.profile_page import ProfilePage
 from GUI.pages.scan_item_page import ScanItemPage
+from GUI.pages.welcome_page import STEPS as SETUP_STEPS, WelcomePage
+from Profile.user_profile import UserProfile
 from app_context import build_app_context
 
 
@@ -33,6 +35,9 @@ class MainWindow(QMainWindow):
         self.pantry_manager = context.pantry_manager
         self.__profile_store = context.profile_store
         self.__meal_plan_service = context.meal_plan_service
+        self.__appliance_store = context.appliance_store
+        self.__onboarding = False       # first run: the Getting started page is open
+        self.__visited = set()          # setup pages opened during it
 
 
         central = QWidget()
@@ -91,10 +96,16 @@ class MainWindow(QMainWindow):
 
         main_layout.addWidget(sidebar)
 
-        # Main content area
+        # Main content area, with a bar back to Getting started on the first run
+        content = QWidget()
+        content_layout = QVBoxLayout(content)
+        content_layout.setContentsMargins(0, 0, 0, 0)
+        content_layout.setSpacing(0)
+        content_layout.addWidget(self.__build_setup_bar())
         self.stack = QStackedWidget()
         self.stack.setObjectName("contentArea")
-        main_layout.addWidget(self.stack, 1)
+        content_layout.addWidget(self.stack, 1)
+        main_layout.addWidget(content, 1)
 
         # Dashboard page
         dashboard = DashboardPage()
@@ -126,14 +137,18 @@ class MainWindow(QMainWindow):
             self.__profile_store, context.appliance_store, context.appliance_lookup)
         self.__kitchen_page.navigate.connect(self.show_page)
         self.add_page("kitchen", self.__kitchen_page)
+        self.__welcome_page = WelcomePage()
+        self.__welcome_page.navigate.connect(self.show_page)
+        self.__welcome_page.finished.connect(self.__finish_onboarding)
+        self.add_page("welcome", self.__welcome_page)
 
         self.apply_styles()
         self.show_page("dashboard")
 
-        # first launch: open Diet & Allergies with a welcome message
+        # first launch: three Getting started cards (diet, kitchen, pantry)
         if self.__profile_store.load() is None:
-            self.__profile_page.set_first_run(True)
-            self.show_page("profile")
+            self.__onboarding = True
+            self.show_page("welcome")
         else:
             # rule 13: once the window is open, ask once about items that have expired
             QTimer.singleShot(0, self.check_expired_items)
@@ -230,6 +245,57 @@ class MainWindow(QMainWindow):
 
         for name, button in self.nav_buttons.items():
             button.setChecked(name == page_id)
+
+        if self.__onboarding:
+            self.__visited.add(page_id)
+            if page is self.__welcome_page:
+                page.set_done(self.__setup_done())
+        self.setup_bar.setVisible(self.__onboarding and page is not self.__welcome_page)
+
+    # ---------- first run ----------
+
+    def __build_setup_bar(self):
+        self.setup_bar = QFrame()
+        self.setup_bar.setObjectName("setupBar")
+        layout = QHBoxLayout(self.setup_bar)
+        layout.setContentsMargins(24, 10, 24, 10)
+        text = QLabel("Getting started: set this up, then go back for the next step.")
+        text.setObjectName("setupBarText")
+        layout.addWidget(text, 1)
+        back = QPushButton("←  Back to getting started")
+        back.setObjectName("setupBarButton")
+        back.clicked.connect(lambda: self.show_page("welcome"))
+        layout.addWidget(back)
+        self.setup_bar.hide()
+        return self.setup_bar
+
+    # a step is done once its page was opened (no restrictions is a valid answer),
+    # or when it already holds something
+    def __setup_done(self):
+        try:
+            profile = self.__profile_store.load()
+            has_diet = profile is not None and bool(
+                profile.dietary_requirements or profile.allergies
+                or profile.custom_restrictions)
+            has_kitchen = bool(self.__appliance_store.list()) or (
+                profile is not None and bool(profile.cooking.appliances))
+            has_pantry = bool(self.pantry_manager.get_ingredient_names())
+        except Exception:
+            has_diet = has_kitchen = has_pantry = False
+        has_data = {"profile": has_diet, "kitchen": has_kitchen, "my_pantry": has_pantry}
+        return {page: page in self.__visited or has_data[page]
+                for page, *_ in SETUP_STEPS}
+
+    # saves a profile (even an empty one), so Getting started isn't shown again
+    def __finish_onboarding(self):
+        try:
+            if self.__profile_store.load() is None:
+                self.__profile_store.save(UserProfile())
+        except Exception as error:
+            QMessageBox.warning(self, "Setup not saved",
+                                f"Your setup could not be saved: {error}")
+        self.__onboarding = False
+        self.show_page("dashboard")
 
     # "Plan from my recipes" on My Recipes: the planner's form, planning without the AI
     def __plan_from_saved_recipes(self, _page_id=None):

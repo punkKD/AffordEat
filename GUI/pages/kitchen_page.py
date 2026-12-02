@@ -12,6 +12,7 @@ from GUI.components.flow_layout import FlowLayout
 from GUI.components.recipe_badges import icon_pixmap
 from GUI.components.recipe_view import clear_layout
 from GUI.styles.apply_theme import apply_theme
+from GUI.components.loading_panel import APPLIANCE_MESSAGES, LoadingPanel
 from GUI.workers.task_worker import TaskWorker
 from Kitchen import features as feature_list
 from Kitchen.appliance import Appliance
@@ -263,6 +264,8 @@ class KitchenPage(QWidget):
         self.lookup_status.setWordWrap(True)
         self.lookup_status.hide()
         layout.addWidget(self.lookup_status)
+        self.lookup_loading = LoadingPanel()
+        layout.addWidget(self.lookup_loading)
         self.manual_button = QPushButton("Add it anyway and choose its features myself")
         self.manual_button.setObjectName("linkButton")
         self.manual_button.clicked.connect(self._add_manually)
@@ -483,9 +486,11 @@ class KitchenPage(QWidget):
         self._close_choices()
         self._close_review()
         self.look_up_button.setEnabled(False)
-        self._lookup_message(f"Looking up {brand} {model}…" + (
-            " this can take up to a minute." if online or not self._store.find_models(brand, model)
-            else ""))
+        if online or not self._store.find_models(brand, model):
+            self.lookup_status.hide()
+            self.lookup_loading.start(
+                [f"Searching for {brand} {model} online…".replace("  ", " ")]
+                + APPLIANCE_MESSAGES[1:])
         self._worker = TaskWorker(lambda: self._lookup.lookup(kind, brand, model, online=online))
         self._worker.done.connect(self._lookup_done)
         self._worker.failed.connect(self._lookup_failed)
@@ -562,6 +567,7 @@ class KitchenPage(QWidget):
         self.manual_button.show()
 
     def _lookup_finished(self):
+        self.lookup_loading.stop()
         self.look_up_button.setEnabled(True)
         self._worker = None
 

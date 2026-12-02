@@ -55,6 +55,20 @@ QFrame#shoppingItemCard, QFrame#planNotesCard { background: #FFFDF7; border: 2px
 QFrame#mealCardSeparator { background: #EFE3BF; max-height: 1px; }
 QCheckBox#shoppingItemCheck { font-size: 15px; font-weight: 600; spacing: 10px; }
 QCheckBox#shoppingItemCheck::indicator { width: 18px; height: 18px; }
+/* shopping list: ticked items fade out; the basket bar fills up */
+QCheckBox#shoppingItemCheck:checked { color: #9CA3AF; }
+QFrame#shoppingItemCard[done="true"] { background: #F0FAF3; border: 2px solid #BBF7D0; }
+QFrame#basketCard { background: #FBF1D3; border: 0; border-radius: 12px; }
+QLabel#basketValue { color: #1F2937; font-size: 15px; font-weight: 700; background: transparent; }
+QLabel#basketBudget { color: #176B48; font-weight: 600; background: transparent; }
+QLabel#basketBudget[overBudget="true"] { color: #B42318; }
+QProgressBar#basketProgress { background: #FFFDF7; }
+/* loading panel: a moving bar with changing messages */
+QFrame#loadingPanel { background: #ECFDF3; border: 2px solid #BBF7D0; border-radius: 12px; }
+QLabel#loadingMessage { color: #14532D; font-weight: 600; background: transparent; }
+QLabel#loadingTime { color: #6B7280; background: transparent; }
+QProgressBar#loadingBar { background: #D1FAE5; border-radius: 4px; }
+QProgressBar#loadingBar::chunk { background: #22A05A; border-radius: 4px; }
 QTabWidget#mealResultsTabs::pane { background: #FFFDF7; border: 2px solid #EFE3BF; border-radius: 10px; }
 QTabWidget#mealResultsTabs QTabBar::tab { background: #FBF1D3; border: 0; color: #4B5563; margin-right: 4px; padding: 10px 18px; }
 QTabWidget#mealResultsTabs QTabBar::tab:selected { background: #FFFDF7; border-bottom: 2px solid #176B48; color: #176B48; font-weight: 700; }
@@ -88,9 +102,6 @@ QLabel#scanHighlightImage { background: #FBF1D3; border-radius: 12px; color: #6B
 QScrollArea#profileScroll, QWidget#profileContent { background: transparent; }
 QFrame#statusBar { background: #FFFDF7; border-top: 1px solid #EFE3BF; }
 QLabel#savedStatus { color: #176B48; font-weight: 600; }
-QFrame#welcomeBanner { background: #ECFDF3; border: 2px solid #BBF7D0; border-radius: 14px; }
-QLabel#welcomeTitle { color: #14532D; font-size: 18px; font-weight: 700; background: transparent; }
-QLabel#welcomeText { color: #166534; background: transparent; }
 QLabel#groupLabel { color: #4B5563; font-size: 13px; font-weight: 600; margin-top: 4px; }
 QPushButton#choiceChip { background: #FFFFFF; border: 1px solid #D1D5DB; border-radius: 18px; padding: 8px 18px; }
 QPushButton#choiceChip:hover { background: #F0FDF4; border-color: #22A05A; }
@@ -129,11 +140,22 @@ QLabel#ingredientAmount { background: transparent; color: #176B48; font-weight: 
 QLabel#agarAgarTag { background: #DDF4F0; border-radius: 8px; color: #0E6B60; font-size: 12px; font-weight: 600; padding: 2px 8px; }
 QLabel#atHomeTag { background: #DCFCE7; border-radius: 8px; color: #166534; font-size: 12px; font-weight: 600; padding: 2px 8px; }
 QLabel#equipmentChip { background: #FBF1D3; border-radius: 12px; color: #5B4A1F; padding: 5px 12px; }
-QFrame#stepRow { background: #FFFFFF; border: 2px solid #EFE3BF; border-radius: 12px; }
+QFrame#stepRow { background: #F9FAFB; border: 2px solid #E5E7EB; border-radius: 12px; }
 QFrame#stepRow:hover { border: 2px solid #22A05A; }
 QFrame#stepRow[done="true"] { background: #F0FAF3; border: 2px solid #BBF7D0; }
-QLabel#stepNumber { background: #176B48; border-radius: 15px; color: white; font-weight: 700; }
+QLabel#stepNumber { background: #9CA3AF; border-radius: 15px; color: white; font-weight: 700; }
 QLabel#stepNumber[done="true"] { background: #86C9A3; }
 QLabel#stepText { background: transparent; font-size: 15px; }
 QLabel#stepText[done="true"] { color: #9CA3AF; text-decoration: line-through; }
 QLabel#stepProgress { color: #176B48; font-weight: 600; }
+/* first-run Getting started: grey until a step is done, then green */
+QFrame#setupCard { background: #FFFDF7; border: 2px solid #EFE3BF; border-radius: 14px; }
+QFrame#setupCard[done="true"] { background: #F0FAF3; border: 2px solid #BBF7D0; }
+QLabel#setupNumber { background: #9CA3AF; border-radius: 15px; color: white; font-weight: 700; }
+QLabel#setupNumber[done="true"] { background: #22A05A; }
+QLabel#setupStatus { color: #6B7280; font-weight: 600; background: transparent; }
+QLabel#setupStatus[done="true"] { color: #166534; }
+QLabel#setupIcon { color: #176B48; font-size: 26px; background: transparent; }
+QLabel#setupTitle { color: #1F2937; font-size: 18px; font-weight: 700; background: transparent; }
+QLabel#setupText { color: #4B5563; background: transparent; }
+QLabel#setupProgress { color: #176B48; font-weight: 600; }

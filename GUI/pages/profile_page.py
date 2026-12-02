@@ -77,7 +77,6 @@ class ProfilePage(QWidget):
         subtitle.setObjectName("subtitle")
         layout.addWidget(subtitle)
 
-        layout.addWidget(self._build_welcome_banner())
         layout.addWidget(self._build_diet_card())
         layout.addWidget(self._build_allergy_card())
         layout.addWidget(self._build_custom_card())
@@ -104,29 +103,6 @@ class ProfilePage(QWidget):
         text.setWordWrap(True)
         layout.addWidget(text)
         return card, layout
-
-    def _build_welcome_banner(self):
-        self.welcome_banner = QFrame()
-        self.welcome_banner.setObjectName("welcomeBanner")
-        layout = QHBoxLayout(self.welcome_banner)
-        layout.setContentsMargins(20, 16, 20, 16)
-        layout.setSpacing(16)
-        text = QVBoxLayout()
-        heading = QLabel("Welcome to AffordEat!")
-        heading.setObjectName("welcomeTitle")
-        body = QLabel("Tell us what you can't eat. You only need to do this once; "
-                      "every meal plan will respect it, and you can change it here any time.")
-        body.setObjectName("welcomeText")
-        body.setWordWrap(True)
-        text.addWidget(heading)
-        text.addWidget(body)
-        layout.addLayout(text, 1)
-        done = QPushButton("All set, continue")
-        done.setObjectName("greenButton")
-        done.clicked.connect(self._finish_first_run)
-        layout.addWidget(done, alignment=Qt.AlignmentFlag.AlignVCenter)
-        self.welcome_banner.hide()
-        return self.welcome_banner
 
     def _build_diet_card(self):
         card, layout = self._card(
@@ -319,9 +295,6 @@ class ProfilePage(QWidget):
         self._render_custom_restrictions()
         for level, button in self.spice_buttons.items():
             button.setChecked(level == self._profile.cooking.spice_tolerance)
-
-    def set_first_run(self, first_run):
-        self.welcome_banner.setVisible(first_run)
 
     def _pantry_names(self):
         if self._pantry is None:
@@ -598,8 +571,3 @@ class ProfilePage(QWidget):
         if scroll is not None:
             scroll.ensureWidgetVisible(widget, 0, 40)
 
-    def _finish_first_run(self):
-        if self._store.load() is None:
-            self._save(lambda profile: profile, "Saved.")
-        self.set_first_run(False)
-        self.navigate.emit("dashboard")

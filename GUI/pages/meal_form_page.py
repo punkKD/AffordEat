@@ -6,6 +6,7 @@ from PySide6.QtWidgets import (
     QScrollArea, QProgressBar, QMessageBox, QCheckBox, QDialog
 )
 
+from GUI.components.loading_panel import LoadingPanel
 from GUI.dialogs.pantry_item_dialog import PantryItemDialog
 from IO.ingredient_input import parse_ingredients
 from Meals.meal_plan_validator import MealPlanValidator
@@ -93,6 +94,8 @@ class MealFormMixin:
         card_layout.addWidget(self._form_steps)
         layout.addWidget(card)
 
+        self.plan_loading = LoadingPanel()
+        layout.addWidget(self.plan_loading)
         self.status_label = QLabel()
         self.status_label.setWordWrap(True)
         self.status_label.setObjectName("formError")

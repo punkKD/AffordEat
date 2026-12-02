@@ -125,6 +125,28 @@ class MealResultsMixin:
         shopping_header.addWidget(self.shopping_progress_label)
         shopping_layout.addLayout(shopping_header)
 
+        # fills up as items are ticked: what's in the basket, and the budget left
+        self.basket_card = QFrame()
+        self.basket_card.setObjectName("basketCard")
+        basket_layout = QVBoxLayout(self.basket_card)
+        basket_layout.setContentsMargins(16, 12, 16, 12)
+        basket_layout.setSpacing(8)
+        basket_text = QHBoxLayout()
+        self.basket_label = QLabel()
+        self.basket_label.setObjectName("basketValue")
+        basket_text.addWidget(self.basket_label)
+        basket_text.addStretch()
+        self.basket_budget_label = QLabel()
+        self.basket_budget_label.setObjectName("basketBudget")
+        basket_text.addWidget(self.basket_budget_label)
+        basket_layout.addLayout(basket_text)
+        self.basket_progress = QProgressBar()
+        self.basket_progress.setObjectName("basketProgress")
+        self.basket_progress.setRange(0, 100)
+        self.basket_progress.setTextVisible(False)
+        basket_layout.addWidget(self.basket_progress)
+        shopping_layout.addWidget(self.basket_card)
+
         shopping_scroll = QScrollArea()
         shopping_scroll.setWidgetResizable(True)
         shopping_scroll.setFrameShape(QFrame.Shape.NoFrame)
@@ -412,6 +434,9 @@ class MealResultsMixin:
             f"Estimated total: ${total:.2f}"
         )
         self.shopping_checkboxes = []
+        self._shopping_prices = []      # one per checkbox
+        self._shopping_cards = []
+        self.basket_card.setVisible(bool(shopping_items))
 
         if not shopping_items:
             empty_state = QLabel(
@@ -434,6 +459,8 @@ class MealResultsMixin:
             checkbox.setAccessibleDescription(item.product)
             checkbox.toggled.connect(self._update_shopping_progress)
             self.shopping_checkboxes.append(checkbox)
+            self._shopping_prices.append(item.estimated_price_sgd or 0)
+            self._shopping_cards.append(card)
             row_layout.addWidget(checkbox, 1)
 
             product = QLabel(item.product)
@@ -456,6 +483,33 @@ class MealResultsMixin:
         self.shopping_progress_label.setText(
             f"{checked} of {total} items checked"
         )
+        list_total = sum(getattr(self, "_shopping_prices", []))
+        spent = sum(price for box, price in zip(self.shopping_checkboxes, self._shopping_prices)
+                    if box.isChecked())
+        to_buy = max(list_total - spent, 0)
+        self.basket_label.setText(
+            f"In your basket: ${spent:.2f}"
+            + (f"  ·  ${to_buy:.2f} still to buy" if checked < total else "  ·  All bought!"))
+        self.basket_progress.setValue(int(round(spent / list_total * 100)) if list_total else 0)
+
+        plan = self._current_meal_plan
+        budget = self._request_budget or getattr(getattr(plan, "request", None), "budget", 0)
+        left = (budget or 0) - spent
+        self.basket_budget_label.setText(
+            "" if not budget
+            else f"${left:.2f} of your ${budget:.2f} budget left" if left >= 0
+            else f"${-left:.2f} over your ${budget:.2f} budget")
+        self.basket_budget_label.setProperty("overBudget", left < 0)
+        self._restyle(self.basket_budget_label)
+        for box, card in zip(self.shopping_checkboxes, self._shopping_cards):
+            card.setProperty("done", box.isChecked())    # ticked items fade out
+            self._restyle(card)
+
+
+    @staticmethod
+    def _restyle(widget):
+        widget.style().unpolish(widget)
+        widget.style().polish(widget)
 
 
     @staticmethod

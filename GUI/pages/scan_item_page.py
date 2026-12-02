@@ -16,6 +16,7 @@ from PySide6.QtWidgets import (
 )
 
 from GUI.components.detected_items_card import DetectedItemsCard
+from GUI.components.loading_panel import LoadingPanel, SCAN_MESSAGES
 from GUI.components.image_upload_card import ImageUploadCard
 from GUI.components.selected_image_card import SelectedImageCard
 from GUI.styles.apply_theme import apply_theme
@@ -63,6 +64,8 @@ class ScanItemPage(QWidget):
         self.status_label.setObjectName("scanStatusLabel")
         self.status_label.setWordWrap(True)
         layout.addWidget(self.status_label)
+        self.scan_loading = LoadingPanel()
+        layout.addWidget(self.scan_loading)
         
         self.scan_another_button = QPushButton("Scan Another Image")
         self.scan_another_button.setObjectName("greenButton")
@@ -141,7 +144,8 @@ class ScanItemPage(QWidget):
             return
 
         self._clear_results("Scanning image with AI...")
-        self.status_label.setText("Scanning image with AI...")
+        self.status_label.clear()
+        self.scan_loading.start(SCAN_MESSAGES)
         self.selected_image_card.set_status("Scanning...")
         self.upload_button.setEnabled(False)
         self.selected_image_card.change_button.setEnabled(False)
@@ -179,6 +183,7 @@ class ScanItemPage(QWidget):
         self._steps.setCurrentWidget(self.selected_image_card)
 
     def _on_scan_finished(self):
+        self.scan_loading.stop()
         self.upload_button.setEnabled(True)
         self.selected_image_card.change_button.setEnabled(True)
         self.scan_button.setEnabled(bool(self._image_path))

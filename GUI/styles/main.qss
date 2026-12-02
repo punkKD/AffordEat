@@ -66,6 +66,34 @@ QPushButton#greenButton:hover {
     background-color: #216E34;
 }
 /* Pastel-yellow page behind every card */
+QFrame#setupBar {
+    background-color: #ECFDF3;
+    border-bottom: 2px solid #BBF7D0;
+}
+
+QFrame#setupBar QLabel, QFrame#setupBar QPushButton {
+    font-family: "Segoe UI";
+    font-size: 14px;
+}
+
+QLabel#setupBarText {
+    color: #14532D;
+    font-weight: 600;
+}
+
+QPushButton#setupBarButton {
+    background-color: #176B48;
+    color: white;
+    border: 0;
+    border-radius: 8px;
+    padding: 8px 14px;
+    font-weight: 600;
+}
+
+QPushButton#setupBarButton:hover {
+    background-color: #125638;
+}
+
 QStackedWidget#contentArea {
     background-color: #FFF6D9;
 }

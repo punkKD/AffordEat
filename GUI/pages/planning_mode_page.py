@@ -6,6 +6,7 @@ from PySide6.QtWidgets import (
     QMessageBox, QTextEdit
 )
 
+from GUI.components.loading_panel import LoadingPanel, READ_REQUEST_MESSAGES
 from GUI.workers.prompt_parser_worker import PromptParserWorker
 from GUI.components.app_message_box import AppMessageBox
 
@@ -167,6 +168,8 @@ class PlanningModeMixin:
         self.one_sentence_status.setObjectName("formError")
         self.one_sentence_status.setWordWrap(True)
         layout.addWidget(self.one_sentence_status)
+        self.read_loading = LoadingPanel()
+        layout.addWidget(self.read_loading)
 
         navigation = QHBoxLayout()
         back_button = QPushButton("Back")
@@ -243,7 +246,8 @@ class PlanningModeMixin:
             return
 
         self.parse_message_button.setEnabled(False)
-        self.one_sentence_status.setText("Reading your request...")
+        self.one_sentence_status.clear()
+        self.read_loading.start(READ_REQUEST_MESSAGES)
         self._parser_worker = PromptParserWorker(self._prompt_parser, message)
         self._parser_worker.parsed.connect(self._handle_parsed_message)
         self._parser_worker.failed.connect(self._handle_parse_error)
@@ -303,6 +307,7 @@ class PlanningModeMixin:
 
 
     def _parsing_finished(self):
+        self.read_loading.stop()
         self.parse_message_button.setEnabled(True)
         self._parser_worker = None
 

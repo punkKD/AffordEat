@@ -7,6 +7,7 @@ from PySide6.QtWidgets import (
     QMessageBox
 )
 from GUI.components.app_message_box import AppMessageBox
+from GUI.components.loading_panel import MEAL_PLAN_MESSAGES
 from GUI.workers.meal_plan_worker import MealPlanWorker
 from Meals.meal_plan_request import MealPlanRequest
 from Meals.meal_plan_validator import MealPlanValidator
@@ -203,7 +204,8 @@ class MealPlannerPage(PlanningModeMixin, MealFormMixin, MealResultsMixin, QWidge
             return
         self.generate_button.setEnabled(False)
         self.ingredients_next_button.setEnabled(False)
-        self.status_label.setText("Generating your meal plan. Please wait...")
+        self.status_label.clear()
+        self.plan_loading.start(MEAL_PLAN_MESSAGES)
 
         self._worker = MealPlanWorker(
             self._meal_plan_service,
@@ -234,6 +236,7 @@ class MealPlannerPage(PlanningModeMixin, MealFormMixin, MealResultsMixin, QWidge
 
 
     def _generation_finished(self):
+        self.plan_loading.stop()
         self.generate_button.setEnabled(True)
         self.ingredients_next_button.setEnabled(True)
         self._worker = None
