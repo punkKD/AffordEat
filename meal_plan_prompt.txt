@@ -47,7 +47,11 @@ List EVERY ingredient each meal needs, including ones already at home.
 Ingredient names: lowercase, simple and generic, e.g. "rice", "eggs", "chicken breast".
 Do not put the store, price, brand or quantity in the name.
 quantity and unit: how much of the ingredient the recipe uses for the servings, e.g.
-150 and "g", 2 and "" (for 2 eggs), 1 and "tbsp". quantity is a number.
+150 and "g", 2 and "pcs" (for 2 eggs), 1 and "tbsp". quantity is a number.
+Use "pcs" for whole things you count: eggs, chicken thighs or drumsticks, carrots,
+onions, tomatoes, potatoes, blocks of tofu. Use "g" or "ml" for small or loose things you
+would not count one by one (green beans, spinach, herbs, minced meat, rice, sauces).
+A count may be a half (0.5 pcs = half a carrot), but never less: use grams instead.
 agar_agar: true when the amount does not need to be exact and a beginner can eyeball it
 to taste (e.g. garlic, spring onion, soy sauce, chilli, oil, salt, pepper); false for
 amounts that matter (e.g. rice and water, flour, baking powder, meat for the servings).

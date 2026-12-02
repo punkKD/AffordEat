@@ -10,6 +10,7 @@ from GUI.components.loading_panel import LoadingPanel
 from GUI.dialogs.pantry_item_dialog import PantryItemDialog
 from IO.ingredient_input import parse_ingredients
 from Meals.meal_plan_validator import MealPlanValidator
+from Meals.servings import format_amount
 from Pantry.ingredient_name_matcher import IngredientNameMatcher
 
 
@@ -362,15 +363,14 @@ class MealFormMixin:
             return
 
         for item in items:
-            quantity = f"{item.quantity:g}"
-            unit = f" {item.unit}" if item.unit else ""
+            amount = format_amount(item.quantity, item.unit)
             expiry = (
                 item.expiry_date.isoformat()
                 if item.expiry_date
                 else "No expiry date"
             )
             checkbox = QCheckBox(
-                f"{item.name.title()} ({quantity}{unit}) - {expiry}"
+                f"{item.name.title()} ({amount}) - {expiry}"
             )
             checkbox.setObjectName("pantryIngredientCheck")
             checkbox.setChecked(

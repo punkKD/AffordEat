@@ -1,0 +1,175 @@
+import sqlite3
+from contextlib import closing
+from dataclasses import dataclass
+from datetime import datetime
+
+from Pantry.ingredient_name_matcher import IngredientNameMatcher
+
+DEFAULT_USER = 1     # single-user for now, like Kitchen/appliance_store.py
+
+# the supermarket chains offered first; any other name can be typed in
+STORES = ["FairPrice", "Sheng Siong", "Giant", "Cold Storage", "Don Don Donki", "Prime"]
+CHANNELS = {"in_store": "In store", "online": "Online"}
+
+MAX_PRICE = 500.0    # anything above this for one grocery item is surely a typo
+
+
+def _now():
+    return datetime.now().astimezone().isoformat(timespec="seconds")
+
+
+def ingredient_key(name):
+    return IngredientNameMatcher.normalise(name or "")
+
+
+@dataclass(frozen=True)
+class PriceReport:
+    ingredient: str
+    product: str
+    price: float
+    store: str
+    channel: str              # "in_store" or "online"
+    pack_size: str = ""       # e.g. "5 kg"; optional
+    on_promotion: bool = False
+    reported_at: str = ""
+
+    @property
+    def where(self):
+        return f"{self.store}, {CHANNELS.get(self.channel, self.channel).lower()}"
+
+
+# prices the user corrected themselves. The AI's prices are estimates, so the user's
+# own price is used first in every plan (apply_to_meals).
+#   stores          supermarket chains (a branch and location can be added later)
+#   price_reports   every price the user entered: kept, so they can be shared later
+#   user_prices     the report each user currently uses for each ingredient
+# Phase 2 (a shared server) will publish the median of many users' reports
+class PriceStore:
+    STORES = "stores"
+    REPORTS = "price_reports"
+    CURRENT = "user_prices"
+
+    def __init__(self, db_name: str):
+        self.__db_path = f"{db_name}.db"
+        with self.__connect() as connection, connection:
+            connection.executescript(f"""
+                CREATE TABLE IF NOT EXISTS {self.STORES} (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    chain TEXT NOT NULL COLLATE NOCASE,
+                    branch TEXT NOT NULL DEFAULT '' COLLATE NOCASE,
+                    latitude REAL,
+                    longitude REAL,
+                    UNIQUE (chain, branch)
+                );
+                CREATE TABLE IF NOT EXISTS {self.REPORTS} (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    user_id INTEGER NOT NULL DEFAULT {DEFAULT_USER},
+                    ingredient_key TEXT NOT NULL,
+                    ingredient TEXT NOT NULL,
+                    product TEXT NOT NULL DEFAULT '',
+                    pack_size TEXT NOT NULL DEFAULT '',
+                    store_id INTEGER NOT NULL REFERENCES {self.STORES}(id),
+                    channel TEXT NOT NULL CHECK (channel IN ('in_store', 'online')),
+                    price REAL NOT NULL CHECK (price > 0),
+                    on_promotion INTEGER NOT NULL DEFAULT 0,
+                    reported_at TEXT NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS {self.CURRENT} (
+                    user_id INTEGER NOT NULL DEFAULT {DEFAULT_USER},
+                    ingredient_key TEXT NOT NULL,
+                    report_id INTEGER NOT NULL
+                        REFERENCES {self.REPORTS}(id) ON DELETE CASCADE,
+                    PRIMARY KEY (user_id, ingredient_key)
+                );
+            """)
+            connection.executemany(f"INSERT OR IGNORE INTO {self.STORES} (chain) VALUES (?)",
+                                   [(store,) for store in STORES])
+
+    def __connect(self):
+        connection = sqlite3.connect(self.__db_path)
+        connection.execute("PRAGMA foreign_keys = ON")
+        return closing(connection)
+
+    # every chain known so far: the usual ones first, then ones the user typed
+    def stores(self) -> list[str]:
+        with self.__connect() as connection:
+            rows = connection.execute(
+                f"SELECT DISTINCT chain FROM {self.STORES} ORDER BY id").fetchall()
+        return [row[0] for row in rows]
+
+    # saves a corrected price and makes it the one this user's plans use
+    def report(self, ingredient, product, price, store, channel, *, pack_size="",
+               on_promotion=False, user_id=DEFAULT_USER) -> PriceReport:
+        ingredient = " ".join(str(ingredient or "").split())
+        store = " ".join(str(store or "").split())
+        key = ingredient_key(ingredient)
+        if not key:
+            raise ValueError("Which ingredient is this price for?")
+        if isinstance(price, bool) or not isinstance(price, (int, float)) \
+                or not 0 < price <= MAX_PRICE:
+            raise ValueError(f"Enter a price between $0.01 and ${MAX_PRICE:.0f}.")
+        if not store:
+            raise ValueError("Choose the store you bought it from.")
+        if channel not in CHANNELS:
+            raise ValueError("Choose in store or online.")
+        reported_at = _now()
+        with self.__connect() as connection, connection:
+            connection.execute(f"INSERT OR IGNORE INTO {self.STORES} (chain) VALUES (?)",
+                               (store,))
+            store_id = connection.execute(
+                f"SELECT id FROM {self.STORES} WHERE chain = ? AND branch = ''",
+                (store,)).fetchone()[0]
+            report_id = connection.execute(
+                f"""INSERT INTO {self.REPORTS} (user_id, ingredient_key, ingredient, product,
+                        pack_size, store_id, channel, price, on_promotion, reported_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (user_id, key, ingredient, " ".join(str(product or "").split()),
+                 " ".join(str(pack_size or "").split()), store_id, channel,
+                 round(float(price), 2), int(bool(on_promotion)), reported_at)).lastrowid
+            connection.execute(
+                f"""INSERT INTO {self.CURRENT} (user_id, ingredient_key, report_id)
+                    VALUES (?, ?, ?)
+                    ON CONFLICT(user_id, ingredient_key) DO UPDATE
+                    SET report_id = excluded.report_id""", (user_id, key, report_id))
+        return self.my_price(ingredient, user_id=user_id)
+
+    # the price this user's plans use for an ingredient, or None (the AI's estimate)
+    def my_price(self, ingredient, *, user_id=DEFAULT_USER) -> PriceReport | None:
+        return self.my_prices(user_id=user_id).get(ingredient_key(ingredient))
+
+    def my_prices(self, *, user_id=DEFAULT_USER) -> dict[str, PriceReport]:
+        with self.__connect() as connection:
+            rows = connection.execute(
+                f"""SELECT r.ingredient_key, r.ingredient, r.product, r.price, s.chain,
+                           r.channel, r.pack_size, r.on_promotion, r.reported_at
+                    FROM {self.CURRENT} c
+                    JOIN {self.REPORTS} r ON r.id = c.report_id
+                    JOIN {self.STORES} s ON s.id = r.store_id
+                    WHERE c.user_id = ?""", (user_id,)).fetchall()
+        return {row[0]: PriceReport(*row[1:7], bool(row[7]), row[8]) for row in rows}
+
+    # back to the AI's estimate; the report itself is kept in the history
+    def reset(self, ingredient, *, user_id=DEFAULT_USER) -> bool:
+        with self.__connect() as connection, connection:
+            cursor = connection.execute(
+                f"DELETE FROM {self.CURRENT} WHERE user_id = ? AND ingredient_key = ?",
+                (user_id, ingredient_key(ingredient)))
+        return cursor.rowcount > 0
+
+    # swaps in the user's own product and price for every ingredient they corrected,
+    # in the AI's reply (meal dicts), before the budget rules run. Returns how many
+    def apply_to_meals(self, meals, *, user_id=DEFAULT_USER) -> int:
+        prices = self.my_prices(user_id=user_id)
+        if not prices:
+            return 0
+        changed = 0
+        for meal in meals:
+            for ingredient in meal.get("ingredients") or []:
+                report = prices.get(ingredient_key(ingredient.get("name")))
+                if report is None:
+                    continue
+                ingredient["estimated_price_sgd"] = report.price
+                if report.product:
+                    ingredient["product"] = report.product
+                changed += 1
+        return changed

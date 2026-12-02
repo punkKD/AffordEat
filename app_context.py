@@ -29,6 +29,7 @@ from Logic.spice_rule import SpiceRule
 from Logic.variety_rule import VarietyRule
 from meal_plan_service import MealPlanService
 from Pantry.pantry_manager import PantryManager
+from Prices.price_store import PriceStore
 from Kitchen.appliance_lookup import ApplianceLookup
 from Kitchen.appliance_store import ApplianceStore
 from Profile.profile_store import ProfileStore
@@ -69,6 +70,7 @@ class AppContext:
     profile_store: ProfileStore
     recipe_store: RecipeStore
     appliance_store: ApplianceStore
+    price_store: PriceStore
     appliance_lookup: ApplianceLookup
     logic_manager: LogicManager
     meal_swapper: MealSwapper
@@ -120,6 +122,7 @@ def build_app_context(paths: AppPaths | None = None, env=None) -> AppContext:
     profile_store = ProfileStore(db_name)
     recipe_store = RecipeStore(db_name)
     appliance_store = ApplianceStore(db_name)
+    price_store = PriceStore(db_name)
 
     config = load_provider_config(paths.provider_config)
     planners = build_text_providers(config.get("meal_planner", []), env)
@@ -141,12 +144,14 @@ def build_app_context(paths: AppPaths | None = None, env=None) -> AppContext:
         profile_store=profile_store,
         recipe_store=recipe_store,
         appliance_store=appliance_store,
+        price_store=price_store,
         appliance_lookup=ApplianceLookup(
             appliance_store, ProviderChain(lookups).get_response if lookups else None),
         logic_manager=logic_manager,
         meal_swapper=MealSwapper(logic_manager),
         meal_plan_service=MealPlanService(ai_manager, logic_manager, data_manager,
-                                          profile_store, recipe_store, appliance_store),
+                                          profile_store, recipe_store, appliance_store,
+                                          price_store),
         prompt_parser=prompt_parser,
         scanner=IngredientImageScanner(vision) if vision else None,
         annotator=ImageAnnotator(str(paths.scan_dir / "detected")),

@@ -17,6 +17,7 @@ from GUI.pages.scan_item_page import ScanItemPage
 from GUI.pages.welcome_page import STEPS as SETUP_STEPS, WelcomePage
 from Profile.user_profile import UserProfile
 from app_context import build_app_context
+from Meals.servings import format_amount
 
 
 class MainWindow(QMainWindow):
@@ -121,6 +122,7 @@ class MainWindow(QMainWindow):
             context.meal_swapper,
             profile_store=self.__profile_store,
             recipe_store=context.recipe_store,
+            price_store=context.price_store,
         )
         self.__pantry_page = PantryPage(self.pantry_manager)
         self.__scan_item_page = ScanItemPage(
@@ -162,7 +164,7 @@ class MainWindow(QMainWindow):
         except Exception:
             return
         for item in expired:
-            quantity = f"{item.quantity:g} {item.unit}".strip()
+            quantity = format_amount(item.quantity, item.unit)
             answer = AppMessageBox.question(
                 self, "Expired pantry item",
                 f"{item.name.title()} ({quantity}) expired on "

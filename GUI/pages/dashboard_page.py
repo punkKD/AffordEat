@@ -8,6 +8,7 @@ from PySide6.QtWidgets import (QFrame, QHBoxLayout, QLabel, QPushButton, QScroll
 from GUI.components.budget_ring import BudgetRing, budget_state
 from GUI.components.recipe_view import clear_layout
 from GUI.styles.apply_theme import apply_theme
+from Meals.servings import format_amount
 from Pantry.ingredient_name_matcher import IngredientNameMatcher
 
 EXPIRING_WITHIN_DAYS = 7      # same window the planner uses to put these first
@@ -248,7 +249,7 @@ class DashboardPage(QWidget):
         name.setObjectName("expiringName")
         name.setWordWrap(True)
         layout.addWidget(name)
-        quantity = QLabel(f"{item.quantity:g} {item.unit}".strip())
+        quantity = QLabel(format_amount(item.quantity, item.unit))
         quantity.setObjectName("expiringQuantity")
         layout.addWidget(quantity)
 

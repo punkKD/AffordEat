@@ -24,13 +24,15 @@ def describe_allergy(allergy: str) -> str:
 # apply the saved diet and allergies, ask the AI, then apply the business rules
 class MealPlanService:
     def __init__(self, ai_manager, logic_manager: LogicManager, data_manager: DataManager,
-                 profile_store=None, recipe_store=None, appliance_store=None):
+                 profile_store=None, recipe_store=None, appliance_store=None,
+                 price_store=None):
         self.__ai_manager = ai_manager
         self.__logic_manager = logic_manager
         self.__data_manager = data_manager
         self.__profile_store = profile_store
         self.__recipe_store = recipe_store   # keeps every generated recipe (RecipeStore)
         self.__appliance_store = appliance_store   # My Kitchen (ApplianceStore)
+        self.__price_store = price_store   # prices the user corrected (PriceStore)
 
     # persist=False lets the caller save later, e.g. after the user swaps meals
     # on_switch(failed, next) is passed to the AI manager: called when a provider fails
@@ -59,10 +61,9 @@ class MealPlanService:
             },
             on_switch=on_switch,
         )
-        meal_plan = self.__logic_manager.build_final_meal_plan(
-            ai_result.get("meals", []),
-            request,
-        )
+        meals = ai_result.get("meals", [])
+        self.__use_my_prices(meals)
+        meal_plan = self.__logic_manager.build_final_meal_plan(meals, request)
         if not meal_plan.meals:
             raise RuntimeError("No suitable meals were found. Please try again, or check "
                                "your diet, allergies and cooking preferences.")
@@ -94,14 +95,20 @@ class MealPlanService:
             request = self.__appliance_store.apply_to(request)
         if not recipes:
             raise RuntimeError("You have no saved recipes yet. Save some from a meal plan first.")
-        meal_plan = self.__logic_manager.build_final_meal_plan(
-            [recipe.to_dict() for recipe in recipes], request)
+        meals = [recipe.to_dict() for recipe in recipes]
+        self.__use_my_prices(meals)
+        meal_plan = self.__logic_manager.build_final_meal_plan(meals, request)
         if not meal_plan.meals:
             raise RuntimeError("None of your saved recipes fit your diet, allergies and "
                                "cooking preferences.")
         if persist:
             self.save_plan(meal_plan)
         return meal_plan
+
+    # the user's own prices replace the AI's estimates before the budget is checked
+    def __use_my_prices(self, meals):
+        if self.__price_store is not None:
+            self.__price_store.apply_to_meals(meals)
 
     # saves to the meal plan history and links the plan to its recipes
     def save_plan(self, meal_plan: MealPlan) -> None:

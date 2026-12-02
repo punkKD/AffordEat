@@ -9,6 +9,10 @@ from PySide6.QtWidgets import (
 from GUI.components.app_message_box import AppMessageBox
 from GUI.components.recipe_badges import RecipeBadgeRow
 from GUI.components.recipe_view import RecipeView
+from GUI.dialogs.price_dialog import PriceDialog
+from Meals.grocery_item import GroceryItem
+from Meals.meal import Meal
+from Meals.meal_plan import MealPlan
 from Meals.meal_plan_notes import get_plan_notes
 
 
@@ -478,6 +482,14 @@ class MealResultsMixin:
             product.setWordWrap(True)
             row_layout.addWidget(product, 2)
 
+            mine = self._my_price(item.name)
+            if mine is not None:
+                tag = QLabel("Your price")
+                tag.setObjectName("myPriceTag")
+                tag.setToolTip(f"You set this price: {mine.where}"
+                               + (", on promotion" if mine.on_promotion else ""))
+                row_layout.addWidget(tag)
+
             pantry_tag = QLabel("✓ In pantry")
             pantry_tag.setObjectName("atHomeTag")
             pantry_tag.setVisible(checkbox.isChecked())
@@ -487,10 +499,64 @@ class MealResultsMixin:
             price = QLabel(f"${item.estimated_price_sgd:.2f}")
             price.setObjectName("ingredientPrice")
             row_layout.addWidget(price)
+            if self._price_store is not None and not getattr(self, "_mock_mode_active", False):
+                edit = QPushButton("✎")
+                edit.setObjectName("editPriceButton")
+                edit.setToolTip("Wrong price? Correct it: your price is used in every plan")
+                edit.clicked.connect(lambda _checked=False, chosen=item: self._edit_price(chosen))
+                row_layout.addWidget(edit)
             self.shopping_list_layout.addWidget(card)
 
         self.shopping_list_layout.addStretch()
         self._update_shopping_progress()
+
+
+    # ---------- prices the user corrected ----------
+
+    def _my_price(self, name):
+        if self._price_store is None:
+            return None
+        try:
+            return self._price_store.my_price(name)
+        except sqlite3.Error:
+            return None
+
+
+    def _edit_price(self, item):
+        dialog = PriceDialog(self._price_store, item.name, item.product,
+                             item.estimated_price_sgd, self)
+        if not dialog.exec():
+            return
+        if dialog.saved is not None:
+            self._reprice_current_plan()
+            self.save_status_label.setText(
+                f"Saved: {item.name.title()} at ${dialog.saved.price:.2f} "
+                f"({dialog.saved.where}). Every plan uses your price from now on.")
+        elif dialog.reset:
+            self.save_status_label.setText(
+                f"{item.name.title()} goes back to the AI's estimate from your next plan.")
+            self._render_current_plan()
+
+
+    # the open plan, with the user's prices put in, so totals and the budget update now
+    def _reprice_current_plan(self):
+        plan = self._current_meal_plan
+        if plan is None or self._price_store is None:
+            return
+
+        def repriced(meals):
+            dicts = [meal.to_dict() for meal in meals]
+            self._price_store.apply_to_meals(dicts)
+            return [Meal.from_dict(meal) for meal in dicts]
+
+        shopping = [{"ingredients": [item.to_dict() for item in plan.shopping_list]}]
+        self._price_store.apply_to_meals(shopping)
+        self._current_meal_plan = MealPlan(
+            repriced(plan.meals),
+            [GroceryItem(entry["name"], entry["product"], entry["estimated_price_sgd"])
+             for entry in shopping[0]["ingredients"]],
+            plan.request, repriced(plan.spare_meals))
+        self._render_current_plan()
 
 
     # ticked: one pack goes into the pantry now; unticked (a mis-tap): it comes out again
@@ -555,6 +621,7 @@ class MealResultsMixin:
             item = layout.takeAt(0)
             widget = item.widget()
             if widget:
+                widget.hide()          # gone now, even before Qt deletes it
                 widget.deleteLater()
 
 

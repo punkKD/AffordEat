@@ -42,12 +42,10 @@ class Ingredient:
     def agar_agar(self):
         return self.__agar_agar
 
-    # e.g. "150 g", "2", "1 tbsp", or "" when the amount is unknown
+    # e.g. "150 g", "2 pcs", "½ pc", "1½ tbsp", or "" when the amount is unknown
     def amount_text(self):
-        if self.__quantity is None:
-            return ""
-        number = f"{self.__quantity:g}"
-        return f"{number} {self.__unit}".strip()
+        from Meals.servings import scaled_amount
+        return scaled_amount(self.__quantity, self.__unit)
 
     # turns the ingredient into a dictionary, e.g. for saving to the history file
     def to_dict(self):

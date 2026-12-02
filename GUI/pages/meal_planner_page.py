@@ -38,6 +38,7 @@ class MealPlannerPage(PlanningModeMixin, MealFormMixin, MealResultsMixin, QWidge
         meal_swapper=None,
         profile_store=None,
         recipe_store=None,
+        price_store=None,
     ):
         super().__init__()
         self._meal_plan_service = meal_plan_service
@@ -47,6 +48,7 @@ class MealPlannerPage(PlanningModeMixin, MealFormMixin, MealResultsMixin, QWidge
         self._meal_swapper = meal_swapper
         self._profile_store = profile_store   # saved diet and allergies
         self._recipe_store = recipe_store     # My Recipes
+        self._price_store = price_store       # prices the user corrected
         self._use_saved_recipes = False       # plan from My Recipes instead of the AI
         self._worker = None
         self._parser_worker = None

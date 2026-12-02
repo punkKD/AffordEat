@@ -132,9 +132,10 @@ class MealRecipeTests(unittest.TestCase):
         self.assertNotIn("agar_agar", plain.to_dict()["ingredients"][0])
 
     def test_ingredient_amount_text(self):
-        self.assertEqual(Ingredient("eggs", "", 2.0, quantity=2.0).amount_text(), "2")
+        self.assertEqual(Ingredient("eggs", "", 2.0, quantity=2.0).amount_text(), "2 pcs")
+        self.assertEqual(Ingredient("carrot", "", 1.0, quantity=0.5).amount_text(), "½ pc")
         self.assertEqual(Ingredient("oil", "", 2.0, quantity=1.5, unit="tbsp").amount_text(),
-                         "1.5 tbsp")
+                         "1½ tbsp")
         self.assertEqual(Ingredient("salt", "", 1.0).amount_text(), "")
 
 

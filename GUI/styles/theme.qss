@@ -189,3 +189,8 @@ QLabel#budgetRingStatus[state="ok"] { color: #166534; }
 QLabel#budgetRingStatus[state="near"] { color: #92400E; }
 QLabel#budgetRingStatus[state="over"] { color: #B42318; }
 QLabel#budgetRingDetail { background: transparent; color: #4B5563; }
+QPushButton#choiceChip[invalid="true"] { border: 2px solid #DC2626; background: #FEF2F2; }
+/* prices the user corrected */
+QLabel#myPriceTag { background: #E0F2FE; border-radius: 8px; color: #075985; font-size: 12px; font-weight: 600; padding: 2px 8px; }
+QPushButton#editPriceButton { background: transparent; border: 0; color: #176B48; padding: 2px 4px; }
+QPushButton#editPriceButton:hover { color: #125638; text-decoration: underline; }

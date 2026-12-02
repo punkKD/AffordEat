@@ -7,6 +7,8 @@ import math
 MIN_SERVINGS = 1
 MAX_SERVINGS = 12
 
+# things you count: shown as "1 pc", "½ pc", "3 pcs", never "0.5"
+COUNT_UNITS = {"", "pc", "pcs", "piece", "pieces"}
 # amounts you don't measure, so they never scale
 UNSCALED_UNITS = {"pinch", "pinches", "dash", "dashes", "to taste", "sprig", "sprigs"}
 # spoon and cup amounts are shown as kitchen fractions
@@ -23,24 +25,32 @@ def scale_factor(original_servings, servings):
     return servings / original
 
 
-# e.g. scaled_amount(100, "g", 2) -> "200 g"; "" when the amount is unknown
-def scaled_amount(quantity, unit, factor) -> str:
+# e.g. scaled_amount(100, "g", 2) -> "200 g", scaled_amount(0.5, "", 1) -> "½ pc";
+# "" when the amount is unknown. factor 1 just formats the recipe's own amount
+def scaled_amount(quantity, unit, factor=1) -> str:
     unit = (unit or "").strip()
     if quantity is None:
         return ""
-    if factor == 1 or unit.lower() in UNSCALED_UNITS:
-        return _join(f"{quantity:g}", unit)
-    amount = quantity * factor
     lowered = unit.lower()
+    if lowered in UNSCALED_UNITS:
+        return _join(format_number(quantity), unit)
+    amount = quantity * factor
     if lowered in SPOON_UNITS:
         return _join(_fraction(amount), unit)
     if lowered in MEASURED_UNITS:
-        return _join(f"{_round_measure(amount, lowered):g}", unit)
+        return _join(format_number(_round_measure(amount, lowered) if factor != 1
+                                   else amount), unit)
     # things you count (2 eggs, 1 onion): no 1.5 eggs. Halves stay only when the
     # recipe already used part of one (½ onion)
-    if float(quantity).is_integer():
-        return _join(f"{math.ceil(amount - 1e-9):g}", unit)
-    return _join(_fraction(math.ceil(amount * 2 - 1e-9) / 2), unit)
+    if factor == 1:
+        count = quantity
+    elif float(quantity).is_integer():
+        count = math.ceil(amount - 1e-9)
+    else:
+        count = math.ceil(amount * 2 - 1e-9) / 2
+    if lowered in COUNT_UNITS:
+        unit = "pc" if count <= 1 else "pcs"
+    return _join(_fraction(count), unit)
 
 
 def _round_measure(amount, unit):
@@ -51,6 +61,19 @@ def _round_measure(amount, unit):
     if amount < 100:
         return round(amount)
     return round(amount / 5) * 5          # 233 g -> 235 g
+
+
+# any amount, e.g. a pantry quantity: "1½" for 1.5, but "0.3" stays as it is, since
+# rounding it to a fraction would change the amount
+def format_number(amount) -> str:
+    if abs(amount * 4 - round(amount * 4)) < 1e-9 and amount > 0:
+        return _fraction(amount)
+    return f"{round(amount, 2):g}"
+
+
+# an amount with its unit, as recipes show it: "½ kg", "2 pcs", "1½ tbsp"
+def format_amount(quantity, unit) -> str:
+    return scaled_amount(quantity, unit, 1)
 
 
 def _fraction(amount):

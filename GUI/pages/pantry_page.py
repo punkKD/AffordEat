@@ -20,6 +20,7 @@ from PySide6.QtWidgets import (
 
 from GUI.dialogs.pantry_item_dialog import PantryItemDialog
 from GUI.styles.apply_theme import apply_theme
+from Meals.servings import format_number
 from Pantry.ingredient_name_matcher import IngredientNameMatcher
 
 
@@ -153,7 +154,7 @@ class PantryPage(QWidget):
         self.table.setRowCount(len(items))
 
         for row, item in enumerate(items):
-            quantity = f"{item.quantity:g}"
+            quantity = format_number(item.quantity)
             values = (
                 item.name.title(),
                 quantity,
