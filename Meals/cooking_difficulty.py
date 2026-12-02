@@ -12,7 +12,9 @@ LEVEL_DESCRIPTIONS = {
     3: "For confident cooks: precise temperatures or tricky preparation.",
 }
 
-# (words that identify it, level, why it is that hard for a beginner)
+# (words that identify it, level, why it is that hard for a beginner).
+# The steps are searched too, so each phrase must only mean the technique:
+# "reduce the sauce", not "reduce" (which also matches "reduce the heat")
 TECHNIQUES = (
     # --- 1: easy ---
     (("boil", "simmer"), 1, "Boiling and simmering only need a pot and a timer."),
@@ -34,9 +36,11 @@ TECHNIQUES = (
      "Shallow-frying means managing hot oil and flipping without breaking."),
     (("braise", "stew"), 2, "Braising needs heat control over a long cook."),
     (("poach",), 2, "Poaching needs a gentle, steady temperature."),
-    (("reduce", "deglaze", "caramelise", "caramelize"), 2,
+    (("reduce the sauce", "reduce the liquid", "reduce until", "reduce by", "deglaze",
+      "caramelise", "caramelize"), 2,
      "Reducing and caramelising need watching so nothing burns."),
-    (("roux", "thicken"), 2, "Thickening sauces can turn lumpy without practice."),
+    (("roux", "thicken with flour"), 2,
+     "Thickening sauces with flour can turn lumpy without practice."),
     (("knead",), 2, "Kneading takes some feel for the dough."),
     (("fold dumplings", "wrap dumplings", "fold wontons", "wrap wontons", "pleat"), 2,
      "Folding dumplings neatly takes a few tries."),
@@ -51,16 +55,23 @@ TECHNIQUES = (
      "Frying rempah until the oil separates needs patience and heat control."),
     (("emulsify", "emulsion", "hollandaise", "mayonnaise from scratch", "aioli from scratch"), 3,
      "Emulsions split easily without good technique."),
-    (("temper",), 3, "Tempering needs precise temperature control."),
-    (("pastry", "laminate", "fresh pasta", "hand pull", "hand-pull", "make dough"), 3,
+    (("temper the", "tempering", "tempered chocolate"), 3,
+     "Tempering needs precise temperature control."),
+    (("pastry from scratch", "make the pastry", "make pastry", "laminate", "fresh pasta",
+      "hand pull", "make dough", "make the dough"), 3,
      "Making doughs and pastry from scratch is a skill of its own."),
-    (("proof", "proving", "yeast dough"), 3, "Yeast doughs need timing and a feel for proofing."),
-    (("debone", "fillet", "butcher", "joint a chicken", "spatchcock"), 3,
+    (("proof the dough", "leave to proof", "let the dough proof", "prove the dough",
+      "leave to prove", "yeast dough"), 3,
+     "Yeast doughs need timing and a feel for proofing."),
+    (("debone", "fillet the", "fillet a", "fillet your", "butcher", "joint a chicken",
+      "joint the chicken", "spatchcock"), 3,
      "Deboning and filleting need confident knife skills."),
     (("flambe", "flambé"), 3, "Flambéing involves open flames."),
-    (("caramel", "sugar syrup", "candy"), 3, "Cooking sugar needs exact temperatures."),
+    (("make caramel", "make the caramel", "sugar syrup", "candy thermometer"), 3,
+     "Cooking sugar needs exact temperatures."),
     (("wok hei", "high heat toss"), 3, "Wok hei needs very high heat and fast tossing."),
-    (("custard", "kaya from scratch"), 3, "Custards curdle without careful, low heat."),
+    (("make custard", "make the custard", "custard from scratch", "kaya from scratch"), 3,
+     "Custards curdle without careful, low heat."),
 )
 
 # ingredients that are harder for a beginner to prepare or cook, whatever the method.
@@ -89,14 +100,24 @@ INGREDIENTS = (
 # lookalikes that are easy, removed before checking, e.g. "crab stick" is not a whole crab
 INGREDIENT_EXCEPTIONS = ("crab stick", "crab sticks", "imitation crab", "crab meat",
                          "canned crab", "squid rings", "frozen squid rings", "fish ball",
-                         "fish balls", "fish cake", "fish fillet", "chicken liver pate")
+                         "fish balls", "fish cake", "fish fillet", "chicken liver pate",
+                         "kidney bean", "kidney beans", "nutritional yeast")
+# everyday words in steps that look like techniques, e.g. a "heat-proof plate" is not
+# proofing dough and a "fish fillet" is not filleting
+STEP_EXCEPTIONS = ("heat proof", "heatproof", "oven proof", "ovenproof", "microwave proof",
+                   "microwave safe", "fish fillet", "fish fillets", "chicken fillet",
+                   "chicken fillets", "fillet of", "fillets of", "store bought pastry",
+                   "ready made pastry", "puff pastry sheet", "custard powder",
+                   "caramel sauce")
 
 
+# lowercase, with hyphens and punctuation as spaces: "Heat-Proof" -> "heat proof"
 def _normalise(text):
-    return " ".join(re.sub(r"[^\w'-]+|_", " ", str(text).lower()).split())
+    return " ".join(re.sub(r"[^\w']+|_", " ", str(text).lower()).split())
 
 
 def _contains(text, phrase):
+    phrase = _normalise(phrase)
     return re.search(rf"(?<!\w){re.escape(phrase)}(?:s|es|ed|ing)?(?!\w)", text) is not None
 
 
@@ -105,7 +126,7 @@ def _matches(texts, table, exceptions=()):
     for text in texts:
         text = _normalise(text)
         for phrase in exceptions:
-            text = re.sub(rf"(?<!\w){re.escape(phrase)}(?!\w)", " ", text)
+            text = re.sub(rf"(?<!\w){re.escape(_normalise(phrase))}(?!\w)", " ", text)
         for words, level, reason in table:
             if any(_contains(text, word) for word in words) and reason not in \
                     [r for _, r in found]:
@@ -116,7 +137,7 @@ def _matches(texts, table, exceptions=()):
 # (level 1-3, reasons) for a recipe. `ai_level` is the AI's own rating, used when nothing
 # in the recipe is in the tables above; the higher of the two is kept, to be safe
 def rate(techniques, ingredient_names, steps=(), ai_level=None):
-    found = _matches(list(techniques) + list(steps), TECHNIQUES) + \
+    found = _matches(list(techniques) + list(steps), TECHNIQUES, STEP_EXCEPTIONS) + \
         _matches(ingredient_names, INGREDIENTS, INGREDIENT_EXCEPTIONS)
     level = max([lvl for lvl, _ in found] + [ai_level if ai_level in LEVEL_NAMES else 1])
     # the reasons that decide the level come first

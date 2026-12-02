@@ -107,6 +107,7 @@ def build_app_context(paths: AppPaths | None = None, env=None) -> AppContext:
     data_manager = DataManager(DBStorage("sqlite", db_name, HISTORY_TABLE))
     pantry_manager = PantryManager(DBStorage("sqlite", db_name, PANTRY_TABLE), db_name)
     profile_store = ProfileStore(db_name)
+    recipe_store = RecipeStore(db_name)
 
     config = load_provider_config(paths.provider_config)
     planners = build_text_providers(config.get("meal_planner", []), env)
@@ -124,10 +125,11 @@ def build_app_context(paths: AppPaths | None = None, env=None) -> AppContext:
         data_manager=data_manager,
         pantry_manager=pantry_manager,
         profile_store=profile_store,
-        recipe_store=RecipeStore(db_name),
+        recipe_store=recipe_store,
         logic_manager=logic_manager,
         meal_swapper=MealSwapper(logic_manager),
-        meal_plan_service=MealPlanService(ai_manager, logic_manager, data_manager, profile_store),
+        meal_plan_service=MealPlanService(ai_manager, logic_manager, data_manager,
+                                          profile_store, recipe_store),
         prompt_parser=prompt_parser,
         scanner=IngredientImageScanner(vision) if vision else None,
         annotator=ImageAnnotator(str(paths.scan_dir / "detected")),

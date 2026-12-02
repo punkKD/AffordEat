@@ -6,58 +6,168 @@ from datetime import datetime
 from Meals.meal import Meal
 
 
-# "My Recipes": meals the user saved from a plan, with their ingredients and method,
-# kept in the same SQLite database as the pantry. A name can only be saved once
+def _now():
+    return datetime.now().astimezone().isoformat(timespec="seconds")
+
+
+# the recipe library, in the same SQLite database as the pantry:
+#   recipes            every recipe the AI has generated, planned or spare, once per name
+#   saved_recipes      the ones the user saved ("My Recipes"), joined to recipes
+#   meal_plan_recipes  which recipes each saved meal plan used, joined to meal_plans.id
+# So starting a new plan never loses recipes, and a recipe used in many plans is
+# stored once. A recipe generated again under the same name is updated to the newest
 class RecipeStore:
-    TABLE = "saved_recipes"
+    RECIPES = "recipes"
+    SAVED = "saved_recipes"
+    PLAN_RECIPES = "meal_plan_recipes"
 
     def __init__(self, db_name: str):
         self.__db_path = f"{db_name}.db"
-        with closing(sqlite3.connect(self.__db_path)) as connection, connection:
-            connection.execute(f"""
-                CREATE TABLE IF NOT EXISTS {self.TABLE} (
+        with self.__connect() as connection, connection:
+            old_saved = self.__columns(connection, self.SAVED)
+            if "recipe_json" in old_saved:   # saved_recipes from before the library existed
+                connection.execute(f"ALTER TABLE {self.SAVED} RENAME TO saved_recipes_v1")
+            connection.executescript(f"""
+                CREATE TABLE IF NOT EXISTS {self.RECIPES} (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
                     name TEXT NOT NULL UNIQUE COLLATE NOCASE,
                     recipe_json TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS {self.SAVED} (
+                    recipe_id INTEGER PRIMARY KEY
+                        REFERENCES {self.RECIPES}(id) ON DELETE CASCADE,
                     saved_at TEXT NOT NULL
-                )
+                );
+                CREATE TABLE IF NOT EXISTS {self.PLAN_RECIPES} (
+                    plan_id INTEGER NOT NULL,
+                    recipe_id INTEGER NOT NULL
+                        REFERENCES {self.RECIPES}(id) ON DELETE CASCADE,
+                    role TEXT NOT NULL CHECK (role IN ('planned', 'spare')),
+                    position INTEGER NOT NULL,
+                    PRIMARY KEY (plan_id, recipe_id)
+                );
             """)
+            if "recipe_json" in old_saved:
+                self.__move_old_saved(connection)
 
-    # saves the meal, replacing a saved recipe with the same name
-    def save(self, meal: Meal) -> None:
-        with closing(sqlite3.connect(self.__db_path)) as connection, connection:
-            connection.execute(
-                f"""INSERT INTO {self.TABLE} (name, recipe_json, saved_at) VALUES (?, ?, ?)
-                    ON CONFLICT(name) DO UPDATE SET recipe_json = excluded.recipe_json,
-                                                    saved_at = excluded.saved_at""",
-                (meal.name.strip(), json.dumps(meal.to_dict()),
-                 datetime.now().astimezone().isoformat(timespec="seconds")))
+    def __connect(self):
+        connection = sqlite3.connect(self.__db_path)
+        connection.execute("PRAGMA foreign_keys = ON")
+        return closing(connection)
 
-    # every saved recipe, newest first. A damaged row is skipped rather than crashing
-    def list(self) -> list[Meal]:
-        with closing(sqlite3.connect(self.__db_path)) as connection:
-            rows = connection.execute(
-                f"SELECT recipe_json FROM {self.TABLE} ORDER BY saved_at DESC, id DESC").fetchall()
-        recipes = []
-        for (recipe_json,) in rows:
+    @staticmethod
+    def __columns(connection, table):
+        return [row[1] for row in connection.execute(f"PRAGMA table_info({table})")]
+
+    def __move_old_saved(self, connection):
+        rows = connection.execute(
+            "SELECT recipe_json, saved_at FROM saved_recipes_v1").fetchall()
+        for recipe_json, saved_at in rows:
             try:
-                recipes.append(Meal.from_dict(json.loads(recipe_json)))
+                meal = Meal.from_dict(json.loads(recipe_json))
             except (TypeError, ValueError, KeyError):
                 continue
-        return recipes
+            recipe_id = self.__upsert(connection, meal)
+            connection.execute(f"INSERT OR IGNORE INTO {self.SAVED} VALUES (?, ?)",
+                               (recipe_id, saved_at))
+        connection.execute("DROP TABLE saved_recipes_v1")
 
+    # adds or updates one recipe; returns its id
+    def __upsert(self, connection, meal):
+        now = _now()
+        connection.execute(
+            f"""INSERT INTO {self.RECIPES} (name, recipe_json, created_at, updated_at)
+                VALUES (?, ?, ?, ?)
+                ON CONFLICT(name) DO UPDATE SET recipe_json = excluded.recipe_json,
+                                                updated_at = excluded.updated_at""",
+            (meal.name.strip(), json.dumps(meal.to_dict()), now, now))
+        return connection.execute(f"SELECT id FROM {self.RECIPES} WHERE name = ?",
+                                  (meal.name.strip(),)).fetchone()[0]
+
+    @staticmethod
+    def __meals(rows):
+        meals = []
+        for (recipe_json,) in rows:
+            try:
+                meals.append(Meal.from_dict(json.loads(recipe_json)))
+            except (TypeError, ValueError, KeyError):
+                continue   # a damaged row is skipped rather than crashing
+        return meals
+
+    # ---------- the library ----------
+
+    # keeps every generated recipe (the plan's and the spares for swapping)
+    def record(self, meals) -> None:
+        with self.__connect() as connection, connection:
+            for meal in meals:
+                self.__upsert(connection, meal)
+
+    # every recipe ever generated, newest first
+    def library(self) -> list[Meal]:
+        with self.__connect() as connection:
+            rows = connection.execute(f"SELECT recipe_json FROM {self.RECIPES} "
+                                      "ORDER BY updated_at DESC, id DESC").fetchall()
+        return self.__meals(rows)
+
+    def library_count(self) -> int:
+        with self.__connect() as connection:
+            return connection.execute(f"SELECT COUNT(*) FROM {self.RECIPES}").fetchone()[0]
+
+    # links a saved meal plan (meal_plans.id) to its planned and spare recipes
+    def link_plan(self, plan_id: int, meal_plan) -> None:
+        with self.__connect() as connection, connection:
+            for role, meals in (("planned", meal_plan.meals),
+                                ("spare", meal_plan.spare_meals)):
+                for position, meal in enumerate(meals):
+                    recipe_id = self.__upsert(connection, meal)
+                    connection.execute(
+                        f"INSERT OR REPLACE INTO {self.PLAN_RECIPES} VALUES (?, ?, ?, ?)",
+                        (plan_id, recipe_id, role, position))
+
+    # the recipes of one saved plan, e.g. to reopen it later
+    def recipes_for_plan(self, plan_id: int, role: str = "planned") -> list[Meal]:
+        with self.__connect() as connection:
+            rows = connection.execute(
+                f"""SELECT r.recipe_json FROM {self.PLAN_RECIPES} p
+                    JOIN {self.RECIPES} r ON r.id = p.recipe_id
+                    WHERE p.plan_id = ? AND p.role = ? ORDER BY p.position""",
+                (plan_id, role)).fetchall()
+        return self.__meals(rows)
+
+    # ---------- My Recipes (saved) ----------
+
+    def save(self, meal: Meal) -> None:
+        with self.__connect() as connection, connection:
+            recipe_id = self.__upsert(connection, meal)
+            connection.execute(f"INSERT OR IGNORE INTO {self.SAVED} VALUES (?, ?)",
+                               (recipe_id, _now()))
+
+    # saved recipes, newest first
+    def list(self) -> list[Meal]:
+        with self.__connect() as connection:
+            rows = connection.execute(
+                f"""SELECT r.recipe_json FROM {self.SAVED} s
+                    JOIN {self.RECIPES} r ON r.id = s.recipe_id
+                    ORDER BY s.saved_at DESC, r.id DESC""").fetchall()
+        return self.__meals(rows)
+
+    # removes it from My Recipes; the recipe stays in the library
     def delete(self, name: str) -> bool:
-        with closing(sqlite3.connect(self.__db_path)) as connection, connection:
-            cursor = connection.execute(f"DELETE FROM {self.TABLE} WHERE name = ?",
-                                        (name.strip(),))
+        with self.__connect() as connection, connection:
+            cursor = connection.execute(
+                f"""DELETE FROM {self.SAVED} WHERE recipe_id =
+                    (SELECT id FROM {self.RECIPES} WHERE name = ?)""", (name.strip(),))
         return cursor.rowcount > 0
 
     def is_saved(self, name: str) -> bool:
-        with closing(sqlite3.connect(self.__db_path)) as connection:
-            row = connection.execute(f"SELECT 1 FROM {self.TABLE} WHERE name = ?",
-                                     (name.strip(),)).fetchone()
+        with self.__connect() as connection:
+            row = connection.execute(
+                f"""SELECT 1 FROM {self.SAVED} s JOIN {self.RECIPES} r ON r.id = s.recipe_id
+                    WHERE r.name = ?""", (name.strip(),)).fetchone()
         return row is not None
 
     def count(self) -> int:
-        with closing(sqlite3.connect(self.__db_path)) as connection:
-            return connection.execute(f"SELECT COUNT(*) FROM {self.TABLE}").fetchone()[0]
+        with self.__connect() as connection:
+            return connection.execute(f"SELECT COUNT(*) FROM {self.SAVED}").fetchone()[0]

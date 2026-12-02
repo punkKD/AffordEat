@@ -9,7 +9,8 @@ class DBStorage(DataStorage):
         self.table_name = table_name
 
     # C of CRUD
-    def save_data(self, db_name:str, table_name:str, cols:list[str], rows:list[list[str]]) -> None:
+    # returns the new row's id, so other tables can refer to it (e.g. meal_plan_recipes)
+    def save_data(self, db_name:str, table_name:str, cols:list[str], rows:list[list[str]]) -> int:
         conn = sqlite3.connect(f'{db_name}.db')
         cursor = conn.cursor()
         
@@ -19,11 +20,12 @@ class DBStorage(DataStorage):
         query = f"INSERT INTO {table_name} ({', '.join(cols)}) VALUES ({', '.join(['?' for _ in cols])})"
         # cursor.executemany(query, rows)   # if inserting list of lists/tuples [[], []] or [(), ()]
         cursor.execute(query, rows)         # if inserting a single row [] or ()
+        row_id = cursor.lastrowid
 
         conn.commit()
         conn.close()
         print('saved to SQLite')
-        return
+        return row_id
 
     # R of CRUD
     def load_data(self, db_name: str, table_name: str) -> dict:

@@ -121,6 +121,7 @@ class MealPlannerPage(PlanningModeMixin, MealFormMixin, MealResultsMixin, QWidge
                 QMessageBox.StandardButton.Yes
                 | QMessageBox.StandardButton.No,
                 QMessageBox.StandardButton.Yes,
+                labels={QMessageBox.StandardButton.Yes: "Yes, plan it", QMessageBox.StandardButton.No: "Let me change something"},
             )
             if answer != QMessageBox.StandardButton.Yes:
                 self._one_sentence_errors = []

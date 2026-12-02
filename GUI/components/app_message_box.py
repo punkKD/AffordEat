@@ -40,8 +40,11 @@ class AppMessageBox(QDialog):
         parent=None,
         default_button=None,
         kind=None,
+        labels=None,
     ):
         super().__init__(parent)
+        # optional button text, e.g. {QMessageBox.StandardButton.Yes: "Start new plan"}
+        labels = labels or {}
 
         self._result_button = QMessageBox.StandardButton.NoButton
 
@@ -143,7 +146,7 @@ class AppMessageBox(QDialog):
             if not (buttons & button_type):
                 continue
 
-            button = QPushButton(button_text)
+            button = QPushButton(labels.get(button_type, button_text))
             button.setCursor(
                 Qt.CursorShape.PointingHandCursor
             )
@@ -299,6 +302,7 @@ class AppMessageBox(QDialog):
         message,
         buttons=None,
         default_button=QMessageBox.StandardButton.Yes,
+        labels=None,
     ):
         if buttons is None:
             buttons = (
@@ -313,4 +317,5 @@ class AppMessageBox(QDialog):
             buttons,
             parent,
             default_button,
+            labels=labels,
         ).exec()

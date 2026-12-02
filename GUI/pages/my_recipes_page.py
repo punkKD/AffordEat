@@ -2,8 +2,8 @@ import sqlite3
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
-    QFrame, QHBoxLayout, QLabel, QLineEdit, QPushButton, QScrollArea, QStackedWidget,
-    QVBoxLayout, QWidget,
+    QButtonGroup, QFrame, QHBoxLayout, QLabel, QLineEdit, QPushButton, QScrollArea,
+    QStackedWidget, QVBoxLayout, QWidget,
 )
 
 from GUI.components.recipe_badges import RecipeBadgeRow
@@ -11,8 +11,9 @@ from GUI.components.recipe_view import RecipeView, clear_layout
 from GUI.styles.apply_theme import apply_theme
 
 
-# My Recipes: every recipe saved from a meal plan. Search, open the full recipe or
-# remove it; "Plan from these" goes to the planner, which can plan without the AI
+# My Recipes: the recipes the user saved, or every recipe ever generated (All recipes,
+# including the spares for swapping). Search, open the full recipe, save or remove it;
+# "Plan from my recipes" goes to the planner, which plans from the saved ones without AI
 class MyRecipesPage(QWidget):
     navigate = Signal(str)
     LIST_PAGE, RECIPE_PAGE = 0, 1
@@ -22,6 +23,7 @@ class MyRecipesPage(QWidget):
         self.setObjectName("myRecipesPage")
         self._store = recipe_store
         self._recipes = []
+        self._show_all = False      # All recipes instead of Saved
 
         self._stack = QStackedWidget()
         outer = QVBoxLayout(self)
@@ -49,6 +51,22 @@ class MyRecipesPage(QWidget):
         self.plan_button.clicked.connect(lambda: self.navigate.emit("plan_meals"))
         header.addWidget(self.plan_button, alignment=Qt.AlignmentFlag.AlignTop)
         layout.addLayout(header)
+
+        tabs = QHBoxLayout()
+        tabs.setSpacing(8)
+        self.saved_tab = QPushButton("♥  Saved")
+        self.all_tab = QPushButton("All recipes")
+        group = QButtonGroup(self)
+        for button, show_all in ((self.saved_tab, False), (self.all_tab, True)):
+            button.setObjectName("choiceChip")
+            button.setCheckable(True)
+            button.setCursor(Qt.CursorShape.PointingHandCursor)
+            button.clicked.connect(lambda _checked, value=show_all: self._set_view(value))
+            group.addButton(button)
+            tabs.addWidget(button)
+        self.saved_tab.setChecked(True)
+        tabs.addStretch()
+        layout.addLayout(tabs)
 
         self.search_input = QLineEdit()
         self.search_input.setObjectName("allergySearch")
@@ -82,12 +100,22 @@ class MyRecipesPage(QWidget):
 
     def refresh(self, keep_page=False):
         try:
-            self._recipes = self._store.list()
+            self._recipes = self._store.library() if self._show_all else self._store.list()
+            saved, total = self._store.count(), self._store.library_count()
         except sqlite3.Error:
-            self._recipes = []
+            self._recipes, saved, total = [], 0, 0
+        self._saved_count = saved
+        self.saved_tab.setText(f"♥  Saved ({saved})")
+        self.all_tab.setText(f"All recipes ({total})")
         if not keep_page:
             self._stack.setCurrentIndex(self.LIST_PAGE)
         self._render()
+
+    def _set_view(self, show_all):
+        self._show_all = show_all
+        self.all_tab.setChecked(show_all)
+        self.saved_tab.setChecked(not show_all)
+        self.refresh()
 
     def _back_to_list(self):
         self.refresh()
@@ -98,14 +126,17 @@ class MyRecipesPage(QWidget):
         shown = [recipe for recipe in self._recipes if self._matches(recipe, query)]
         total = len(self._recipes)
         self.count_label.setText(
-            f"{total} saved recipe{'s' if total != 1 else ''}" if total
-            else "Recipes you save from a meal plan appear here.")
-        self.plan_button.setEnabled(bool(total))
+            "Every recipe from your meal plans, including the spares for swapping."
+            if self._show_all else
+            "Recipes you saved. Plan from them any time, even without the AI.")
+        self.plan_button.setEnabled(bool(self._saved_count))
 
         if not total:
             self._list.addWidget(self._empty(
+                "No recipes yet. Every recipe from your meal plans will appear here."
+                if self._show_all else
                 "No saved recipes yet. Open a meal plan and tap ♡ Save on the meals you "
-                "like. You can then plan from them any time, even without the AI."))
+                "like, or save one from All recipes."))
         elif not shown:
             self._list.addWidget(self._empty(f"No saved recipe matches “{query}”."))
         for recipe in shown:
@@ -143,10 +174,16 @@ class MyRecipesPage(QWidget):
         layout.addWidget(preview)
 
         actions = QHBoxLayout()
-        remove = QPushButton("Remove")
-        remove.setObjectName("removeButton")
-        remove.clicked.connect(lambda _checked=False, r=recipe: self._remove(r))
-        actions.addWidget(remove)
+        if self._is_saved(recipe):
+            remove = QPushButton("Remove from saved" if self._show_all else "Remove")
+            remove.setObjectName("removeButton")
+            remove.clicked.connect(lambda _checked=False, r=recipe: self._remove(r))
+            actions.addWidget(remove)
+        else:
+            save = QPushButton("♡  Save")
+            save.setObjectName("saveRecipeButton")
+            save.clicked.connect(lambda _checked=False, r=recipe: self._save(r))
+            actions.addWidget(save)
         actions.addStretch()
         view = QPushButton("View recipe")
         view.setObjectName("secondaryButton")
@@ -158,6 +195,21 @@ class MyRecipesPage(QWidget):
     def open_recipe(self, recipe):
         self.recipe_view.show_meal(recipe)
         self._stack.setCurrentIndex(self.RECIPE_PAGE)
+
+    def _is_saved(self, recipe):
+        if not self._show_all:
+            return True
+        try:
+            return self._store.is_saved(recipe.name)
+        except sqlite3.Error:
+            return False
+
+    def _save(self, recipe):
+        try:
+            self._store.save(recipe)
+        except sqlite3.Error:
+            pass
+        self.refresh()
 
     def _remove(self, recipe):
         try:

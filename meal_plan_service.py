@@ -1,3 +1,5 @@
+import sqlite3
+
 from Data.DataManager import DataManager
 from Logic.logic_manager import LogicManager
 from Meals.meal_plan import MealPlan
@@ -19,11 +21,12 @@ def describe_allergy(allergy: str) -> str:
 # apply the saved diet and allergies, ask the AI, then apply the business rules
 class MealPlanService:
     def __init__(self, ai_manager, logic_manager: LogicManager, data_manager: DataManager,
-                 profile_store=None):
+                 profile_store=None, recipe_store=None):
         self.__ai_manager = ai_manager
         self.__logic_manager = logic_manager
         self.__data_manager = data_manager
         self.__profile_store = profile_store
+        self.__recipe_store = recipe_store   # keeps every generated recipe (RecipeStore)
 
     # persist=False lets the caller save later, e.g. after the user swaps meals
     def generate_plan(self, request: MealPlanRequest, *, persist: bool = True) -> MealPlan:
@@ -53,9 +56,22 @@ class MealPlanService:
             raise RuntimeError("No suitable meals were found. Please try again, or check "
                                "your diet, allergies and cooking preferences.")
 
+        self.__keep_recipes(meal_plan)
         if persist:
             self.save_plan(meal_plan)
         return meal_plan
+
+    # every generated recipe that fits the user (the plan's and the spares for swapping)
+    # goes into the recipe library, so starting a new plan never loses them
+    def __keep_recipes(self, meal_plan):
+        if self.__recipe_store is None:
+            return
+        suitable = [meal for meal in meal_plan.meals + meal_plan.spare_meals
+                    if self.__logic_manager.passes_meal_rules(meal, meal_plan.request)]
+        try:
+            self.__recipe_store.record(suitable)
+        except sqlite3.Error:
+            pass   # the plan still works; only the library missed these recipes
 
     # a plan made only from "My Recipes", without asking the AI: the same rules pick the
     # cheapest suitable recipes and build the shopping list from their saved prices
@@ -74,8 +90,14 @@ class MealPlanService:
             self.save_plan(meal_plan)
         return meal_plan
 
+    # saves to the meal plan history and links the plan to its recipes
     def save_plan(self, meal_plan: MealPlan) -> None:
-        self.__data_manager.save_plan(meal_plan)
+        plan_id = self.__data_manager.save_plan(meal_plan)
+        if self.__recipe_store is not None and isinstance(plan_id, int):
+            try:
+                self.__recipe_store.link_plan(plan_id, meal_plan)
+            except sqlite3.Error:
+                pass
 
     def close(self) -> None:
         self.__ai_manager.close()

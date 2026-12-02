@@ -55,10 +55,10 @@ class DataManager:
             return None
         return PastData(self.__decode(rows[-1]))
 
-    # saves one finished MealPlan as one row
-    def save_plan(self, meal_plan) -> None:
+    # saves one finished MealPlan as one row; returns its id (None if unknown)
+    def save_plan(self, meal_plan) -> int | None:
         row = self.__encode(meal_plan.to_dict())
-        self.storage.save_data(self.storage.db_name, self.storage.table_name,
+        return self.storage.save_data(self.storage.db_name, self.storage.table_name,
                                HISTORY_COLUMNS, [row[column] for column in HISTORY_COLUMNS])
 
     # prepares MealPlan.to_dict() for SQLite: lists as JSON text, booleans as 0/1 (Kah Ding)

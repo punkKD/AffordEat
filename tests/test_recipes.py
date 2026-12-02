@@ -230,6 +230,75 @@ class RecipeStoreTests(unittest.TestCase):
         self.assertTrue(self.store.delete("Tofu Stew"))
         self.assertFalse(self.store.delete("Tofu Stew"))
         self.assertEqual([r.name for r in self.store.list()], ["CHICKEN RICE"])
+        # removing from saved keeps it in the library
+        self.assertIn("Tofu Stew", [r.name for r in self.store.library()])
+
+    def test_library_keeps_every_recipe_and_links_plans(self):
+        plan = build_logic_manager().build_final_meal_plan(
+            [recipe("Egg Rice", ("eggs", "rice")), recipe("Tofu Soup", ("tofu",)),
+             recipe("Kangkong", ("kangkong",))], MealPlanRequest(30, 1, [], []))
+        self.store.link_plan(7, plan)
+        self.assertEqual(self.store.library_count(), 3)
+        self.assertEqual(self.store.count(), 0)            # nothing saved by the user yet
+        self.assertEqual([r.name for r in self.store.recipes_for_plan(7)],
+                         [plan.meals[0].name])
+        self.assertEqual(len(self.store.recipes_for_plan(7, "spare")), 2)
+        self.store.record([Meal.from_dict(recipe("Egg Rice", ("eggs", "rice"), spice_level=1))])
+        self.assertEqual(self.store.library_count(), 3)    # same name: updated, not repeated
+
+
+class GeneratedRecipesAreKeptTests(unittest.TestCase):
+    def test_planned_and_spare_recipes_go_to_the_library_but_unsafe_ones_do_not(self):
+        class FakeAI:
+            def generate_meal_plan(self, user_information):
+                return {"meals": [recipe("Egg Rice", ("eggs", "rice")),
+                                  recipe("Tofu Soup", ("tofu",)),
+                                  recipe("Satay Chicken", ("chicken", "satay sauce"))]}
+
+        with tempfile.TemporaryDirectory() as folder:
+            db_name = str(Path(folder) / "smart_grocer")
+            profiles = ProfileStore(db_name)
+            profiles.save(UserProfile([], ["peanuts"]))
+            store = RecipeStore(db_name)
+            service = MealPlanService(FakeAI(), build_logic_manager(), None, profiles, store)
+            plan = service.generate_plan(MealPlanRequest(30, 1, [], []), persist=False)
+            self.assertEqual(len(plan.meals), 1)
+            self.assertEqual({r.name for r in store.library()}, {"Egg Rice", "Tofu Soup"})
+
+
+class RecipeStoreUpgradeTests(unittest.TestCase):
+    def test_saved_recipes_from_the_first_version_move_into_the_library(self):
+        with tempfile.TemporaryDirectory() as folder:
+            db_name = str(Path(folder) / "smart_grocer")
+            connection = sqlite3.connect(f"{db_name}.db")
+            connection.execute("""CREATE TABLE saved_recipes (
+                id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL UNIQUE COLLATE NOCASE,
+                recipe_json TEXT NOT NULL, saved_at TEXT NOT NULL)""")
+            connection.execute("INSERT INTO saved_recipes (name, recipe_json, saved_at) "
+                               "VALUES (?, ?, '2026-12-01')",
+                               ("Egg Rice", json.dumps(recipe("Egg Rice"))))
+            connection.commit()
+            connection.close()
+
+            store = RecipeStore(db_name)
+            self.assertEqual([r.name for r in store.list()], ["Egg Rice"])
+            self.assertEqual(store.library_count(), 1)
+            self.assertEqual(RecipeStore(db_name).count(), 1)   # opening again changes nothing
+
+
+class DifficultyLookalikeTests(unittest.TestCase):
+    def test_everyday_words_in_steps_are_not_techniques(self):
+        steps = ["Place the fish fillet on a heat-proof plate.", "Reduce the heat and simmer.",
+                 "Top with ginger and spring onion, then steam for 10 minutes."]
+        level, reasons = cooking_difficulty.rate(["steam"], ["white fish fillet", "ginger",
+                                                             "kidney beans"], steps)
+        self.assertEqual(level, 1)
+        self.assertFalse(any("Yeast" in reason or "Deboning" in reason for reason in reasons))
+
+    def test_the_real_techniques_still_count(self):
+        self.assertEqual(cooking_difficulty.rate([], [], ["Fillet the fish."])[0], 3)
+        self.assertEqual(cooking_difficulty.rate([], [], ["Leave to proof for 1 hour."])[0], 3)
+        self.assertEqual(cooking_difficulty.rate([], [], ["Reduce the sauce by half."])[0], 2)
 
 
 class RaisingAI:

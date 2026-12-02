@@ -4,6 +4,7 @@ from PySide6.QtWidgets import (
     QScrollArea, QProgressBar, QMessageBox, QCheckBox, QTabWidget
 )
 
+from GUI.components.app_message_box import AppMessageBox
 from GUI.components.recipe_badges import RecipeBadgeRow
 from GUI.components.recipe_view import RecipeView
 from Meals.meal_plan_notes import get_plan_notes
@@ -30,6 +31,13 @@ class MealResultsMixin:
         self.budget_status_label = QLabel()
         self.budget_status_label.setObjectName("budgetStatus")
         header.addWidget(self.budget_status_label)
+
+        self.new_plan_button = QPushButton("New meal plan")
+        self.new_plan_button.setObjectName("secondaryButton")
+        self.new_plan_button.setToolTip("Start another plan. Its recipes stay in your "
+                                        "recipe library.")
+        self.new_plan_button.clicked.connect(self.start_new_plan)
+        header.addWidget(self.new_plan_button)
 
         self.save_plan_button = QPushButton("Save Final Plan")
         self.save_plan_button.setObjectName("greenButton")
@@ -481,6 +489,45 @@ class MealResultsMixin:
 
         self._current_meal_plan = updated_plan
         self._render_current_plan()
+
+
+    # replaces the current plan with a new one, after asking. The old plan's recipes
+    # (planned and spare) are already in the recipe library, so nothing is lost
+    def start_new_plan(self):
+        if self.is_busy:
+            return False
+        if self._current_meal_plan is not None:
+            keep_note = ("Its recipes, including the spare ones for swapping, stay in "
+                         "My Recipes under All recipes.")
+            if self._plan_saved:
+                answer = AppMessageBox.question(
+                    self, "Start a new meal plan?",
+                    "Your current plan is saved in your history and will be closed. "
+                    + keep_note,
+                    QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                    QMessageBox.StandardButton.Yes,
+                    labels={QMessageBox.StandardButton.Yes: "Start new plan", QMessageBox.StandardButton.No: "Keep this plan"})
+                if answer != QMessageBox.StandardButton.Yes:
+                    return False
+            else:
+                answer = AppMessageBox.question(
+                    self, "Start a new meal plan?",
+                    "Your current plan hasn't been saved. Save it to your history "
+                    "before starting a new one? " + keep_note,
+                    QMessageBox.StandardButton.Save | QMessageBox.StandardButton.Discard
+                    | QMessageBox.StandardButton.Cancel,
+                    QMessageBox.StandardButton.Save,
+                    labels={QMessageBox.StandardButton.Save: "Save, then start new",
+                            QMessageBox.StandardButton.Discard: "Start new without saving"})
+                if answer == QMessageBox.StandardButton.Cancel:
+                    return False
+                if answer == QMessageBox.StandardButton.Save and not self.save_current_plan():
+                    return False
+        self._current_meal_plan = None
+        self._plan_saved = False
+        self._use_saved_recipes = False
+        self._stack.setCurrentIndex(self.MODE_PAGE)
+        return True
 
 
     def save_current_plan(self):
