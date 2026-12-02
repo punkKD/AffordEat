@@ -169,6 +169,7 @@ class ServerTests(unittest.TestCase):
         plan = self.client.post("/api/plan/from-recipes",
                                 json={"budget": 30, "number_of_meals": 2}).json()
         self.assertEqual(len(plan["meals"]), 2)
+        self.assertEqual(plan["meals_asked"], 2)
         self.assertEqual(self.ai.calls, 0)
 
     def test_pantry_edit_and_remove(self):

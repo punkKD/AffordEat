@@ -29,6 +29,7 @@ def plan_json(plan, bought=None, *, plan_id=None, saved_on=None) -> dict:
         "saved": plan_id is not None,
         "saved_on": saved_on,
         "meals": [meal_json(meal) for meal in plan.meals],
+        "meals_asked": request.number_of_meals,
         "spare_count": len(plan.spare_meals),
         "shopping_list": [{**item.to_dict(), "bought": item.name in bought,
                            "pantry_expiry": _iso(bought.get(item.name))} for item in items],
