@@ -245,6 +245,33 @@ class RecipeStore:
                 "ORDER BY r.updated_at DESC, r.id DESC", (household, household)).fetchall()
         return self.__meals(rows)
 
+    # every recipe the AI wrote (not anyone's own), for the shared catalogue
+    def ai_library(self) -> list[Meal]:
+        with self.__connect() as connection:
+            rows = connection.execute(
+                f"SELECT recipe_json FROM {self.RECIPES} WHERE household_id = {LIBRARY} "
+                "AND source = 'ai' ORDER BY id").fetchall()
+        return self.__meals(rows)
+
+    # recipes from the shared catalogue: added to the library unless one of that name is
+    # already there (the library's own copy is kept). Returns how many were new
+    def add_to_library(self, meals) -> int:
+        added = 0
+        now = _now()
+        with self.__connect() as connection, connection:
+            for meal in meals:
+                name = meal.name.strip()
+                if not name:
+                    continue
+                cursor = connection.execute(
+                    f"""INSERT INTO {self.RECIPES} (name, recipe_json, created_at, updated_at,
+                            household_id)
+                        VALUES (?, ?, ?, ?, {LIBRARY})
+                        ON CONFLICT(household_id, name) DO NOTHING""",
+                    (name, json.dumps(meal.to_dict()), now, now))
+                added += cursor.rowcount
+        return added
+
     def library_count(self) -> int:
         household = session.household_id()
         with self.__connect() as connection:

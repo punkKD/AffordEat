@@ -18,6 +18,9 @@ def main():
         Backups(window.context.paths.data_dir).take_daily()
     except (OSError, sqlite3.Error):
         pass
+    # the shared catalogue (when set up in .env): one sync in the background
+    if window.context.catalogue is not None:
+        window.context.catalogue.start(once=True)
     window.show()
 
     return app.exec()

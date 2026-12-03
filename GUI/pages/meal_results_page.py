@@ -688,7 +688,7 @@ class MealResultsMixin:
         else:
             shared = getattr(self, "_shared_now", {}).get(ingredient_key(item.name))
             if shared is not None and abs(shared.price - (item.estimated_price_sgd or 0)) < 0.005:
-                tag = QLabel(f"Shared price · {shared.people}")
+                tag = QLabel(f"{shared.label} · {shared.people}")
                 tag.setObjectName("sharedPriceTag")
                 tag.setToolTip(f"What others here paid: {shared.to_json()['text']}. "
                                "Correct it to use your own price.")

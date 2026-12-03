@@ -51,7 +51,9 @@ class PriceDialog(QDialog):
         if shared:
             lines = [f"${figure.price:.2f} at {figure.where} · {figure.people} people"
                      + (f", ${figure.low:.2f}–${figure.high:.2f}"
-                        if figure.high > figure.low else "") for figure in shared]
+                        if figure.high > figure.low else "")
+                     + (" · shared catalogue" if figure.origin == "catalogue" else "")
+                     for figure in shared]
             self.shared_label = QLabel(
                 "<b>What others here paid</b><br>" + "<br>".join(lines) + "<br><i>"
                 + ("Your own price is used instead." if current

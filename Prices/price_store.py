@@ -54,6 +54,7 @@ class PriceStore:
     REPORTS = "price_reports"
     CURRENT = "user_prices"
     SHARING = "price_sharing"
+    CATALOGUE = "catalogue_prices"      # figures from the shared catalogue (Catalogue/)
 
     def __init__(self, db_name: str):
         self.__db_path = f"{db_name}.db"
@@ -91,6 +92,19 @@ class PriceStore:
                 CREATE TABLE IF NOT EXISTS {self.SHARING} (
                     user_id INTEGER PRIMARY KEY,
                     shares INTEGER NOT NULL DEFAULT 1
+                );
+                CREATE TABLE IF NOT EXISTS {self.CATALOGUE} (
+                    ingredient_key TEXT NOT NULL,
+                    ingredient TEXT NOT NULL,
+                    product TEXT NOT NULL DEFAULT '',
+                    store TEXT NOT NULL,
+                    channel TEXT NOT NULL,
+                    price REAL NOT NULL,
+                    low REAL NOT NULL,
+                    high REAL NOT NULL,
+                    people INTEGER NOT NULL,
+                    copies INTEGER NOT NULL,
+                    latest TEXT NOT NULL DEFAULT ''
                 );
             """)
             # whose household each report came from (shared prices need 2 households):
@@ -208,16 +222,62 @@ class PriceStore:
                     WHERE COALESCE(p.shares, 1) = 1""").fetchall()
         return publish([Vote(*row[:9], bool(row[9])) for row in rows], now)
 
-    # the shared figures for one ingredient, cheapest first
+    # the shared figures for one ingredient, cheapest first: this server's, then any
+    # from the shared catalogue for shops this server has none for
     def shared_for(self, ingredient, now=None) -> list[SharedPrice]:
-        return self.shared_prices(now).get(ingredient_key(ingredient), [])
+        key = ingredient_key(ingredient)
+        here = self.shared_prices(now).get(key, [])
+        shops = {(figure.store.lower(), figure.channel) for figure in here}
+        return here + [figure for figure in self.catalogue_prices().get(key, [])
+                       if (figure.store.lower(), figure.channel) not in shops]
+
+    # the shared catalogue's figures (Catalogue/cloud_catalogue.py), replacing the last
+    # ones; rows as Supabase's catalogue_price_figures gives them. Bad rows are skipped
+    def set_catalogue_prices(self, rows) -> int:
+        kept = []
+        for row in rows or []:
+            try:
+                price, low, high = (round(float(row[field]), 2) for field in ("price", "low", "high"))
+                people, copies = int(row["people"]), int(row.get("copies") or 1)
+                key = ingredient_key(row["ingredient_key"])
+                channel = row["channel"]
+            except (KeyError, TypeError, ValueError):
+                continue
+            if not key or channel not in CHANNELS or not 0 < price <= MAX_PRICE or people < 3:
+                continue
+            kept.append((key, str(row.get("ingredient") or key)[:60],
+                         str(row.get("product") or "")[:80], str(row.get("store") or "")[:40],
+                         channel, price, low, high, people, copies,
+                         str(row.get("latest") or "")[:40]))
+        with self.__connect() as connection, connection:
+            connection.execute(f"DELETE FROM {self.CATALOGUE}")
+            connection.executemany(f"INSERT INTO {self.CATALOGUE} VALUES "
+                                   "(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                                   [row for row in kept if row[3]])
+        return len(kept)
+
+    # {ingredient key: [SharedPrice from the catalogue, cheapest first]}
+    def catalogue_prices(self) -> dict[str, list[SharedPrice]]:
+        with self.__connect() as connection:
+            rows = connection.execute(
+                f"SELECT * FROM {self.CATALOGUE} ORDER BY price, people DESC").fetchall()
+        found = {}
+        for (key, ingredient, product, store, channel, price, low, high, people, copies,
+             latest) in rows:
+            found.setdefault(key, []).append(SharedPrice(
+                ingredient, product, store, channel, price, low, high, people, copies, latest,
+                origin="catalogue"))
+        return found
 
     # the figure plans use for each ingredient with no price of the household's own:
-    # the cheapest shop's
+    # the cheapest shop's from this server, else from the shared catalogue
     def shared_in_use(self, *, household_id=None, now=None) -> dict[str, SharedPrice]:
         mine = self.my_prices(household_id=household_id)
-        return {key: figures[0] for key, figures in self.shared_prices(now).items()
-                if key not in mine}
+        found = {key: figures[0] for key, figures in self.catalogue_prices().items()
+                 if key not in mine}
+        found.update({key: figures[0] for key, figures in self.shared_prices(now).items()
+                      if key not in mine})
+        return found
 
     # swaps in the household's own product and price for every ingredient they corrected,
     # else the shared price, in the AI's reply (meal dicts), before the budget rules run.

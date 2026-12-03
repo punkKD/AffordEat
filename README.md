@@ -390,7 +390,7 @@ Add people in **Household**, on the phone's home screen or in the desktop sideba
 - **Who's eating** is chosen with each plan. The diets of everyone eating apply, and the mildest spice level wins. Plans can also be a **family-style spread**: rice with shared dishes you choose (a meat, a vegetable and a soup if you choose none). A dish can be **skipped by someone**, so it only has to suit the others' diets; allergies always count for every dish.
 - **Guests** are people you cook for who don't use AffordEat, such as a grandparent who visits. Save their diet, allergies and spice level once in Household, then tick them under "Who's eating?" when they come. Their allergies only count in plans they're eating.
 - **Leaving** sends you back to your own space, as you left it, with a copy of the recipes you wrote. The pantry and kitchen stay with the household. Joining can bring a copy of your recipes in.
-- **Shared prices** go further than the household: what at least 3 people from 2 or more households on this server paid is combined into one figure (see business rule 18), shown as "Shared price" on the shopping list. No one sees who paid what, and each person can switch it off in Household.
+- **Shared prices** go further than the household: what at least 3 people from 2 or more households on this server paid is combined into one figure (see business rule 18), shown as "Shared price" on the shopping list. No one sees who paid what, and each person can switch it off in Household. With the [shared catalogue](#shared-catalogue-optional-with-supabase), figures from other copies of AffordEat are used too ("Catalogue price").
 - **A lost or shared link** can be replaced with **Get a new link**; the old one stops working. **New code** does the same for the invite code.
 - **On the desktop**, "This computer is used by" picks the person. The desktop app shows everyone saved in its own `affordeat.db`.
 - **Staying up to date.** What one person adds shows up for the others: the phone app refreshes when it's reopened and every 30 seconds on the home, plan and pantry screens, and desktop pages refresh when they're opened. A desktop app only sees the server's data when it runs on the same computer; the NAS keeps its own `affordeat.db`.
@@ -436,6 +436,34 @@ AffordEat keeps copies of its database in a `backups` folder next to `affordeat.
 - **Back up now** in Household. Only the first person (who runs the server) sees backups, because a copy holds every household's data.
 
 To restore: stop AffordEat, rename `affordeat.db` (e.g. to `affordeat-broken.db`), copy a backup next to it as `affordeat.db`, and start it again. Now and then, copy the `backups` folder to another drive: a backup on the same disk doesn't survive that disk failing.
+
+### Shared Catalogue (Optional, with Supabase)
+
+Copies of AffordEat (for example your PC and your NAS, or friends who run their own) can swap what they've learnt through one free [Supabase](https://supabase.com) database, so each needs the AI less:
+
+| Sent and received | Never sent |
+|---|---|
+| Recipes the AI wrote (without who skips which dish or what's in your pantry), appliance models looked up online, and shared prices (only figures that 3+ people agreed on) | Names, logins, pantries, plans, diets, allergies, your own recipes and notes, imported recipes, and who paid what |
+
+Recipes from the catalogue join the recipe library, so **Plan from my recipes** has more to choose from without an AI call. A model someone else looked up is found without the AI. Catalogue prices are used after your household's own price and this server's shared price.
+
+To set it up:
+
+1. Create a free account at supabase.com and a new project (choose the Singapore region).
+2. In the project, open **SQL Editor**, paste all of `Catalogue/supabase.sql` and press **Run**. Running it again is safe.
+3. In **Project Settings → API**, copy the **Project URL** and the **publishable** key (it starts with `sb_publishable_`; an older project shows it as the `anon` key). Never use the secret or `service_role` key.
+4. Add them to `.env` (and to the NAS's `.env`):
+
+   ```
+   SUPABASE_URL=https://your-project.supabase.co
+   SUPABASE_KEY=sb_publishable_...
+   ```
+
+5. Restart AffordEat. The server syncs when it starts and every 6 hours; the desktop syncs once when it opens. **Household → Shared catalogue** (for the person who runs it) shows the last sync and has **Sync now**.
+
+Free projects pause after about a week with little use. A NAS that syncs every 6 hours normally keeps it awake; if it pauses, restore it from the Supabase dashboard. When Supabase can't be reached, AffordEat carries on without it.
+
+**Testing with friends.** The simplest way is to let them use your NAS: add each of them in Household (or let them start their own household and join with the invite code), and share the NAS with them in Tailscale. They only need the Tailscale app and the login link you send. Their plans use your AI keys, so set a spending limit with your AI providers. Only friends who run **their own copy** of AffordEat need the Supabase URL and publishable key, with their own AI keys; never send them your `.env`.
 
 ### Keep the NAS Up to Date (with Gitea)
 

@@ -48,6 +48,8 @@ def main():
         print(f"AffordEat couldn't back up the database: {error}")
     context = build_app_context()
     backups.start_daily()
+    if context.catalogue is not None:       # the shared catalogue: now, then every 6 hours
+        context.catalogue.start()
     token = load_token(context.paths.data_dir)
     app = create_app(context, token=token)
     print()

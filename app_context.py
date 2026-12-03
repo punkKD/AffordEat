@@ -36,6 +36,7 @@ from meal_plan_service import MealPlanService
 from Pantry.pantry_manager import PantryManager
 from Prices.price_store import PriceStore
 from Prices.receipts import ReceiptReader
+from Catalogue.cloud_catalogue import CatalogueSync
 from Kitchen.appliance_lookup import ApplianceLookup
 from Kitchen.appliance_store import ApplianceStore
 from Profile.guest_store import GuestStore
@@ -91,6 +92,7 @@ class AppContext:
     annotator: ImageAnnotator
     barcode_store: BarcodeStore              # barcodes -> products (Open Food Facts, no AI)
     receipt_reader: ReceiptReader            # receipt photos -> lines (1 vision AI call)
+    catalogue: CatalogueSync | None = None   # the shared catalogue (Supabase), when set up
 
 
 # rule order matters: filter, rank cheapest first, liked recipes first and disliked
@@ -165,6 +167,9 @@ def build_app_context(paths: AppPaths | None = None, env=None) -> AppContext:
     vision = build_vision_providers(config.get("vision", []), env)
     lookups = (build_text_providers(config["appliance_lookup"], env)
                if "appliance_lookup" in config else readers)
+    # the shared catalogue: SUPABASE_URL and SUPABASE_KEY in .env (Catalogue/supabase.sql)
+    catalogue = CatalogueSync.from_env(db_name, recipe_store, appliance_store, price_store,
+                                       env)
 
     ai_manager = AIManager(planners, PromptBuilder(PROJECT_DIR / "meal_plan_prompt.txt"))
     logic_manager = build_logic_manager()
@@ -183,7 +188,8 @@ def build_app_context(paths: AppPaths | None = None, env=None) -> AppContext:
         appliance_store=appliance_store,
         price_store=price_store,
         appliance_lookup=ApplianceLookup(
-            appliance_store, ProviderChain(lookups).get_response if lookups else None),
+            appliance_store, ProviderChain(lookups).get_response if lookups else None,
+            catalogue=catalogue),
         logic_manager=logic_manager,
         meal_swapper=MealSwapper(logic_manager),
         meal_plan_service=MealPlanService(ai_manager, logic_manager, data_manager,
@@ -196,4 +202,5 @@ def build_app_context(paths: AppPaths | None = None, env=None) -> AppContext:
         annotator=ImageAnnotator(str(paths.scan_dir / "detected")),
         barcode_store=BarcodeStore(db_name),
         receipt_reader=ReceiptReader(vision, stores=price_store.stores),
+        catalogue=catalogue,
     )

@@ -168,7 +168,7 @@ def add_account_routes(app: FastAPI, context, locked, cookie: str):
 
     def owner_only():
         if session.user_id() != FIRST_USER:
-            raise LookupError("Only the person who runs this server can see its backups.")
+            raise LookupError("Only the person who runs this server can see this.")
 
     def backups_json():
         found = backups.list()
@@ -186,6 +186,31 @@ def add_account_routes(app: FastAPI, context, locked, cookie: str):
         owner_only()
         backups.take(MANUAL)
         return backups_json()
+
+    # ---------- the shared catalogue (Catalogue/cloud_catalogue.py) ----------
+
+    catalogue = getattr(context, "catalogue", None)
+
+    def catalogue_json():
+        if catalogue is None:
+            return {"set_up": False}
+        return {"set_up": True, **catalogue.status()}
+
+    @app.get("/api/catalogue")
+    def catalogue_status():
+        owner_only()
+        return catalogue_json()
+
+    # not under the lock: Supabase may take a few seconds
+    @app.post("/api/catalogue/sync")
+    async def catalogue_sync():
+        owner_only()
+        if catalogue is None:
+            raise ValueError("The shared catalogue isn't set up: add SUPABASE_URL and "
+                             "SUPABASE_KEY to .env (see README).")
+        from fastapi.concurrency import run_in_threadpool
+        done = await run_in_threadpool(catalogue.sync)
+        return {**catalogue_json(), "summary": done["summary"]}
 
     # this request still acts for the old household: answer for the new one
     def after_move():

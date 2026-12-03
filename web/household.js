@@ -214,6 +214,13 @@ async function showHousehold() {
       <p class="small" id="backupStatus">Checking…</p>
       <button class="button secondary small" data-action="back-up">Back up now</button></section>` : ""}
 
+    ${me.owner ? `<section class="card"><h3>Shared catalogue</h3>
+      <p class="muted small">Recipes the AI wrote, appliance models and shared prices are swapped
+        with the shared catalogue, so other copies of AffordEat need the AI less. Nothing personal
+        is sent: no names, pantry, plans, diets or who paid what.</p>
+      <p class="small" id="catalogueStatus">Checking…</p>
+      <button class="button secondary small" data-action="sync-catalogue" hidden>Sync now</button></section>` : ""}
+
     <section class="card">
       <h3>Join another household</h3>
       <label class="field"><span>Their invite code</span>
@@ -233,6 +240,20 @@ async function showHousehold() {
       : "No backups yet.";
   };
   if (me.owner) api("/backups").then(showBackups).catch(() => {});
+  const showCatalogue = (info, message) => {
+    const box = $("#catalogueStatus");
+    if (!box) return;
+    const button = $("[data-action=sync-catalogue]");
+    if (!info.set_up) {
+      box.textContent = "Not set up. Add SUPABASE_URL and SUPABASE_KEY to the server's .env (see the README).";
+      return;
+    }
+    button.hidden = false;
+    box.textContent = message || info.last_error || (info.last_sync
+      ? `Last synced ${new Date(info.last_sync).toLocaleString([], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}. ${info.summary}`
+      : "Not synced yet.");
+  };
+  if (me.owner) api("/catalogue").then((info) => showCatalogue(info)).catch(() => {});
   $("#sharePrices", root).onchange = async (event) => {
     const box = event.target;
     try {
@@ -247,6 +268,15 @@ async function showHousehold() {
     "add-guest": () => guestSheet(null, options.diet_options, again),
     guest: (button) => guestSheet(household.guests.find((g) => g.id === Number(button.dataset.id)),
       options.diet_options, again),
+    "sync-catalogue": (button) => busy(button, async () => {
+      $("#catalogueStatus").textContent = "Syncing…";
+      try {
+        const done = await api("/catalogue/sync", { method: "POST" });
+        showCatalogue(done, done.summary);
+      } catch (error) {
+        $("#catalogueStatus").textContent = error.message;
+      }
+    }),
     "back-up": (button) => busy(button, async () => {
       showBackups(await api("/backups", { method: "POST" }));
       toast("Backed up");

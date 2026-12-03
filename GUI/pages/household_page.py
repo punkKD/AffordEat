@@ -10,6 +10,7 @@ from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QFrame, QHBox
 from Accounts import households, session
 from Accounts.account_store import FIRST_USER, MAX_NAME
 from Data.backups import MANUAL
+from GUI.workers.task_worker import TaskWorker
 from GUI.dialogs.guest_dialog import GuestDialog
 from GUI.components.recipe_view import clear_layout
 from GUI.styles.apply_theme import apply_theme
@@ -34,7 +35,7 @@ class HouseholdPage(QWidget):
     person_changed = Signal()
 
     def __init__(self, account_store, recipe_store, profile_store, address=server_address,
-                 can_change=None, backups=None, price_store=None):
+                 can_change=None, backups=None, price_store=None, catalogue=None):
         super().__init__()
         self.setObjectName("householdPage")
         self._accounts = account_store
@@ -44,6 +45,8 @@ class HouseholdPage(QWidget):
         self._can_change = can_change or (lambda: "")
         self._backups = backups           # Data/backups.py Backups, for the first person
         self._prices = price_store        # whether this person shares their prices
+        self._catalogue = catalogue       # the shared catalogue (Supabase), or None
+        self._sync_worker = None
         self.last_message = ""            # for tests: what was last copied or shown
 
         scroll = QScrollArea()
@@ -80,6 +83,8 @@ class HouseholdPage(QWidget):
         layout.addWidget(self.prices_card)
         self.backups_card = self._build_backups_card()
         layout.addWidget(self.backups_card)
+        self.catalogue_card = self._build_catalogue_card()
+        layout.addWidget(self.catalogue_card)
         layout.addStretch()
 
         apply_theme(self)
@@ -256,6 +261,53 @@ class HouseholdPage(QWidget):
         except sqlite3.Error as error:
             QMessageBox.warning(self, "Shared prices", f"Couldn't save that: {error}")
 
+    # the shared catalogue (Catalogue/cloud_catalogue.py), for the person who runs it
+    def _build_catalogue_card(self):
+        card, layout, _ = self._card(
+            "Shared catalogue",
+            "Recipes the AI wrote, appliance models and shared prices are swapped with the "
+            "shared catalogue, so other copies of AffordEat need the AI less. Nothing "
+            "personal is sent: no names, pantry, plans, diets or who paid what.")
+        self.catalogue_status = QLabel()
+        self.catalogue_status.setObjectName("questionDescription")
+        self.catalogue_status.setWordWrap(True)
+        layout.addWidget(self.catalogue_status)
+        self.catalogue_button = self._button("Sync now", self._sync_catalogue)
+        row = QHBoxLayout()
+        row.addWidget(self.catalogue_button)
+        row.addStretch()
+        layout.addLayout(row)
+        return card
+
+    def _show_catalogue(self, owner, message=None):
+        self.catalogue_card.setVisible(bool(owner))
+        if self._catalogue is None:
+            self.catalogue_status.setText(
+                "Not set up. Add SUPABASE_URL and SUPABASE_KEY to .env (see the README).")
+            self.catalogue_button.hide()
+            return
+        status = self._catalogue.status()
+        when = status["last_sync"]
+        text = message or (status["last_error"]
+                           or (f"Last synced {when[:16].replace('T', ' ')}. {status['summary']}"
+                               if when else "Not synced yet."))
+        self.catalogue_status.setText(text)
+
+    def _sync_catalogue(self):
+        if self._catalogue is None or self._sync_worker is not None:
+            return
+        self.catalogue_button.setEnabled(False)
+        self.catalogue_status.setText("Syncing…")
+        self._sync_worker = TaskWorker(self._catalogue.sync)
+        self._sync_worker.done.connect(lambda done: self._show_catalogue(True, done["summary"]))
+        self._sync_worker.failed.connect(lambda message: self._show_catalogue(True, message))
+        self._sync_worker.finished.connect(self._sync_finished)
+        self._sync_worker.start()
+
+    def _sync_finished(self):
+        self._sync_worker = None
+        self.catalogue_button.setEnabled(True)
+
     def _build_backups_card(self):
         card, layout, _ = self._card(
             "Backups",
@@ -307,6 +359,7 @@ class HouseholdPage(QWidget):
             with QSignalBlocker(self.share_prices):
                 self.share_prices.setChecked(sharing)
         self._show_backups(me.id == FIRST_USER)
+        self._show_catalogue(me.id == FIRST_USER)
 
     def _show_guests(self):
         clear_layout(self.guests_box)

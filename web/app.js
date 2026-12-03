@@ -636,7 +636,7 @@ function showPlanDetail(plan, hasOther = false) {
           <span class="info"><span class="name">${esc(titleCase(item.name))}</span><br>
           <span class="muted small">${esc(item.product)}${item.bought ? " · in your pantry" : ""}</span>
           ${item.my_price ? `<br><span class="tag brand">Your price · ${esc(item.my_price.store)}</span>`
-            : item.shared_price ? `<br><span class="tag plain" title="${esc(item.shared_price.text)}">Shared price · ${item.shared_price.people} people · ${esc(item.shared_price.store)}</span>` : ""}</span>
+            : item.shared_price ? `<br><span class="tag plain" title="${esc(item.shared_price.text)}">${esc(item.shared_price.label)} · ${item.shared_price.people} people · ${esc(item.shared_price.store)}</span>` : ""}</span>
         </button>
         <button class="price" data-action="price" data-index="${plan.shopping_list.indexOf(item)}"
           aria-label="Correct the price of ${esc(item.name)}">${money(item.estimated_price_sgd)}<span class="pen">✎</span></button>

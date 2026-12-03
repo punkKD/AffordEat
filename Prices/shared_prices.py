@@ -47,17 +47,23 @@ class SharedPrice:
     people: int
     households: int
     latest: str                 # when the newest of them was reported
+    origin: str = "here"        # "here" (this server) or "catalogue" (other copies too)
 
     @property
     def where(self):
         return f"{self.store}, {'online' if self.channel == 'online' else 'in store'}"
 
+    @property
+    def label(self):
+        return "Catalogue price" if self.origin == "catalogue" else "Shared price"
+
     def to_json(self):
         return {"ingredient": self.ingredient, "product": self.product, "store": self.store,
                 "channel": self.channel, "where": self.where, "price": self.price,
                 "low": self.low, "high": self.high, "people": self.people,
-                "latest": self.latest,
-                "text": f"{self.people} people paid ${self.low:.2f}"
+                "latest": self.latest, "origin": self.origin, "label": self.label,
+                "text": ("In the shared catalogue, " if self.origin == "catalogue" else "")
+                        + f"{self.people} people paid ${self.low:.2f}"
                         + (f" to ${self.high:.2f}" if self.high > self.low else "")
                         + f" at {self.where}"}
 

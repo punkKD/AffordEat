@@ -1,4 +1,5 @@
 import json
+import sqlite3
 
 from AI.ai_manager import _strip_code_fence
 from AI.ai_provider_error import AIProviderError
@@ -45,9 +46,12 @@ class ApplianceNotFoundError(LookupError):
 # user's kitchen when they choose it (ApplianceStore.add). No model (e.g. just "Oven")
 # needs no lookup at all
 class ApplianceLookup:
-    def __init__(self, store, ask_ai=None):
+    # catalogue: the shared catalogue (Catalogue/cloud_catalogue.py), checked before the AI
+    # and told about every model the AI finds; None when it isn't set up
+    def __init__(self, store, ask_ai=None, catalogue=None):
         self.__store = store
         self.__ask_ai = ask_ai     # e.g. ProviderChain.get_response; None = no AI set up
+        self.__catalogue = catalogue
 
     @property
     def available(self):
@@ -61,6 +65,12 @@ class ApplianceLookup:
             return [Appliance.generic(kind)], False
         if not online:
             cached = self.__store.find_models(brand, model)
+            if not cached and self.__catalogue is not None:
+                try:            # someone else may have looked it up already: no AI call
+                    if self.__catalogue.fetch_appliances():
+                        cached = self.__store.find_models(brand, model)
+                except (RuntimeError, sqlite3.Error):   # a bonus: the AI still works
+                    pass
             if cached:
                 return cached, False
         if self.__ask_ai is None:
@@ -80,6 +90,8 @@ class ApplianceLookup:
         for appliance in self.parse(reply, kind, brand, model):
             appliance_id = self.__store.save_model(appliance)   # never looked up again
             found.append(Appliance(**{**appliance.to_dict(), "id": appliance_id}))
+        if self.__catalogue is not None:
+            self.__catalogue.share_appliances(found)
         return found, True
 
     # turns the AI's reply into Appliances; anything unknown is dropped. Also reads the

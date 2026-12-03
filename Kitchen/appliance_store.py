@@ -119,6 +119,14 @@ class ApplianceStore:
                 found.append(appliance)
         return found
 
+    # every model looked up online (not ones a user made up), for the shared catalogue
+    def looked_up_models(self) -> list[Appliance]:
+        with self.__connect() as connection:
+            rows = connection.execute(
+                f"SELECT {self.__COLUMNS} FROM {self.MODELS} "
+                "WHERE source IN ('web', 'ai') AND model != '' ORDER BY id").fetchall()
+        return [self.__from_row(row) for row in rows]
+
     # brands already looked up, for the brand drop-down
     def brands(self) -> list[str]:
         with self.__connect() as connection:

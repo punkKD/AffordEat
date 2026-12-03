@@ -22,7 +22,7 @@ async function priceSheet(item, onDone) {
       : `The AI estimated ${money(item.estimated_price_sgd)}.`} Your price is used in every plan from now on.</p>
     ${info.shared.length ? `<div class="shared-prices"><p class="small" style="margin:0 0 4px"><b>What others here paid</b></p>
       ${info.shared.map((s) => `<p class="small" style="margin:0">${money(s.price)} at ${esc(s.where)}
-        <span class="muted">· ${s.people} people${s.high > s.low ? `, ${money(s.low)}–${money(s.high)}` : ""}</span></p>`).join("")}
+        <span class="muted">· ${s.people} people${s.high > s.low ? `, ${money(s.low)}–${money(s.high)}` : ""}${s.origin === "catalogue" ? " · shared catalogue" : ""}</span></p>`).join("")}
       <p class="muted small" style="margin:4px 0 0">${mine ? "Your own price is used instead."
         : "Plans use the cheapest of these until you enter your own."}</p></div>` : ""}
     <div class="row">

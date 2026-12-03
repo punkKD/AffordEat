@@ -8,12 +8,19 @@ AffordEat began as a team project at the Singapore Institute of Technology (see 
 
 Planned, in the order they'll be built. Earlier items cost nothing to run, protect data or build on what's already there.
 
-1. **A shared online catalogue** of ingredients, prices, appliances and recipes, so the app relies on the AI less over time. Last, because it needs a paid server and care with privacy.
-2. **Scanning an appliance's label** to find the exact model from a photo.
+1. **Scanning an appliance's label** to find the exact model from a photo.
 
 Not possible: reading **TikTok and Instagram links** directly. Paste the caption or use screenshots instead.
 
 ## 2026-12-03
+
+### Shared Catalogue (Supabase)
+
+- **Copies of AffordEat can share what they've learnt** through one free Supabase database (optional: set up with `Catalogue/supabase.sql` and two lines in `.env`, see the README).
+- **Shared:** recipes the AI wrote, appliance models looked up online, and shared prices that 3+ people agreed on. **Never shared:** names, pantries, plans, diets, allergies, your own or imported recipes, or who paid what. Each copy is a random id, not a person.
+- **Less AI:** catalogue recipes join the library, so **Plan from my recipes** has more to choose from; a model someone else looked up is found without the AI; catalogue prices ("Catalogue price") are used after your own and this server's shared prices.
+- **Safe to hand out:** the publishable key can only read and add through checked functions, never change or delete.
+- Syncs when the server starts and every 6 hours, and when the desktop opens; **Household → Shared catalogue** shows the last sync and has **Sync now**. Without Supabase, everything works as before.
 
 ### Shared Prices
 
