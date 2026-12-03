@@ -293,3 +293,81 @@ def estimate(meal) -> Nutrition | None:
         return None
     servings = getattr(meal, "servings", 1) or 1
     return Nutrition(*(value / servings for value in totals), counted, tuple(missing))
+
+
+# ---------- a whole plan ----------
+
+# most adults need about 2,000 kcal a day (Singapore HPB, rounded), so one main meal is
+# usually somewhere around this; shown as a guide, never used to judge or change a plan
+MEAL_GUIDE_KCAL = (500, 800)
+
+
+@dataclass(frozen=True)
+class PlanNutrition:
+    kcal: float          # what one person eats across every meal counted
+    protein: float
+    carbs: float
+    fat: float
+    meals_counted: int
+    meals_left_out: tuple    # meals with nothing the table knows
+    ingredients_left_out: int
+
+    def per_meal(self, value):
+        return value / self.meals_counted
+
+    # share of the energy from protein, carbs and fat (4, 4 and 9 kcal per gram), in %
+    @property
+    def energy_split(self):
+        energy = (self.protein * 4, self.carbs * 4, self.fat * 9)
+        whole = sum(energy)
+        if not whole:
+            return (0, 0, 0)
+        shares = [round(part / whole * 100) for part in energy]
+        shares[1] += 100 - sum(shares)          # so they add up to 100
+        return tuple(shares)
+
+    @property
+    def detail(self):
+        return self.describe()
+
+    # show_name: how a meal left out is written, e.g. in title case
+    def describe(self, show_name=str):
+        protein, carbs, fat = self.energy_split
+        meals = "1 meal" if self.meals_counted == 1 else f"{self.meals_counted} meals"
+        text = (f"Across {meals}, each person eats about {round(self.kcal, -1):,.0f} kcal and "
+                f"{self.protein:.0f} g protein. Energy from protein {protein}%, carbs "
+                f"{carbs}%, fat {fat}%.")
+        if self.meals_left_out:
+            text += f" Leaves out {', '.join(show_name(m) for m in self.meals_left_out)}."
+        return text
+
+    def to_dict(self):
+        protein, carbs, fat = self.energy_split
+        n = self.meals_counted
+        return {"total": {"kcal": round(self.kcal), "protein": round(self.protein, 1),
+                          "carbs": round(self.carbs, 1), "fat": round(self.fat, 1)},
+                "per_meal": {"kcal": round(self.kcal / n), "protein": round(self.protein / n, 1),
+                             "carbs": round(self.carbs / n, 1), "fat": round(self.fat / n, 1)},
+                "energy_split": {"protein": protein, "carbs": carbs, "fat": fat},
+                "meals_counted": n, "meals_left_out": list(self.meals_left_out),
+                "ingredients_left_out": self.ingredients_left_out,
+                "guide_kcal": list(MEAL_GUIDE_KCAL), "detail": self.detail}
+
+
+# rough nutrition for one person across a plan's meals (each meal's per serving figure
+# added up), or None when none of them could be counted
+def plan_estimate(meals) -> PlanNutrition | None:
+    totals = [0.0, 0.0, 0.0, 0.0]
+    counted, left_out, missing = 0, [], 0
+    for meal in meals:
+        found = estimate(meal)
+        if found is None:
+            left_out.append(str(getattr(meal, "name", "") or "a meal"))
+            continue
+        for i, value in enumerate((found.kcal, found.protein, found.carbs, found.fat)):
+            totals[i] += value
+        counted += 1
+        missing += len(found.missing)
+    if not counted:
+        return None
+    return PlanNutrition(*totals, counted, tuple(left_out), missing)

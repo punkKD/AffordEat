@@ -49,6 +49,50 @@ class NutritionTests(unittest.TestCase):
         self.assertIsNone(nutrition.estimate(meal(("dragon fruit", 1, ""))))
 
 
+class PlanNutritionTests(unittest.TestCase):
+    def test_a_plan_adds_up_each_persons_share(self):
+        rice = meal(("rice", 100, "g"))                         # 360 kcal, 1 serving
+        shared = meal(("rice", 200, "g"), servings=2)            # 360 kcal each
+        unknown = Meal.from_dict(recipe("dragon fruit bowl", ("dragon fruit",)))
+        found = nutrition.plan_estimate([rice, shared, unknown])
+        self.assertAlmostEqual(found.kcal, 720)
+        self.assertEqual(found.meals_counted, 2)
+        self.assertEqual(found.meals_left_out, ("dragon fruit bowl",))
+        data = found.to_dict()
+        self.assertEqual(data["per_meal"]["kcal"], 360)
+        self.assertEqual(data["total"]["kcal"], 720)
+        self.assertEqual(sum(data["energy_split"].values()), 100)
+        self.assertIn("Across 2 meals", found.detail)
+        self.assertIn("Leaves out Dragon Fruit Bowl", found.describe(str.title))
+        self.assertIsNone(nutrition.plan_estimate([unknown]))
+        self.assertIsNone(nutrition.plan_estimate([]))
+
+    def test_energy_split(self):
+        found = nutrition.PlanNutrition(0, 25, 50, 0, 1, (), 0)       # 100 + 200 kcal
+        self.assertEqual(found.energy_split, (33, 67, 0))
+        self.assertEqual(nutrition.PlanNutrition(0, 0, 0, 0, 1, (), 0).energy_split, (0, 0, 0))
+
+
+class PlanNutritionOnScreenTests(unittest.TestCase):
+    def test_the_phone_and_the_desktop_show_it(self):
+        from PySide6.QtWidgets import QApplication, QLabel
+        from GUI.pages.meal_results_page import MealResultsMixin
+        from Meals.meal_plan import MealPlan
+        from Meals.meal_plan_request import MealPlanRequest
+        from server.to_json import plan_json
+        app = QApplication.instance() or QApplication([])
+        meals = [Meal.from_dict(recipe("egg rice", ("eggs", "rice"))),
+                 Meal.from_dict(recipe("chicken rice"))]
+        plan = MealPlan(meals, [], MealPlanRequest(40, 2, [], []))
+        data = plan_json(plan)["nutrition"]
+        self.assertEqual(data["meals_counted"], 2)
+        card = MealResultsMixin._plan_nutrition_card(None, nutrition.plan_estimate(meals))
+        texts = " ".join(label.text() for label in card.findChildren(QLabel))
+        self.assertIn("Across 2 meals", texts)
+        self.assertIn(f"{round(data['per_meal']['kcal'] / 10) * 10:,}", texts)
+        self.assertIsNotNone(app)
+
+
 class NutritionOnThePhoneTests(unittest.TestCase):
     def test_recipes_carry_it(self):
         from tests.test_server import ServerTestCase

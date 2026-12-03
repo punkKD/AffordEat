@@ -390,6 +390,8 @@ Open the link it prints on your phone. The link carries the first person's acces
 
 If Tailscale is installed and logged in on the same computer, the server also prints its Tailscale link, which works from anywhere. Run `tailscale serve --bg 8000` once to get an HTTPS link.
 
+Away from home, other people need Tailscale too. Either invite them to your tailnet, or share just this computer with their own Tailscale account from the Tailscale admin console. At home on the same Wi-Fi they need nothing extra.
+
 ### Run the Phone Version on a NAS (Anywhere, with Tailscale)
 
 **Quickest way (e.g. a UGREEN NAS's Docker app):** run `python tools/make_nas_bundle.py`. It makes `dist/affordeat-nas`, a folder with only what the server needs, `docker-compose.yml`, a copy of your database, a `.env` with your AI keys and the NAS's address, and `NAS-SETUP.txt` with the steps. Add your Tailscale auth key to its `.env`, copy the folder to the NAS, and create a Docker project from it. The steps below are the same thing by hand.

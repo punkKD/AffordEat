@@ -9,7 +9,7 @@ from PySide6.QtWidgets import (
 
 from GUI.components.app_message_box import AppMessageBox
 from GUI.components.recipe_badges import RecipeBadgeRow
-from GUI.components.recipe_view import RecipeView
+from GUI.components.recipe_view import RecipeView, nutrition_tiles
 from GUI.dialogs.past_plans_dialog import PastPlansDialog
 from GUI.dialogs.price_dialog import PriceDialog
 from GUI.dialogs.rate_meals_dialog import RateMealsDialog
@@ -17,6 +17,7 @@ from Meals.grocery_item import GroceryItem
 from Meals.meal import Meal
 from Meals.meal_plan import MealPlan
 from Meals.meal_plan_notes import get_plan_notes
+from Meals.nutrition import MEAL_GUIDE_KCAL, plan_estimate
 from GUI.components.text import title_case
 
 
@@ -334,6 +335,11 @@ class MealResultsMixin:
         self._clear_layout(self.shopping_list_layout)
         self._save_buttons = []
 
+        found = plan_estimate(meal_plan.meals)
+        self.plan_nutrition_card = self._plan_nutrition_card(found) if found else None
+        if self.plan_nutrition_card is not None:
+            self.results_layout.addWidget(self.plan_nutrition_card)
+
         for index, meal in enumerate(meal_plan.meals, start=1):
             self.results_layout.addWidget(
                 self._create_meal_card(index, meal, meal_plan)
@@ -360,6 +366,31 @@ class MealResultsMixin:
         self.results_layout.addStretch()
         self._render_shopping_list(meal_plan.shopping_list, total)
 
+
+    # the plan's nutrition for one person: an average meal, and every meal together
+    # (Meals/nutrition.py, worked out on this computer, no AI)
+    def _plan_nutrition_card(self, found):
+        card = QFrame()
+        card.setObjectName("dashboardCard")
+        layout = QVBoxLayout(card)
+        layout.setContentsMargins(22, 18, 22, 18)
+        layout.setSpacing(10)
+        title = QLabel("Nutrition · an average meal, per person")
+        title.setObjectName("sectionTitle")
+        layout.addWidget(title)
+        n = found.meals_counted
+        layout.addLayout(nutrition_tiles(found.kcal / n, found.protein / n,
+                                         found.carbs / n, found.fat / n))
+        low, high = MEAL_GUIDE_KCAL
+        text = QLabel(found.describe(title_case))
+        text.setWordWrap(True)
+        layout.addWidget(text)
+        guide = QLabel(f"A rough estimate from the ingredients. Most adults need about "
+                       f"2,000 kcal a day, so a main meal is often {low}–{high} kcal.")
+        guide.setObjectName("questionDescription")
+        guide.setWordWrap(True)
+        layout.addWidget(guide)
+        return card
 
     def _create_meal_card(self, index, meal, meal_plan):
         card = QFrame()

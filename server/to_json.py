@@ -1,7 +1,7 @@
 from datetime import date
 
 from Meals.cooking_difficulty import LEVEL_NAMES
-from Meals.nutrition import estimate
+from Meals.nutrition import estimate, plan_estimate
 from Prices.price_store import ingredient_key
 
 # turns the app's objects into plain dictionaries the phone can read as JSON
@@ -35,6 +35,7 @@ def plan_json(plan, bought=None, *, plan_id=None, saved_on=None, my_prices=None)
         "saved_on": saved_on,
         "meals": [meal_json(meal) for meal in plan.meals],
         "meals_asked": request.number_of_meals,
+        "nutrition": _plan_nutrition(plan.meals),
         "spare_count": len(plan.spare_meals),
         "shopping_list": [{**item.to_dict(), "bought": item.name in bought,
                            "pantry_expiry": _iso(bought.get(item.name)),
@@ -51,6 +52,11 @@ def plan_json(plan, bought=None, *, plan_id=None, saved_on=None, my_prices=None)
         "bought_count": len(ticked),
         "item_count": len(items),
     }
+
+
+def _plan_nutrition(meals):
+    found = plan_estimate(meals)            # rough, for one person; None if unknown
+    return found.to_dict() if found else None
 
 
 # a price the user entered (PriceReport), or None when the AI's estimate is used

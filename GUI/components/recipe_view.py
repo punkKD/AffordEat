@@ -14,6 +14,27 @@ from Meals.servings import MAX_SERVINGS, MIN_SERVINGS, scale_factor, scaled_amou
 from GUI.components.text import title_case
 
 
+# kcal, protein, carbs and fat as four tiles (the recipe view and the plan's totals)
+def nutrition_tiles(kcal, protein, carbs, fat) -> QHBoxLayout:
+    row = QHBoxLayout()
+    row.setSpacing(10)
+    for value, name in ((f"{round(kcal / 10) * 10:,.0f}", "kcal"), (f"{protein:.0f} g", "protein"),
+                        (f"{carbs:.0f} g", "carbs"), (f"{fat:.0f} g", "fat")):
+        tile = QFrame()
+        tile.setObjectName("nutritionTile")
+        tile_layout = QVBoxLayout(tile)
+        tile_layout.setContentsMargins(12, 8, 12, 8)
+        tile_layout.setSpacing(0)
+        number = QLabel(value)
+        number.setObjectName("nutritionValue")
+        label = QLabel(name)
+        label.setObjectName("nutritionName")
+        tile_layout.addWidget(number)
+        tile_layout.addWidget(label)
+        row.addWidget(tile, 1)
+    return row
+
+
 def clear_layout(layout):
     while layout.count():
         item = layout.takeAt(0)
@@ -373,25 +394,7 @@ class RecipeView(QWidget):
     @staticmethod
     def _nutrition_card(found):
         card, layout = RecipeView._section("Nutrition per serving")
-        row = QHBoxLayout()
-        row.setSpacing(10)
-        for value, name in ((f"{round(found.kcal / 10) * 10:.0f}", "kcal"),
-                            (f"{found.protein:.0f} g", "protein"),
-                            (f"{found.carbs:.0f} g", "carbs"),
-                            (f"{found.fat:.0f} g", "fat")):
-            tile = QFrame()
-            tile.setObjectName("nutritionTile")
-            tile_layout = QVBoxLayout(tile)
-            tile_layout.setContentsMargins(12, 8, 12, 8)
-            tile_layout.setSpacing(0)
-            number = QLabel(value)
-            number.setObjectName("nutritionValue")
-            label = QLabel(name)
-            label.setObjectName("nutritionName")
-            tile_layout.addWidget(number)
-            tile_layout.addWidget(label)
-            row.addWidget(tile, 1)
-        layout.addLayout(row)
+        layout.addLayout(nutrition_tiles(found.kcal, found.protein, found.carbs, found.fat))
         note = ("A rough estimate from the ingredients, for one serving."
                 + (f" Leaves out {', '.join(title_case(n) for n in found.missing)}."
                    if found.missing else ""))

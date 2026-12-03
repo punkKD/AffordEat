@@ -8,18 +8,24 @@ AffordEat began as a team project at the Singapore Institute of Technology (see 
 
 Planned, in the order they'll be built. Earlier items cost nothing to run, protect data or build on what's already there.
 
-1. **Nutrition for a whole plan.** Nutrition is shown per recipe only, not added up for the week. Worked out locally, no AI.
-2. **A tidier shopping list.** Sorted by supermarket section, and shareable as text, e.g. to a family chat.
-3. **Barcode scanning** of groceries, using the free Open Food Facts database instead of an AI photo scan.
-4. **What you actually spent**, compared with each plan's estimate.
-5. **Receipt scanning.** 1 AI call per receipt fills in real prices, what you spent and the pantry at once.
-6. **Shared prices.** Combine many people's price reports into one reliable figure: the middle of at least 3 people's reports from the last 60 days, ignoring outliers, with promotions kept apart.
-7. **A shared online catalogue** of ingredients, prices, appliances and recipes, so the app relies on the AI less over time. Last, because it needs a paid server and care with privacy.
-8. **Scanning an appliance's label** to find the exact model from a photo.
+1. **A tidier shopping list.** Sorted by supermarket section, and shareable as text, e.g. to a family chat.
+2. **Barcode scanning** of groceries, using the free Open Food Facts database instead of an AI photo scan.
+3. **What you actually spent**, compared with each plan's estimate.
+4. **Receipt scanning.** 1 AI call per receipt fills in real prices, what you spent and the pantry at once.
+5. **Shared prices.** Combine many people's price reports into one reliable figure: the middle of at least 3 people's reports from the last 60 days, ignoring outliers, with promotions kept apart.
+6. **A shared online catalogue** of ingredients, prices, appliances and recipes, so the app relies on the AI less over time. Last, because it needs a paid server and care with privacy.
+7. **Scanning an appliance's label** to find the exact model from a photo.
 
 Not possible: reading **TikTok and Instagram links** directly. Paste the caption or use screenshots instead.
 
 ## 2026-12-03
+
+### Nutrition for a Whole Plan
+
+- **Every plan shows its nutrition** at the top of its meals: calories, protein, carbs and fat for an average meal, per person.
+- Also shown: what each person eats across the whole plan, and how much of the energy comes from protein, carbs and fat. Meals that couldn't be counted are named.
+- A guide for comparison: most adults need about 2,000 kcal a day, so a main meal is often 500–800 kcal. It's only shown, never used to change a plan.
+- Worked out on the device from the same food table as each recipe's nutrition. No AI.
 
 ### Backups
 

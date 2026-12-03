@@ -521,6 +521,23 @@ function showPlanDetail(plan, hasOther = false) {
       </div>
     </article>`).join("");
 
+  const n = plan.nutrition;
+  const nutrition = n ? `
+    <section class="card">
+      <h2>Nutrition · an average meal, per person</h2>
+      <div class="nutrition">${[[`${Math.round(n.per_meal.kcal / 10) * 10}`, "kcal"],
+        [`${Math.round(n.per_meal.protein)} g`, "protein"], [`${Math.round(n.per_meal.carbs)} g`, "carbs"],
+        [`${Math.round(n.per_meal.fat)} g`, "fat"]].map(([value, name]) =>
+        `<div><b>${value}</b><span>${name}</span></div>`).join("")}</div>
+      <p class="small" style="margin:10px 0 0">Across ${plural(n.meals_counted, "meal")}, each person eats about
+        ${(Math.round(n.total.kcal / 10) * 10).toLocaleString("en-SG")} kcal
+        and ${Math.round(n.total.protein)} g protein. Energy from protein ${n.energy_split.protein}%,
+        carbs ${n.energy_split.carbs}%, fat ${n.energy_split.fat}%.${n.meals_left_out.length
+          ? ` Leaves out ${esc(n.meals_left_out.map(titleCase).join(", "))}.` : ""}</p>
+      <p class="muted small" style="margin:6px 0 0">A rough estimate from the ingredients. Most adults need
+        about 2,000 kcal a day, so a main meal is often ${n.guide_kcal[0]}–${n.guide_kcal[1]} kcal.</p>
+    </section>` : "";
+
   const shopping = `
     <div class="sticky-basket">
       <div class="row between"><b>In your basket: ${money(plan.spent)}</b>
@@ -561,7 +578,7 @@ function showPlanDetail(plan, hasOther = false) {
       <button data-action="tab" data-tab="meals" aria-pressed="${state.planTab === "meals"}">Meals</button>
       <button data-action="tab" data-tab="shop" aria-pressed="${state.planTab === "shop"}">Shopping (${plan.bought_count}/${plan.item_count})</button>
     </div>
-    ${state.planTab === "meals" ? meals : shopping}
+    ${state.planTab === "meals" ? nutrition + meals : shopping}
     <div class="actions">
       ${draft ? `<button class="button" data-action="save">Save plan</button>
                  <button class="button danger" data-action="discard">Discard</button>`
