@@ -41,13 +41,15 @@ class MyRecipesPage(QWidget):
     navigate = Signal(str)
     LIST_PAGE, RECIPE_PAGE, EDITOR_PAGE = 0, 1, 2
 
-    def __init__(self, recipe_store, check=None, pantry_manager=None, price_store=None):
+    def __init__(self, recipe_store, check=None, pantry_manager=None, price_store=None,
+                 importer=None):
         super().__init__()
         self.setObjectName("myRecipesPage")
         self._store = recipe_store
         self._check = check              # why plans would skip a recipe (diet, kitchen)
         self._pantry = pantry_manager    # for "Uses my pantry"
         self._prices = price_store       # the user's own prices, for the cost
+        self._importer = importer        # websites and pasted text (RecipeImporter)
         self._facts = {}                 # recipe name -> cost, time, pantry matches, ...
         self._fits = {}                  # recipe name -> fits diet and kitchen (cached)
         self._favourites = []
@@ -81,6 +83,12 @@ class MyRecipesPage(QWidget):
         self.new_button.setObjectName("secondaryButton")
         self.new_button.setToolTip("Write down a recipe of your own")
         self.new_button.clicked.connect(lambda: self.open_editor(None))
+        self.import_button = QPushButton("Import")
+        self.import_button.setObjectName("secondaryButton")
+        self.import_button.setToolTip("From a recipe website, or text you copied")
+        self.import_button.clicked.connect(self.open_import)
+        self.import_button.setVisible(importer is not None)
+        header.addWidget(self.import_button, alignment=Qt.AlignmentFlag.AlignVCenter)
         header.addWidget(self.new_button, alignment=Qt.AlignmentFlag.AlignVCenter)
         self.plan_button = QPushButton("Plan from my recipes")
         self.plan_button.setObjectName("greenButton")
@@ -512,6 +520,15 @@ class MyRecipesPage(QWidget):
         self._edit_from_view = self._stack.currentIndex() == self.RECIPE_PAGE
         own = recipe is not None and recipe.name.lower() in self._own
         self.editor.edit(recipe, own=own)
+        self._stack.setCurrentIndex(self.EDITOR_PAGE)
+
+    def open_import(self):
+        from GUI.dialogs.import_recipe_dialog import ImportRecipeDialog
+        dialog = ImportRecipeDialog(self._importer, self)
+        if not dialog.exec() or dialog.draft is None:
+            return
+        self._edit_from_view = False
+        self.editor.edit_import(dialog.draft, self._importer)
         self._stack.setCurrentIndex(self.EDITOR_PAGE)
 
     def _editor_cancelled(self):

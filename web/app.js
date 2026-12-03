@@ -1,7 +1,7 @@
 "use strict";
 // AffordEat on a phone: one page, the screens are drawn from the server's JSON API
 // (server/app.py). The address after # says which screen: #/home, #/plan,
-// #/welcome (first run), #/plan/new, #/plan/current, #/recipes, #/recipe/<name>, #/recipe-edit/<name>, #/archived, #/pantry
+// #/welcome (first run), #/plan/new, #/plan/current, #/recipes, #/recipe/<name>, #/recipe-edit/<name>, #/import, #/archived, #/pantry
 
 const NAV = ["home", "plan", "recipes", "pantry"];
 // the same loading messages as the desktop app (GUI/components/loading_panel.py)
@@ -552,7 +552,8 @@ async function showRecipes() {
   const mineCount = state.recipes.filter((r) => r.favourite || r.own).length;
   const root = view(`
     <div class="row between"><h1>My Recipes</h1>
-      <a class="button small" href="${editLink()}">+ New recipe</a></div>
+      <div class="row" style="gap:8px"><a class="button secondary small" href="#/import">Import</a>
+      <a class="button small" href="${editLink()}">+ New recipe</a></div></div>
     <div class="segmented">
       <button data-action="rtab" data-tab="mine" aria-pressed="${state.recipeTab === "mine"}">Favourites &amp; mine (${mineCount})</button>
       <button data-action="rtab" data-tab="all" aria-pressed="${state.recipeTab === "all"}">All (${state.recipes.length})</button>
@@ -825,7 +826,7 @@ async function route() {
   stopTimers();
   document.querySelectorAll(".backdrop").forEach((b) => b.remove());
   const [name = "home", ...rest] = location.hash.replace(/^#\/?/, "").split("/");
-  const tab = { welcome: "home", recipe: "recipes", "recipe-edit": "recipes", archived: "recipes", scan: "pantry", history: "plan" }[name] || (NAV.includes(name) ? name : "home");
+  const tab = { welcome: "home", recipe: "recipes", "recipe-edit": "recipes", archived: "recipes", import: "recipes", scan: "pantry", history: "plan" }[name] || (NAV.includes(name) ? name : "home");
   document.querySelectorAll("#nav a").forEach((link) => {
     if (link.dataset.tab === tab) link.setAttribute("aria-current", "page");
     else link.removeAttribute("aria-current");
@@ -839,6 +840,7 @@ async function route() {
     else if (name === "recipe") await showRecipe(decodeURIComponent(rest.join("/")));
     else if (name === "recipe-edit") await showRecipeEditor(rest.length ? decodeURIComponent(rest.join("/")) : null);
     else if (name === "archived") await showArchived();
+    else if (name === "import") await showImport();
     else if (name === "pantry") await showPantry();
     else if (name === "kitchen") await showKitchen();
     else if (name === "diet") await showDiet();

@@ -1,0 +1,246 @@
+import json
+import os
+import sys
+import tempfile
+import unittest
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+from Meals.meal import Meal
+from Prices.price_estimate import PriceEstimator
+from Prices.price_store import PriceStore
+from Recipes.recipe_import import (RecipeImporter, fetch_page, find_recipe_data,
+                                   iso_minutes, read_ingredient_line, split_text)
+from Recipes.recipe_store import RecipeStore
+
+PAGE = """<html><head><title>x</title>
+<script type="application/ld+json">{"@context": "https://schema.org", "@graph": [
+ {"@type": "WebPage", "name": "Blog"},
+ {"@type": ["Recipe"], "name": "Garlic Butter Chicken &amp; Rice",
+  "recipeYield": ["2", "2 servings"], "prepTime": "PT10M", "cookTime": "PT20M",
+  "recipeIngredient": ["300 g chicken thigh, boneless", "3 cloves garlic, minced",
+                       "1 tbsp butter", "Salt to taste"],
+  "recipeInstructions": [{"@type": "HowToSection", "name": "Cook", "itemListElement": [
+      {"@type": "HowToStep", "text": "Season the chicken."},
+      {"@type": "HowToStep", "text": "Fry it in a <b>frying pan</b> for 12 minutes."}]},
+    "Serve with rice from the rice cooker."]}]}
+</script></head><body>...</body></html>"""
+
+TEXT = """🍗 Easy Garlic Chicken 🍗
+Serves 2 | Total time: 25 mins
+
+Ingredients:
+- 300g chicken thigh
+- 2-3 cloves garlic, minced
+- 1 lb potatoes
+- Salt and pepper to taste
+
+Method:
+1. Season the chicken with salt and pepper.
+2. Heat oil in a wok and fry the chicken for 6 minutes each side.
+"""
+
+
+def meal(name, *ingredients):
+    return Meal.from_dict({"name": name, "ingredients": [
+        {"name": n, "product": p, "estimated_price_sgd": price} for n, p, price in ingredients]})
+
+
+class ReadingTests(unittest.TestCase):
+    def test_ingredient_lines(self):
+        row = read_ingredient_line("2 stalks spring onions, chopped")
+        self.assertEqual((row["name"], row["amount"], row["unit"]), ("spring onions", "2", "pcs"))
+        self.assertIn("stalks", row["check"])
+        self.assertEqual(read_ingredient_line("1½ cups jasmine rice")["amount"], "1½")
+        row = read_ingredient_line("200g (7 oz) chicken thigh, boneless")
+        self.assertEqual((row["name"], row["amount"], row["unit"], row["check"]),
+                         ("chicken thigh", "200", "g", ""))
+        row = read_ingredient_line("1 lb pork belly")
+        self.assertEqual((row["amount"], row["unit"]), ("454", "g"))
+        self.assertIn("converted", row["check"])
+        row = read_ingredient_line("Salt to taste")
+        self.assertEqual((row["name"], row["amount"], row["agar_agar"], row["check"]),
+                         ("salt", "", True, ""))
+        self.assertIn("range", read_ingredient_line("2-3 cloves garlic")["check"])
+        self.assertEqual(read_ingredient_line("a pinch of salt")["unit"], "pinch")
+        self.assertEqual(read_ingredient_line("▢ 1 tbsp. light soy sauce")["name"],
+                         "light soy sauce")
+
+    def test_text_with_headings(self):
+        name, lines, steps, servings, minutes = split_text(TEXT)
+        self.assertEqual(name, "Easy Garlic Chicken")
+        self.assertEqual(len(lines), 4)
+        self.assertEqual(steps[0], "Season the chicken with salt and pepper.")
+        self.assertEqual((servings, minutes), (2, 25))
+
+    def test_a_caption_without_headings(self):
+        name, lines, steps, _s, _m = split_text(
+            "Chicken rice hack!! 🤤\n2 chicken thighs\n1 cup rice\n"
+            "1. Wash the rice and put it in the rice cooker with the chicken on top\n"
+            "2. Cook as normal and shred the chicken before serving")
+        self.assertEqual(name, "Chicken rice hack!!")
+        self.assertEqual(len(lines), 2)
+        self.assertEqual(len(steps), 2)
+
+    def test_website_recipe_data(self):
+        data = find_recipe_data(PAGE)
+        self.assertEqual(data["name"], "Garlic Butter Chicken &amp; Rice")
+        self.assertEqual(iso_minutes("PT1H30M"), 90)
+        result = RecipeImporter(fetch=lambda url: PAGE).read(url="https://example.com/r")
+        draft = result.draft
+        self.assertEqual(draft["name"], "Garlic Butter Chicken & Rice")
+        self.assertEqual((draft["servings"], draft["total_minutes"]), (2, 30))
+        self.assertEqual([r["name"] for r in draft["ingredients"]],
+                         ["chicken thigh", "garlic", "butter", "salt"])
+        self.assertEqual(draft["steps"][1], "Fry it in a frying pan for 12 minutes.")
+        self.assertEqual(draft["equipment"], ["rice cooker", "frying pan"])
+        self.assertEqual(draft["notes"], "Source: https://example.com/r")
+
+    def test_a_page_without_recipe_data_is_read_as_text(self):
+        page = "<html><body><h1>Easy Garlic Chicken</h1>" + "".join(
+            f"<p>{line}</p>" for line in TEXT.splitlines()[2:]) + "</body></html>"
+        draft = RecipeImporter(fetch=lambda url: page).read(url="https://example.com").draft
+        self.assertEqual(len(draft["ingredients"]), 4)
+        self.assertIn("It has chilli: check the spice level.", RecipeImporter().read(
+            text="Ingredients\n1 chilli\nMethod\nChop the chilli and fry it").draft["checks"])
+
+    def test_nothing_found_offers_ai_only_when_set_up(self):
+        result = RecipeImporter().read(text="Just a nice day out")
+        self.assertIsNone(result.draft)
+        self.assertFalse(result.can_use_ai)
+        self.assertTrue(RecipeImporter(ask_ai=lambda p: "").read(text="hello").can_use_ai)
+
+    def test_links_that_are_refused(self):
+        for url, words in (("ftp://example.com", "web link"),
+                           ("https://www.youtube.com/watch?v=x", "caption"),
+                           ("https://vm.tiktok.com/abc", "caption"),
+                           ("http://localhost:8000/", "public"),
+                           ("http://192.168.1.234:3000/", "public")):
+            with self.assertRaisesRegex(ValueError, words):
+                fetch_page(url)
+
+
+class AITests(unittest.TestCase):
+    def test_read_with_ai(self):
+        asked = []
+
+        def ai(prompt):
+            asked.append(prompt)
+            return json.dumps({"name": "Kaya Toast", "servings": 1, "total_minutes": 10,
+                               "ingredients": [{"line": "2 slices bread", "name": "bread",
+                                                "quantity": 2, "unit": "slices"},
+                                               {"name": "kaya", "quantity": None, "unit": ""}],
+                               "steps": ["Toast the bread.", "Spread the kaya."],
+                               "equipment": ["toaster"]})
+
+        draft = RecipeImporter(ask_ai=ai).read_with_ai(text="kaya toast video caption").draft
+        self.assertEqual(len(asked), 1)
+        self.assertEqual(draft["name"], "Kaya Toast")
+        self.assertEqual([(r["name"], r["amount"], r["unit"]) for r in draft["ingredients"]],
+                         [("bread", "2", "slices"), ("kaya", "", "")])
+        self.assertEqual(draft["equipment"], ["toaster"])
+        nothing = RecipeImporter(ask_ai=lambda p: '{"error": "no recipe"}')
+        self.assertIsNone(nothing.read_with_ai(text="hello").draft)
+
+    def test_ai_prices_keep_known_and_typed_prices(self):
+        def ai(prompt):
+            names = [item["name"] for item in json.loads(prompt.split("Ingredients:")[1])]
+            self.assertEqual(names, ["pork belly", "xanthan gum"])
+            return json.dumps({"prices": [
+                {"name": "pork belly", "product": "FairPrice Pork Belly",
+                 "estimated_price_sgd": 6.5},
+                {"name": "xanthan gum", "product": "?", "estimated_price_sgd": 0}]})
+
+        rows = [{"name": "garlic", "price": "1.00", "price_basis": "same"},
+                {"name": "salt", "price": "0.80", "price_basis": "typed"},
+                {"name": "pork belly", "price": "2.20", "price_basis": "typical"},
+                {"name": "xanthan gum", "price": "", "price_basis": ""}]
+        rows = RecipeImporter(ask_ai=ai).ai_prices(rows)
+        self.assertEqual([r["price"] for r in rows], ["1.00", "0.80", "6.50", ""])
+        self.assertEqual(rows[2]["product"], "FairPrice Pork Belly")
+
+
+class PriceEstimateTests(unittest.TestCase):
+    def test_from_your_prices_to_very_rough(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        db = os.path.join(folder.name, "p")
+        recipes, prices = RecipeStore(db), PriceStore(db)
+        recipes.record([
+            meal("A", ("chicken breast", "FP Chicken Breast", 5.0), ("garlic", "FP Garlic", 1.0)),
+            meal("B", ("chicken wing", "FP Wings", 7.0), ("garlic", "FP Garlic", 1.5)),
+            meal("C", ("rice", "FP Rice", 3.0), ("eggs", "FP Eggs", 2.0))])
+        prices.report("eggs", "Pasar Eggs", 2.6, "FairPrice", "in_store")
+        estimator = PriceEstimator(recipes, prices)
+        self.assertEqual(estimator.guess("Eggs").basis, "yours")
+        garlic = estimator.guess("garlic")
+        self.assertEqual((garlic.basis, garlic.low, garlic.high, garlic.product),
+                         ("same", 1.0, 1.5, "FP Garlic"))
+        thigh = estimator.guess("chicken thigh")
+        self.assertEqual((thigh.basis, thigh.low, thigh.high), ("similar", 5.0, 7.0))
+        self.assertIn("similar items", thigh.note())
+        self.assertEqual(estimator.guess("xanthan gum").basis, "typical")
+        rows = estimator.fill([{"name": "garlic", "price": ""}, {"name": "rice", "price": "9"}])
+        self.assertEqual((rows[0]["price"], rows[0]["product"]), ("1.25", "FP Garlic"))
+        self.assertEqual(rows[1]["price"], "9")                    # typed: kept
+        self.assertIsNone(PriceEstimator(RecipeStore(db + "x")).guess("garlic"))
+
+
+class PhoneAndDesktopTests(unittest.TestCase):
+    def test_the_phone_routes(self):
+        from tests.test_server import ServerTestCase
+        case = ServerTestCase()
+        case.setUp()
+        try:
+            client = case.client
+            found = client.post("/api/recipes/import", json={"text": TEXT}).json()
+            self.assertTrue(found["found"])
+            editor = found["editor"]
+            self.assertEqual(editor["mode"], "import")
+            self.assertEqual(editor["recipe"]["name"], "Easy Garlic Chicken")
+            self.assertIn("appliance:stovetop", editor["equipment"]["ticked"])
+            self.assertEqual(editor["recipe"]["ingredients"][0]["line"], "300g chicken thigh")
+            missing = client.post("/api/recipes/import", json={"text": "hello"}).json()
+            self.assertFalse(missing["found"])
+            self.assertEqual(client.post("/api/recipes/import", json={}).status_code, 400)
+            self.assertEqual(client.post("/api/recipes/import", json={
+                "url": "https://youtu.be/x"}).status_code, 400)
+            # saving the checked draft makes it the user's own recipe
+            rows = [dict(row, price=row["price"] or "1.00")
+                    for row in editor["recipe"]["ingredients"]]
+            saved = client.post("/api/recipes/own", json={
+                **editor["recipe"], "ingredients": rows, "original": None,
+                **editor["equipment"], "save_anyway": True}).json()
+            self.assertTrue(saved["saved"])
+            self.assertTrue(case.context.recipe_store.is_own("Easy Garlic Chicken"))
+        finally:
+            case.doCleanups()
+
+    def test_the_desktop_editor_checks_an_import(self):
+        os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+        from PySide6.QtWidgets import QApplication
+        from GUI.components.recipe_editor import RecipeEditor
+        QApplication.instance() or QApplication([])
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        store = RecipeStore(os.path.join(folder.name, "r"))
+        draft = RecipeImporter(store).read(text=TEXT).draft
+        editor = RecipeEditor(store)
+        editor.edit_import(draft)
+        self.assertTrue(editor.import_banner.isVisibleTo(editor))
+        rows = editor._rows(editor._ingredients)
+        self.assertIn("range", rows[1].hint.text())
+        self.assertIsNone(editor._read())               # no prices yet: asks for them
+        for row in rows:
+            row.price.setText("1.50")
+        saved = []
+        editor.saved.connect(saved.append)
+        editor._save()
+        self.assertEqual(saved, ["Easy Garlic Chicken"])
+        self.assertEqual(store.notes_for("Easy Garlic Chicken"), "")
+        editor.edit(None)
+        self.assertFalse(editor.import_banner.isVisibleTo(editor))
+
+
+if __name__ == "__main__":
+    unittest.main()

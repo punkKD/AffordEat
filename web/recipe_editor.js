@@ -5,8 +5,9 @@
 
 const editLink = (name) => (name ? `#/recipe-edit/${encodeURIComponent(name)}` : "#/recipe-edit");
 
-async function showRecipeEditor(name) {
-  const data = await api("/recipe-editor" + (name ? `?name=${encodeURIComponent(name)}` : ""));
+// preset: an imported draft (POST /api/recipes/import), instead of loading a recipe
+async function showRecipeEditor(name, preset = null) {
+  const data = preset || await api("/recipe-editor" + (name ? `?name=${encodeURIComponent(name)}` : ""));
   const { options } = data;
   const recipe = data.recipe;
   const ed = {
@@ -20,12 +21,17 @@ async function showRecipeEditor(name) {
     dirty: false,
   };
   const pillName = Object.fromEntries([...options.appliances, ...options.cookware].map((p) => [p.id, p.name]));
-  const heading = data.mode === "new" ? "New recipe"
+  const heading = data.mode === "new" ? "New recipe" : data.mode === "import" ? "Check the imported recipe"
     : data.mode === "own" ? `Edit ${titleCase(data.original)}` : `Your version of ${titleCase(data.original)}`;
   const note = data.mode === "new"
     ? "Write down a recipe you cook. It goes into your favourites, and plans from My Recipes can pick it."
+    : data.mode === "import" ? "Fix anything read wrongly, then save it to your recipes."
     : data.mode === "own" ? "This is your own recipe, so your changes replace it."
       : "Your changes are saved as your own copy. The original recipe stays as it was.";
+  // under an imported ingredient: what to check, its original words, where its price came from
+  const hint = (item) => (item.line || item.check || item.price_note) ? `<p class="import-hint">${item.check
+    ? `<b>Check:</b> ${esc(item.check)}${item.line ? " · " : ""}` : ""}${item.line ? `“${esc(item.line)}”` : ""}${item.price_note
+    ? `<br>${esc(item.price_note)}` : ""}</p>` : "";
 
   // copies what's typed into ed, so redrawing keeps it
   const sync = () => {
@@ -50,6 +56,11 @@ async function showRecipeEditor(name) {
       <button class="button quiet back" data-action="cancel">‹ Cancel</button>
       <h1>${esc(heading)}</h1>
       <p class="muted">${esc(note)}</p>
+      ${data.checks ? `<section class="card import-note">
+        <ul>${data.checks.map((c) => `<li>${esc(c)}</li>`).join("")}</ul>
+        <p class="small" style="margin:8px 0">Prices are rough estimates (where each came from is under it). Keep them and correct prices as you shop, or:</p>
+        ${data.ai_available ? `<button class="button secondary small" data-action="aiPrices">Get FairPrice prices with AI · 1 AI call</button>` : ""}
+      </section>` : ""}
 
       <section class="card editor">
         <h2>Basics</h2>
@@ -97,6 +108,7 @@ async function showRecipeEditor(name) {
               <div class="money-input"><input type="text" data-key="price" inputmode="decimal" maxlength="12" placeholder="Price" value="${esc(item.price)}"></div>
             </div>
             <input type="text" data-key="product" maxlength="100" placeholder="What to buy (optional)" value="${esc(item.product)}">
+            ${hint(item)}
           </div>`).join("")}
         <button class="chip add" data-action="addIng">+ Add ingredient</button>
       </section>
@@ -128,7 +140,12 @@ async function showRecipeEditor(name) {
       </div>
     `);
     window.scrollTo(0, scroll);
-    root.oninput = () => { ed.dirty = true; };
+    root.oninput = (event) => {
+      ed.dirty = true;
+      // a price the user typed is kept when the AI prices the rest
+      const row = event.target.closest("[data-ing]");
+      if (row && event.target.dataset.key === "price") ed.ingredients[Number(row.dataset.ing)].price_basis = "typed";
+    };
     if (focus) {
       const box = $(focus, root);
       if (box) box.focus();
@@ -139,6 +156,16 @@ async function showRecipeEditor(name) {
   // tapping a pill changes the equipment; a pot or pan also ticks what heats it
   const change = (fn) => { sync(); fn(); ed.dirty = true; draw(); };
   const handlers = {
+    aiPrices: (button) => {
+      sync();
+      busy(button, async () => {
+        const result = await api("/recipes/import/prices", { method: "POST", body: { ingredients: ed.ingredients } });
+        ed.ingredients = result.ingredients;
+        ed.dirty = true;
+        draw();
+        toast("FairPrice prices added. Check them before saving");
+      });
+    },
     cancel: () => {
       if (ed.dirty && !confirm("Leave without saving your changes?")) return;
       ed.dirty = false;
@@ -286,5 +313,55 @@ async function showArchived() {
         showArchived();
       });
     },
+  });
+}
+
+// #/import: a recipe website's link, or pasted text (e.g. a video's caption) -> a draft
+// in the editor to check. No AI unless the user taps "Read it with AI" (1 AI call)
+async function showImport() {
+  state.importMode = state.importMode || "link";
+  const link = state.importMode === "link";
+  const root = view(`
+    <a class="button quiet back" href="#/recipes">‹ My Recipes</a>
+    <h1>Import a recipe</h1>
+    <p class="muted">From a recipe website, or text you copied, such as a video's caption. You check it before it's saved.</p>
+    <div class="segmented">
+      <button data-action="mode" data-mode="link" aria-pressed="${link}">Link</button>
+      <button data-action="mode" data-mode="text" aria-pressed="${!link}">Paste text</button>
+    </div>
+    <section class="card">
+      ${link ? `<label class="field"><span>Recipe page link</span>
+          <input id="impUrl" type="url" inputmode="url" maxlength="2000" placeholder="https://..." value="${esc(state.importUrl || "")}"></label>
+        <p class="muted small">Recipe websites work best. Video links (YouTube, TikTok, Instagram) can't be read yet: copy the caption or description and paste it as text.</p>`
+      : `<label class="field"><span>The recipe</span>
+          <textarea id="impText" rows="12" maxlength="20000" placeholder="Paste the name, ingredients and steps">${esc(state.importText || "")}</textarea></label>`}
+      <button class="button wide" data-action="read">Read recipe · no AI</button>
+    </section>
+    <div id="impResult"></div>
+  `);
+  const keep = () => {
+    if ($("#impUrl")) state.importUrl = $("#impUrl").value.trim();
+    if ($("#impText")) state.importText = $("#impText").value;
+  };
+  const body = () => (link ? { url: state.importUrl || "" } : { text: state.importText || "" });
+  const read = (button, useAi) => {
+    keep();
+    busy(button, async () => {
+      const result = await api("/recipes/import", { method: "POST", body: { ...body(), use_ai: useAi } });
+      if (result.found) {
+        await showRecipeEditor(null, result.editor);
+        return;
+      }
+      $("#impResult").innerHTML = `<section class="card">
+        <p class="warning" style="margin-top:0">${esc(result.message)}</p>
+        ${result.can_use_ai ? `<p class="muted small">The AI can try to read it. This uses 1 AI call.</p>
+          <button class="button secondary wide" data-action="ai">Read it with AI · 1 AI call</button>`
+          : `<p class="muted small">Try pasting just the ingredients and steps.</p>`}</section>`;
+    });
+  };
+  bind(root, {
+    mode: (button) => { keep(); state.importMode = button.dataset.mode; showImport(); },
+    read: (button) => read(button, false),
+    ai: (button) => read(button, true),
   });
 }

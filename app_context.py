@@ -25,6 +25,7 @@ from Logic.logic_manager import LogicManager
 from Logic.meal_swapper import MealSwapper
 from Logic.rank_by_cost_rule import RankByCostRule
 from Logic.rating_rule import RatingRule
+from Recipes.recipe_import import RecipeImporter
 from Logic.remove_home_rule import RemoveHomeRule
 from Logic.spice_rule import SpiceRule
 from Logic.variety_rule import VarietyRule
@@ -77,6 +78,7 @@ class AppContext:
     meal_swapper: MealSwapper
     meal_plan_service: MealPlanService
     prompt_parser: PromptParser
+    recipe_importer: RecipeImporter          # websites and pasted text -> recipe drafts
     scanner: IngredientImageScanner | None   # None when no vision provider has a key
     annotator: ImageAnnotator
 
@@ -138,7 +140,8 @@ def build_app_context(paths: AppPaths | None = None, env=None) -> AppContext:
     ai_manager = AIManager(planners, PromptBuilder(PROJECT_DIR / "meal_plan_prompt.txt"))
     logic_manager = build_logic_manager()
     # without any reader, PromptParser still works with its own text matching
-    prompt_parser = PromptParser(ask_ai=ProviderChain(readers).get_response if readers else None)
+    read_with_ai = ProviderChain(readers).get_response if readers else None
+    prompt_parser = PromptParser(ask_ai=read_with_ai)
 
     return AppContext(
         paths=paths,
@@ -156,6 +159,7 @@ def build_app_context(paths: AppPaths | None = None, env=None) -> AppContext:
                                           profile_store, recipe_store, appliance_store,
                                           price_store),
         prompt_parser=prompt_parser,
+        recipe_importer=RecipeImporter(recipe_store, price_store, read_with_ai),
         scanner=IngredientImageScanner(vision) if vision else None,
         annotator=ImageAnnotator(str(paths.scan_dir / "detected")),
     )

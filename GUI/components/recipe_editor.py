@@ -6,6 +6,7 @@ from PySide6.QtWidgets import (QComboBox, QFormLayout, QFrame, QHBoxLayout, QLab
                                QLineEdit, QMessageBox, QPlainTextEdit, QPushButton,
                                QScrollArea, QSpinBox, QVBoxLayout, QWidget)
 
+from GUI.components.background_task import BackgroundTask
 from GUI.components.flow_layout import FlowLayout
 from GUI.components.recipe_view import clear_layout
 from Meals.ingredient import Ingredient
@@ -28,12 +29,24 @@ def _mark(widget, invalid):
 class IngredientRow(QFrame):
     remove_requested = Signal(object)
 
-    def __init__(self, ingredient=None):
+    # ingredient: an Ingredient; fields: an imported row (Recipes/recipe_import.py) with
+    # its original words, what to check and where its price came from, shown under it
+    def __init__(self, ingredient=None, fields=None):
         super().__init__()
         self.setObjectName("editorRow")
-        layout = QHBoxLayout(self)
-        layout.setContentsMargins(8, 6, 8, 6)
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(8, 6, 8, 6)
+        outer.setSpacing(4)
+        layout = QHBoxLayout()
         layout.setSpacing(8)
+        outer.addLayout(layout)
+        self.hint = QLabel()
+        self.hint.setObjectName("importHint")
+        self.hint.setWordWrap(True)
+        self.hint.setTextFormat(Qt.TextFormat.RichText)
+        self.hint.hide()
+        outer.addWidget(self.hint)
+        self.price_basis = ""       # where an imported price came from; "typed" once edited
         self.name = QLineEdit()
         self.name.setPlaceholderText("Ingredient, e.g. rice")
         self.amount = QLineEdit()
@@ -70,6 +83,41 @@ class IngredientRow(QFrame):
             self._agar_agar = ingredient.agar_agar
         else:
             self._agar_agar = False
+        if fields is not None:
+            self.set_fields(fields)
+        self.price.textEdited.connect(lambda _text: setattr(self, "price_basis", "typed"))
+
+    def set_fields(self, fields):
+        self.name.setText(fields.get("name", ""))
+        self.amount.setText(fields.get("amount", ""))
+        self.unit.setCurrentText(fields.get("unit", "") or ("pcs" if fields.get("amount") else ""))
+        self.product.setText(fields.get("product", ""))
+        self.price.setText(fields.get("price", ""))
+        self._agar_agar = bool(fields.get("agar_agar"))
+        self.price_basis = fields.get("price_basis", "")
+        self._line = fields.get("line", "")
+        self._check = fields.get("check", "")
+        self.show_hint(fields.get("price_note", ""))
+
+    def show_hint(self, price_note):
+        parts = []
+        check, line = getattr(self, "_check", ""), getattr(self, "_line", "")
+        if check:
+            parts.append(f"<b style='color:#B45309'>Check:</b> {html.escape(check)}")
+        if line:
+            parts.append(f"“{html.escape(line)}”")
+        text = " · ".join(parts)
+        if price_note:
+            text += ("<br>" if text else "") + html.escape(price_note)
+        self.hint.setText(text)
+        self.hint.setVisible(bool(text))
+
+    # the row as an imported row, e.g. for the AI to price
+    def fields(self):
+        return {"name": " ".join(self.name.text().split()).lower(),
+                "amount": self.amount.text().strip(), "unit": self.unit.currentText().strip(),
+                "product": self.product.text().strip(), "price": self.price.text().strip(),
+                "agar_agar": self._agar_agar, "price_basis": self.price_basis}
 
     def is_empty(self):
         return not any(box.text().strip() for box in (self.name, self.amount, self.product,
@@ -293,6 +341,8 @@ class RecipeEditor(QWidget):
         self._check = check
         self._original = None        # the recipe being edited, if any
         self._own = False            # editing the user's own recipe in place
+        self._importer = None        # set while checking an imported recipe
+        self._task = None
 
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
@@ -304,6 +354,33 @@ class RecipeEditor(QWidget):
         self.note.setObjectName("subtitle")
         self.note.setWordWrap(True)
         outer.addWidget(self.note)
+
+        # importing: what to check, and prices from the AI (1 AI call) if wanted
+        self.import_banner = QFrame()
+        self.import_banner.setObjectName("importBanner")
+        banner = QVBoxLayout(self.import_banner)
+        banner.setContentsMargins(16, 12, 16, 12)
+        banner.setSpacing(8)
+        self.import_checks = QLabel()
+        self.import_checks.setObjectName("importChecks")
+        self.import_checks.setWordWrap(True)
+        self.import_checks.setTextFormat(Qt.TextFormat.RichText)
+        banner.addWidget(self.import_checks)
+        price_row = QHBoxLayout()
+        price_text = QLabel("Prices are rough estimates (where each came from is under it). "
+                            "Keep them and correct prices as you shop, or:")
+        price_text.setObjectName("importChecks")
+        price_text.setWordWrap(True)
+        price_row.addWidget(price_text, 1)
+        self.ai_prices_button = QPushButton("Get FairPrice prices with AI · 1 AI call")
+        self.ai_prices_button.setObjectName("secondaryButton")
+        self.ai_prices_button.setToolTip("Uses one AI call. Prices you typed, and ones from "
+                                         "your own recipes, are kept")
+        self.ai_prices_button.clicked.connect(self._ai_prices)
+        price_row.addWidget(self.ai_prices_button)
+        banner.addLayout(price_row)
+        self.import_banner.hide()
+        outer.addWidget(self.import_banner)
 
         scroll = QScrollArea()
         scroll.setObjectName("recipeScroll")
@@ -428,6 +505,8 @@ class RecipeEditor(QWidget):
     # meal=None: a new recipe. own=True edits the user's own recipe in place
     def edit(self, meal=None, *, own=False):
         self._original, self._own = meal, own and meal is not None
+        self._importer = None
+        self.import_banner.hide()
         self.error_label.hide()
         clear_layout(self._ingredients)
         clear_layout(self._steps)
@@ -474,6 +553,62 @@ class RecipeEditor(QWidget):
             _mark(widget, False)
         self._scroll.verticalScrollBar().setValue(0)
         self.name_input.setFocus()
+
+    # an imported recipe to check (Recipes/recipe_import.py), saved as a new own recipe
+    def edit_import(self, draft, importer=None):
+        self.edit(None)
+        self._importer = importer
+        self.title.setText("Check the imported recipe")
+        self.note.setText("Fix anything read wrongly, then save it to your recipes.")
+        self.import_checks.setText("<br>".join(f"• {html.escape(c)}" for c in draft["checks"]))
+        self.ai_prices_button.setVisible(importer is not None and importer.ai_available)
+        self.ai_prices_button.setEnabled(True)
+        self.import_banner.show()
+        self.name_input.setText(draft["name"])
+        self.servings_input.setValue(max(MIN_SERVINGS, min(MAX_SERVINGS, draft["servings"])))
+        self.minutes_input.setValue(draft["total_minutes"])
+        self.spice_input.setCurrentIndex(draft["spice_level"])
+        self.difficulty_input.setCurrentIndex(draft["difficulty"])
+        self.equipment_picker.set_equipment(draft["equipment"])
+        clear_layout(self._ingredients)
+        clear_layout(self._steps)
+        for fields in draft["ingredients"]:
+            row = IngredientRow(fields=fields)
+            row.remove_requested.connect(self._remove_row)
+            self._ingredients.addWidget(row)
+        for step in draft["steps"] or [""]:
+            self._add_step(step)
+        self.notes_input.setPlainText(draft.get("notes", ""))
+        self._scroll.verticalScrollBar().setValue(0)
+
+    def _ai_prices(self):
+        if self._importer is None:
+            return
+        rows = [row for row in self._rows(self._ingredients) if not row.is_empty()]
+        fields = [row.fields() for row in rows]
+        self.ai_prices_button.setEnabled(False)
+        self.ai_prices_button.setText("Asking the AI…")
+        self._task = BackgroundTask(lambda: (rows, self._importer.ai_prices(fields)), self)
+        self._task.done.connect(self._ai_prices_done)
+        self._task.failed.connect(self._ai_prices_failed)
+        self._task.start()
+
+    def _ai_prices_done(self, result):
+        rows, priced = result
+        for row, fields in zip(rows, priced):
+            if fields.get("price_basis") == "ai":
+                row.price.setText(fields["price"])
+                if fields.get("product"):
+                    row.product.setText(fields["product"])
+                row.price_basis = "ai"
+                row.show_hint(fields.get("price_note", ""))
+        self.ai_prices_button.setText("✓ Prices added: check them")
+
+    def _ai_prices_failed(self, message):
+        self.ai_prices_button.setEnabled(True)
+        self.ai_prices_button.setText("Get FairPrice prices with AI · 1 AI call")
+        self.error_label.setText(html.escape(f"The AI couldn't price them: {message}"))
+        self.error_label.show()
 
     def _add_ingredient(self, ingredient=None, focus=False):
         row = IngredientRow(ingredient)

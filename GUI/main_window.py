@@ -134,7 +134,8 @@ class MainWindow(QMainWindow):
         self.__my_recipes_page = MyRecipesPage(context.recipe_store,
                                                check=self.__meal_plan_service.warnings_for,
                                                pantry_manager=self.pantry_manager,
-                                               price_store=context.price_store)
+                                               price_store=context.price_store,
+                                               importer=context.recipe_importer)
         self.__my_recipes_page.navigate.connect(self.__plan_from_saved_recipes)
         self.add_page("my_recipes", self.__my_recipes_page)
         self.__profile_page = ProfilePage(self.__profile_store, self.pantry_manager)

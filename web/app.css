@@ -280,6 +280,12 @@ button.list-row.pick b { color: var(--text); }
 /* own recipes: the user's notes */
 .notes { white-space: pre-wrap; margin: 0; }
 
+/* importing a recipe: what to check */
+.import-note { background: var(--brand-soft); }
+.import-note ul { margin: 0; padding-left: 18px; }
+.import-hint { font-size: 0.8rem; color: var(--muted); margin: 6px 2px 0; }
+.import-hint b { color: var(--amber); }
+
 /* ---------- scan ---------- */
 .swatch {
   flex: none; width: 24px; height: 24px; border-radius: 999px; color: white;

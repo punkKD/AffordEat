@@ -1,5 +1,7 @@
 from pydantic import BaseModel, Field
 
+from AI.ai_provider_error import AIProviderError
+
 from Profile.cooking_preferences import APPLIANCES, COOKWARE
 from Recipes.recipe_edit import (UNITS, build_meal, equipment_needs, heat_source,
                                  ingredient_fields, join_equipment, split_equipment)
@@ -55,9 +57,20 @@ class EquipmentBody(BaseModel):
     item: str = Field(min_length=1, max_length=40)
 
 
+class ImportBody(BaseModel):
+    url: str = Field("", max_length=2000)       # a recipe web page
+    text: str = Field("", max_length=20000)     # or the recipe's text, pasted
+    use_ai: bool = False                        # 1 AI call, after reading it without AI failed
+
+
+class ImportPricesBody(BaseModel):
+    ingredients: list[dict] = Field([], max_length=60)   # the editor's rows
+
+
 def add_recipe_routes(app, context, locked, find_recipe):
     recipes = context.recipe_store
     service = context.meal_plan_service
+    importer = context.recipe_importer
 
     def options():
         return {
@@ -97,6 +110,46 @@ def add_recipe_routes(app, context, locked, find_recipe):
                           "others": others,
                           "words": [{"word": word, "needs": sorted(_pill(*n) for n in needs)}
                                     for word, needs in words]}}
+
+    # ---------- importing a recipe: a draft the user checks in the editor ----------
+
+    def editor_from_draft(draft):
+        words, ticked, others = split_equipment(draft["equipment"])
+        return {
+            "mode": "import", "original": None, "options": options(),
+            "recipe": {key: draft[key] for key in ("name", "servings", "total_minutes",
+                                                   "spice_level", "difficulty",
+                                                   "ingredients", "steps", "notes")},
+            "equipment": {"ticked": sorted(_pill(*need) for need in ticked), "others": others,
+                          "words": [{"word": word, "needs": sorted(_pill(*n) for n in needs)}
+                                    for word, needs in words]},
+            "checks": draft["checks"], "source": draft["source"],
+            "ai_available": importer.ai_available}
+
+    # a web page or pasted text. No AI unless use_ai (1 AI call)
+    @app.post("/api/recipes/import")
+    @locked
+    def import_recipe(body: ImportBody):
+        url, text = body.url.strip(), body.text.strip()
+        if not url and not text:
+            raise ValueError("Paste a link or the recipe's text first.")
+        try:
+            result = (importer.read_with_ai(url=url, text=text) if body.use_ai
+                      else importer.read(url=url, text=text))
+        except AIProviderError as error:
+            raise RuntimeError(f"The AI couldn't read it: {error}") from None
+        if result.draft is None:
+            return {"found": False, "message": result.message, "can_use_ai": result.can_use_ai}
+        return {"found": True, "editor": editor_from_draft(result.draft)}
+
+    # 1 AI call: FairPrice prices for the rows that only have a rough estimate
+    @app.post("/api/recipes/import/prices")
+    @locked
+    def import_prices(body: ImportPricesBody):
+        try:
+            return {"ingredients": importer.ai_prices([dict(row) for row in body.ingredients])}
+        except AIProviderError as error:
+            raise RuntimeError(f"The AI couldn't price them: {error}") from None
 
     # what a typed piece of equipment counts as, e.g. "wok" -> Stovetop and Wok;
     # [] means it becomes its own "other" pill

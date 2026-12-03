@@ -236,3 +236,8 @@ QLabel#dislikedTag { background: #F3F4F6; color: #4B5563; border-radius: 10px; p
 /* own recipes: the user's notes */
 QLabel#notesText { background: transparent; color: #374151; }
 QPlainTextEdit#notesInput { background: #FFFFFF; border: 1px solid #EFE3BF; border-radius: 10px; padding: 6px; }
+
+/* importing a recipe: what to check */
+QFrame#importBanner { background: #FFF7ED; border: 1px solid #FED7AA; border-radius: 12px; }
+QLabel#importChecks { background: transparent; color: #7C2D12; }
+QLabel#importHint { background: transparent; color: #6B7280; font-size: 12px; padding-left: 2px; }
