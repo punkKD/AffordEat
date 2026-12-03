@@ -1,0 +1,24 @@
+# Keeps AffordEat on the NAS up to date by itself: every few minutes it checks Gitea for
+# new commits and, when there are some, runs tools/nas_update.sh (pull, rebuild, restart).
+# It is its own Docker project, so updating AffordEat never restarts it mid-update.
+#
+# Start it (once) from the NAS's clone:   sudo sh tools/nas_update.sh auto-on
+# Stop it:                                sudo sh tools/nas_update.sh auto-off
+#
+# It needs the Docker socket to rebuild AffordEat, which gives it full control of Docker
+# on the NAS: keep the Gitea repository private, as anything pushed there gets run.
+
+services:
+  updater:
+    image: docker:cli                      # the docker and docker compose commands
+    container_name: affordeat-updater
+    restart: unless-stopped
+    # the clone sits at the same path inside as on the NAS, so AffordEat's
+    # ./nas-data and ./tailscale-state folders point at the real folders
+    working_dir: ${AFFORDEAT_DIR:?Run it with tools/nas_update.sh auto-on}
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ${AFFORDEAT_DIR}:${AFFORDEAT_DIR}
+    environment:
+      CHECK_EVERY: ${AFFORDEAT_CHECK_EVERY:-300}    # seconds between checks
+    entrypoint: ["sh", "tools/nas_autoupdate.sh"]

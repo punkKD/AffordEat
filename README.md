@@ -389,6 +389,8 @@ sudo sh tools/nas_update.sh
 
 `tools/nas_update.sh` pulls the latest code (with the NAS's git, or a small git container if it has none), rebuilds the image and restarts AffordEat as the Docker project `affordeat`. `.env`, `nas-data/` and `tailscale-state/` are not in git, so updates never touch your keys, data or Tailscale login.
 
+To have the NAS update itself, run `sudo sh tools/nas_update.sh auto-on` once. It starts the `affordeat-updater` container (`compose.updater.yaml`), which checks Gitea every 5 minutes and runs the update when there's a new commit. It survives reboots and firmware updates; `sudo docker logs affordeat-updater` shows what it did, and `auto-off` stops it. It uses the Docker socket to rebuild AffordEat, so anything pushed to the Gitea repository runs on the NAS: keep the repository private.
+
 ### Install It as an App
 
 On the phone, open the **https://** link (the Tailscale one; a plain Wi-Fi `http://` link only works as a website, because phones only install apps from secure pages). Then:
