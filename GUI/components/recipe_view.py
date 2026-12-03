@@ -70,6 +70,7 @@ class StepRow(QFrame):
 class RecipeView(QWidget):
     back_requested = Signal()
     saved_changed = Signal(str, bool)     # recipe name, saved now?
+    rating_changed = Signal(str, int)     # recipe name, 1 liked / -1 not for me / 0
     edit_requested = Signal(object)       # the meal; only when editable
 
     def __init__(self, recipe_store=None, back_text="← Back to meal plan", editable=False):
@@ -97,6 +98,12 @@ class RecipeView(QWidget):
         self.edit_button.clicked.connect(lambda: self.edit_requested.emit(self._meal))
         self.edit_button.setVisible(editable)
         top.addWidget(self.edit_button)
+        # cooked it? a thumbs up makes plans pick it more often, a thumbs down last
+        self.like_button = self._rate_button("👍", "Liked it: meal plans pick it more often", 1)
+        top.addWidget(self.like_button)
+        self.dislike_button = self._rate_button(
+            "👎", "Not for me: meal plans pick it last, and the AI avoids meals like it", -1)
+        top.addWidget(self.dislike_button)
         self.save_button = QPushButton()
         self.save_button.setObjectName("saveRecipeButton")
         self.save_button.setCheckable(True)
@@ -166,6 +173,7 @@ class RecipeView(QWidget):
         layout.addWidget(self._method_card(meal))
         layout.addStretch()
         self._update_save_button()
+        self._update_rating()
         self._scroll.verticalScrollBar().setValue(0)
 
     # ---------- sections ----------
@@ -421,6 +429,43 @@ class RecipeView(QWidget):
             return
         self._update_save_button()
         self.saved_changed.emit(self._meal.name, saved)
+
+    # ---------- rating ----------
+
+    def _rate_button(self, text, tip, value):
+        button = QPushButton(text)
+        button.setObjectName("rateButton")
+        button.setCheckable(True)
+        button.setToolTip(tip)
+        button.setCursor(Qt.CursorShape.PointingHandCursor)
+        button.clicked.connect(lambda _checked=False: self._rate(value))
+        return button
+
+    def _rating(self):
+        if self._store is None or self._meal is None:
+            return 0
+        try:
+            return self._store.rating_for(self._meal.name)
+        except sqlite3.Error:
+            return 0
+
+    def _update_rating(self):
+        rating = self._rating()
+        for button, value in ((self.like_button, 1), (self.dislike_button, -1)):
+            button.setVisible(self._store is not None)
+            button.setChecked(rating == value)
+
+    # tapping the chosen thumb again clears it
+    def _rate(self, value):
+        if self._store is None or self._meal is None:
+            return
+        rating = 0 if self._rating() == value else value
+        try:
+            self._store.set_rating(self._meal, rating)
+        except (sqlite3.Error, ValueError):
+            pass
+        self._update_rating()
+        self.rating_changed.emit(self._meal.name, rating)
 
     # ---------- helpers ----------
 

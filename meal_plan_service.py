@@ -10,6 +10,8 @@ from Profile import allergen_catalog
 
 # how many more meals than the plan needs the AI is asked for, so the user can swap
 SPARE_MEALS = 3
+# how many liked and disliked recipe names the AI is told (newest ratings first)
+RATED_FOR_AI = 12
 
 
 # what the AI is told for one saved allergy: its name and the foods that contain it,
@@ -44,6 +46,7 @@ class MealPlanService:
             request = self.__profile_store.apply_to(request)
         if self.__appliance_store is not None:
             request = self.__appliance_store.apply_to(request)
+        request, feedback = self.__with_ratings(request)
 
         ai_result = self.__ai_manager.generate_meal_plan(
             {
@@ -61,6 +64,7 @@ class MealPlanService:
                 ],
                 **({"cooking": request.cooking_preferences.to_prompt()}
                    if request.cooking_preferences is not None else {}),
+                **({"recipe_feedback": feedback} if feedback else {}),
             },
             on_switch=on_switch,
         )
@@ -96,6 +100,7 @@ class MealPlanService:
             request = self.__profile_store.apply_to(request)
         if self.__appliance_store is not None:
             request = self.__appliance_store.apply_to(request)
+        request, _feedback = self.__with_ratings(request)
         if not recipes:
             raise RuntimeError("You have no recipes yet. Make a meal plan with the AI first: "
                                "its recipes are kept for planning without it.")
@@ -122,6 +127,23 @@ class MealPlanService:
             request = self.__appliance_store.apply_to(request)
         reasons = self.__logic_manager.explain_removed([meal], request)
         return [reason.removeprefix("1 ") for reason in reasons]
+
+    # the user's thumbs up and down: the rules put liked recipes first, and the AI is
+    # told the newest few, e.g. {"liked": ["Egg Fried Rice"], "disliked": [...]}
+    def __with_ratings(self, request):
+        if self.__recipe_store is None:
+            return request, {}
+        try:
+            rated = self.__recipe_store.rated()
+        except sqlite3.Error:
+            return request, {}
+        feedback = {}
+        for key, value in (("liked", 1), ("disliked", -1)):
+            names = [name for name, rating in rated if rating == value][:RATED_FOR_AI]
+            if names:
+                feedback[key] = names
+        ratings = {name.lower(): rating for name, rating in rated}
+        return request.with_ratings(ratings), feedback
 
     # the user's own prices replace the AI's estimates before the budget is checked
     def __use_my_prices(self, meals):

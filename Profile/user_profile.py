@@ -111,6 +111,7 @@ class UserProfile:
             custom_restrictions=self.custom_restrictions,
             cooking_preferences=self.__cooking,
             budget_mode=request.budget_mode,
+            recipe_ratings=request.recipe_ratings,
         )
 
     # copies with one part changed and the rest kept

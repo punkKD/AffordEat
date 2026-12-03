@@ -7,6 +7,7 @@ from Meals.meal import Meal
 
 
 DEFAULT_USER = 1   # single-user for now, like Kitchen/appliance_store.py
+LIKED, DISLIKED = 1, -1   # a thumbs up or down after cooking; 0 means not rated
 
 
 def _now():
@@ -21,6 +22,7 @@ def _now():
 #   meal_plan_recipes  which recipes each saved meal plan used, joined to meal_plans.id
 #   recipe_servings    how many servings each user cooks a recipe for; the recipe
 #                      itself keeps its own number (usually 1)
+#   recipe_ratings     each user's thumbs up (1) or down (-1) for a recipe
 # So starting a new plan never loses recipes, and a recipe used in many plans is
 # stored once. A recipe generated again under the same name is updated to the newest
 class RecipeStore:
@@ -28,6 +30,7 @@ class RecipeStore:
     SAVED = "saved_recipes"
     PLAN_RECIPES = "meal_plan_recipes"
     SERVINGS = "recipe_servings"
+    RATINGS = "recipe_ratings"
 
     def __init__(self, db_name: str):
         self.__db_path = f"{db_name}.db"
@@ -61,6 +64,14 @@ class RecipeStore:
                     recipe_id INTEGER NOT NULL
                         REFERENCES {self.RECIPES}(id) ON DELETE CASCADE,
                     servings INTEGER NOT NULL CHECK (servings > 0),
+                    PRIMARY KEY (user_id, recipe_id)
+                );
+                CREATE TABLE IF NOT EXISTS {self.RATINGS} (
+                    user_id INTEGER NOT NULL DEFAULT {DEFAULT_USER},
+                    recipe_id INTEGER NOT NULL
+                        REFERENCES {self.RECIPES}(id) ON DELETE CASCADE,
+                    rating INTEGER NOT NULL CHECK (rating IN (-1, 1)),
+                    rated_at TEXT NOT NULL,
                     PRIMARY KEY (user_id, recipe_id)
                 );
             """)
@@ -278,3 +289,53 @@ class RecipeStore:
                     ON CONFLICT(user_id, recipe_id) DO UPDATE SET servings = excluded.servings""",
                 (user_id, row[0], servings))
         return True
+
+    # ---------- ratings ----------
+
+    # 1 liked, -1 not for me, 0 not rated
+    def rating_for(self, name: str, user_id: int = DEFAULT_USER) -> int:
+        with self.__connect() as connection:
+            row = connection.execute(
+                f"""SELECT g.rating FROM {self.RATINGS} g
+                    JOIN {self.RECIPES} r ON r.id = g.recipe_id
+                    WHERE g.user_id = ? AND r.name = ?""", (user_id, name.strip())).fetchone()
+        return row[0] if row else 0
+
+    # rating 0 clears it. recipe: a name, or a Meal (added to the library if it isn't
+    # there yet, e.g. a plan meal). Returns False when a named recipe isn't in the library
+    def set_rating(self, recipe, rating: int, user_id: int = DEFAULT_USER) -> bool:
+        if rating not in (LIKED, DISLIKED, 0) or isinstance(rating, bool):
+            raise ValueError("A rating is 1 (liked), -1 (not for me) or 0 (not rated).")
+        name = recipe if isinstance(recipe, str) else recipe.name
+        with self.__connect() as connection, connection:
+            row = connection.execute(f"SELECT id FROM {self.RECIPES} WHERE name = ?",
+                                     (name.strip(),)).fetchone()
+            if row is None and isinstance(recipe, str):
+                return False
+            recipe_id = row[0] if row else self.__upsert(connection, recipe)
+            if rating == 0:
+                connection.execute(
+                    f"DELETE FROM {self.RATINGS} WHERE user_id = ? AND recipe_id = ?",
+                    (user_id, recipe_id))
+            else:
+                connection.execute(
+                    f"""INSERT INTO {self.RATINGS} (user_id, recipe_id, rating, rated_at)
+                        VALUES (?, ?, ?, ?)
+                        ON CONFLICT(user_id, recipe_id) DO UPDATE SET
+                            rating = excluded.rating, rated_at = excluded.rated_at""",
+                    (user_id, recipe_id, rating, _now()))
+        return True
+
+    # every rated recipe, newest rating first: [(name, rating), ...]
+    def rated(self, user_id: int = DEFAULT_USER) -> "list[tuple[str, int]]":
+        with self.__connect() as connection:
+            rows = connection.execute(
+                f"""SELECT r.name, g.rating FROM {self.RATINGS} g
+                    JOIN {self.RECIPES} r ON r.id = g.recipe_id
+                    WHERE g.user_id = ? ORDER BY g.rated_at DESC, r.id DESC""",
+                (user_id,)).fetchall()
+        return [(name, rating) for name, rating in rows]
+
+    # {lower-case name: rating}, for the meal plan rules
+    def ratings(self, user_id: int = DEFAULT_USER) -> dict[str, int]:
+        return {name.lower(): rating for name, rating in self.rated(user_id)}

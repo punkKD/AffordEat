@@ -24,6 +24,7 @@ from Logic.expiring_first_rule import ExpiringFirstRule
 from Logic.logic_manager import LogicManager
 from Logic.meal_swapper import MealSwapper
 from Logic.rank_by_cost_rule import RankByCostRule
+from Logic.rating_rule import RatingRule
 from Logic.remove_home_rule import RemoveHomeRule
 from Logic.spice_rule import SpiceRule
 from Logic.variety_rule import VarietyRule
@@ -80,7 +81,8 @@ class AppContext:
     annotator: ImageAnnotator
 
 
-# rule order matters: filter, rank cheapest first, move meals using expiring
+# rule order matters: filter, rank cheapest first, liked recipes first and disliked
+# last, move meals using expiring
 # pantry items to the front, then cut down to the number of meals asked for
 def build_logic_manager() -> LogicManager:
     return LogicManager(
@@ -91,6 +93,7 @@ def build_logic_manager() -> LogicManager:
             SpiceRule(),                         # rule 16
             DifficultyRule(),                    # rule 17
             RankByCostRule(),                    # rule 6
+            RatingRule(),                        # liked first, disliked last
             ExpiringFirstRule(),                 # rule 8
             VarietyRule(),                       # rule 4
         ],

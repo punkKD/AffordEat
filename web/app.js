@@ -20,6 +20,7 @@ const RECIPE_FILTERS = [
   ["noprep", "No advance prep", (r) => r.facts.prep === 0],
   ["fits", "Fits my diet & kitchen", (r) => r.warnings.length === 0],
   ["pantry", "Uses my pantry", (r) => r.facts.pantry > 0],
+  ["liked", "Liked", (r) => r.rating > 0],
 ];
 const SORTS = {
   az: ["A–Z", (a, b) => a.facts.name.localeCompare(b.facts.name)],
@@ -504,9 +505,42 @@ function showPlanDetail(plan, hasOther = false) {
       busy(button, async () => {
         await api("/plan/current/finish", { method: "POST" });
         toast("Plan finished. Well done!");
-        location.hash = "#/home";
+        rateMealsSheet(plan.meals, () => (location.hash = "#/home"));
       });
     },
+  });
+}
+
+// after finishing a plan: a thumbs up or down for each meal, all optional
+function rateMealsSheet(meals, done) {
+  if (!meals.length) return done();
+  const picked = {};
+  const panel = sheet(`
+    <h2>How were they?</h2>
+    <p class="muted small">Rate what you cooked, or skip. Plans pick meals you liked more often, and the ones that weren't for you last.</p>
+    ${meals.map((m, i) => `<div class="ability-row"><span><b>${esc(titleCase(m.name))}</b></span>
+      <button class="chip" data-action="pick" data-i="${i}" data-v="1" aria-pressed="false" aria-label="Liked ${esc(m.name)}">👍</button>
+      <button class="chip" data-action="pick" data-i="${i}" data-v="-1" aria-pressed="false" aria-label="${esc(m.name)} was not for me">👎</button></div>`).join("")}
+    <div class="actions"><button class="button secondary" data-action="close">Skip</button>
+      <button class="button" data-action="save">Save ratings</button></div>`);
+  // tapping outside the sheet skips too
+  panel.parentElement.addEventListener("click", (event) => { if (event.target === panel.parentElement) done(); });
+  bind(panel, {
+    pick: (button) => {
+      const i = button.dataset.i, value = Number(button.dataset.v);
+      picked[i] = picked[i] === value ? 0 : value;
+      panel.querySelectorAll(`[data-i="${i}"]`).forEach((b) =>
+        b.setAttribute("aria-pressed", Number(b.dataset.v) === picked[i]));
+    },
+    close: () => { panel.close(); done(); },
+    save: (button) => busy(button, async () => {
+      const ratings = Object.entries(picked).filter(([, v]) => v)
+        .map(([i, rating]) => ({ name: meals[i].name, rating }));
+      if (ratings.length) await api("/recipes/ratings", { method: "POST", body: { ratings } });
+      panel.close();
+      if (ratings.length) toast("Thanks! Plans will use your ratings");
+      done();
+    }),
   });
 }
 
@@ -578,6 +612,7 @@ function renderRecipeList() {
         <div style="min-width:0">
           <h3>${esc(titleCase(r.name))} ${r.own ? `<span class="tag brand">Mine</span>` : ""}</h3>
           <div class="badges">
+            ${r.rating ? `<span class="tag ${r.rating > 0 ? "good" : "plain"}">${r.rating > 0 ? "👍 Liked" : "👎 Not for me"}</span>` : ""}
             ${r.facts.minutes ? `<span class="tag plain">⏱ ${r.facts.minutes} min</span>` : ""}
             ${r.facts.kcal ? `<span class="tag plain">🔥 ≈${Math.round(r.facts.kcal / 10) * 10} kcal</span>` : ""}
             ${r.facts.spice ? `<span class="tag amber">${SPICE[r.facts.spice]}</span>` : ""}
@@ -622,6 +657,9 @@ async function showRecipe(name) {
         ${recipe.difficulty_label ? `<span class="tag plain">${esc(recipe.difficulty_label)}</span>` : ""}
         <span class="tag ${recipe.spice_level ? "amber" : "plain"}">${SPICE[recipe.spice_level || 0]}</span>
       </div>
+      ${"rating" in recipe ? `<div class="rate-row"><span class="muted small">Cooked it?</span>
+        <button class="chip" data-action="rate" data-v="1" aria-pressed="${recipe.rating === 1}">👍 Liked it</button>
+        <button class="chip" data-action="rate" data-v="-1" aria-pressed="${recipe.rating === -1}">👎 Not for me</button></div>` : ""}
       ${(recipe.warnings || []).map((w) => `<p class="warning">Plans skip it: ${esc(w)}
         <a href="${/kitchen/i.test(w) ? "#/kitchen" : "#/diet"}">${/kitchen/i.test(w) ? "Open My Kitchen" : "Open Diet &amp; Allergies"}</a></p>`).join("")}
       ${recipe.advance_prep_minutes ? `<p class="warning">Prep ahead: ${esc(recipe.advance_prep_note || `${recipe.advance_prep_minutes} min before cooking`)}</p>` : ""}
@@ -656,6 +694,15 @@ async function showRecipe(name) {
         await api(`/recipes/${encodeURIComponent(recipe.name)}/favourite`, { method: recipe.favourite ? "DELETE" : "PUT" });
         recipe.favourite = !recipe.favourite;
         toast(recipe.favourite ? "Added to favourites" : "Removed from favourites");
+        draw();
+      }),
+      // tapping the chosen thumb again clears it
+      rate: (button) => busy(button, async () => {
+        const value = Number(button.dataset.v);
+        const rating = recipe.rating === value ? 0 : value;
+        await api(`/recipes/${encodeURIComponent(recipe.name)}/rating`, { method: "PUT", body: { rating } });
+        recipe.rating = rating;
+        toast(rating > 0 ? "Liked. Plans pick it more often" : rating < 0 ? "Noted. Plans pick it last" : "Rating cleared");
         draw();
       }),
       delete: (button) => {

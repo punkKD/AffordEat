@@ -256,4 +256,5 @@ class ApplianceStore:
             request.budget, request.number_of_meals, request.ingredients_at_home,
             request.dietary_requirements, pantry_expiry_dates=request.pantry_expiry_dates,
             allergies=request.allergies, custom_restrictions=request.custom_restrictions,
-            cooking_preferences=cooking, budget_mode=request.budget_mode)
+            cooking_preferences=cooking, budget_mode=request.budget_mode,
+            recipe_ratings=request.recipe_ratings)

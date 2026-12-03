@@ -13,7 +13,7 @@ BEST_VALUE_STRETCH = 0.10
 class MealPlanRequest:
     def __init__(self, budget, number_of_meals, ingredients_at_home, dietary_requirements, *,
                  pantry_expiry_dates=None, allergies=None, custom_restrictions=None,
-                 cooking_preferences=None, budget_mode=STRICT):
+                 cooking_preferences=None, budget_mode=STRICT, recipe_ratings=None):
         if budget_mode not in BUDGET_MODES:
             raise ValueError(f"Unknown budget mode: {budget_mode}")
         self.__budget_mode = budget_mode
@@ -28,6 +28,8 @@ class MealPlanRequest:
         self.__custom_restrictions = list(custom_restrictions or [])
         # CookingPreferences (appliances, spice tolerance, skill); None means no limits
         self.__cooking_preferences = cooking_preferences
+        # {lower-case recipe name: 1 liked or -1 not for me}, from RecipeStore
+        self.__recipe_ratings = dict(recipe_ratings or {})
 
     @property
     def budget(self):
@@ -80,6 +82,19 @@ class MealPlanRequest:
     @property
     def cooking_preferences(self):
         return self.__cooking_preferences
+
+    @property
+    def recipe_ratings(self):
+        return dict(self.__recipe_ratings)
+
+    # a copy with the user's recipe ratings
+    def with_ratings(self, recipe_ratings):
+        return MealPlanRequest(
+            self.__budget, self.__number_of_meals, self.__ingredients_at_home,
+            self.__dietary_requirements, pantry_expiry_dates=self.__pantry_expiry_dates,
+            allergies=self.__allergies, custom_restrictions=self.__custom_restrictions,
+            cooking_preferences=self.__cooking_preferences, budget_mode=self.__budget_mode,
+            recipe_ratings=recipe_ratings)
 
     # turns the MealPlanRequest into a dictionary so the Data Manager can save it (Trexi).
     # Allergies are not saved with each plan: they live in the user's profile

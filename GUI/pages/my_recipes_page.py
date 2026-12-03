@@ -156,6 +156,7 @@ class MyRecipesPage(QWidget):
                                       editable=True)
         self.recipe_view.back_requested.connect(self._back_to_list)
         self.recipe_view.saved_changed.connect(lambda *_: self.refresh(keep_page=True))
+        self.recipe_view.rating_changed.connect(lambda *_: self.refresh(keep_page=True))
         self.recipe_view.edit_requested.connect(self.open_editor)
         self._stack.addWidget(self.recipe_view)
 
@@ -176,8 +177,10 @@ class MyRecipesPage(QWidget):
             self._others = [recipe for recipe in self._store.library()
                             if recipe.name.lower() not in names]
             self._own = self._store.own_names()
+            self._ratings = self._store.ratings()
         except sqlite3.Error:
             self._favourites, self._others, self._own = [], [], set()
+            self._ratings = {}
         self._facts = self._work_out_facts(self._favourites + self._others)
         self._fits = {}
         if not keep_page:
@@ -348,6 +351,12 @@ class MyRecipesPage(QWidget):
             mine.setObjectName("mineTag")
             mine.setToolTip("A recipe you wrote or edited")
             title.addWidget(mine, alignment=Qt.AlignmentFlag.AlignTop)
+        rating = self._ratings.get(recipe.name.lower(), 0)
+        if rating:
+            rated = QLabel("👍 Liked" if rating > 0 else "👎 Not for me")
+            rated.setObjectName("likedTag" if rating > 0 else "dislikedTag")
+            rated.setToolTip("Plans pick it more often" if rating > 0 else "Plans pick it last")
+            title.addWidget(rated, alignment=Qt.AlignmentFlag.AlignTop)
         layout.addLayout(title)
         layout.addWidget(RecipeBadgeRow(recipe))
         preview = QLabel(", ".join(title_case(n) for n in recipe.ingredient_names()))

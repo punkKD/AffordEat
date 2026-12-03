@@ -12,6 +12,7 @@ from GUI.components.recipe_badges import RecipeBadgeRow
 from GUI.components.recipe_view import RecipeView
 from GUI.dialogs.past_plans_dialog import PastPlansDialog
 from GUI.dialogs.price_dialog import PriceDialog
+from GUI.dialogs.rate_meals_dialog import RateMealsDialog
 from Meals.grocery_item import GroceryItem
 from Meals.meal import Meal
 from Meals.meal_plan import MealPlan
@@ -274,7 +275,10 @@ class MealResultsMixin:
         except sqlite3.Error as error:
             QMessageBox.critical(self, "Could not finish the plan", str(error))
             return False
+        meals = list(self._current_meal_plan.meals) if self._current_meal_plan else []
         self._close_plan()
+        if meals and self._recipe_store is not None:
+            RateMealsDialog(meals, self._recipe_store, self).exec()
         return True
 
     def _close_plan(self):

@@ -51,6 +51,19 @@ class TickBody(BaseModel):
     bought: bool
 
 
+class RatingBody(BaseModel):
+    rating: int = Field(ge=-1, le=1)       # 1 liked, -1 not for me, 0 not rated
+
+
+class RatedMeal(BaseModel):
+    name: str
+    rating: int = Field(ge=-1, le=1)
+
+
+class RatingsBody(BaseModel):
+    ratings: list[RatedMeal] = Field([], max_length=30)
+
+
 class SwapBody(BaseModel):
     meal_index: int
 
@@ -310,12 +323,14 @@ def create_app(context, *, token: str | None, run_job=None) -> FastAPI:
         favourites, everything = all_recipes()
         favourite_names = {recipe.name.lower() for recipe in favourites}
         own = recipes.own_names()
+        ratings = recipes.ratings()
         facts = work_out_facts(everything, pantry.get_ingredient_names(),
                                context.price_store)
         return {"recipes": sorted((
             {"name": recipe.name,
              "favourite": recipe.name.lower() in favourite_names,
              "own": recipe.name.lower() in own,
+             "rating": ratings.get(recipe.name.lower(), 0),
              "ingredient_names": recipe.ingredient_names(),
              "facts": facts[recipe.name.lower()],
              # why plans would skip it (diet, allergies, kitchen); [] when it fits
@@ -329,6 +344,7 @@ def create_app(context, *, token: str | None, run_job=None) -> FastAPI:
         return {**meal_json(recipe),
                 "favourite": recipes.is_saved(recipe.name),
                 "own": recipes.is_own(recipe.name),
+                "rating": recipes.rating_for(recipe.name),
                 "preferred_servings": recipes.servings_for(recipe.name),
                 "warnings": service.warnings_for(recipe)}
 
@@ -341,6 +357,22 @@ def create_app(context, *, token: str | None, run_job=None) -> FastAPI:
     @locked
     def remove_favourite(name: str):
         recipes.delete(find_recipe(name).name)
+
+    # a thumbs up or down: plans pick liked recipes first and disliked ones last
+    @app.put("/api/recipes/{name}/rating", status_code=204)
+    @locked
+    def rate_recipe(name: str, body: RatingBody):
+        recipes.set_rating(find_recipe(name), body.rating)
+
+    # several at once, e.g. "How were they?" after finishing a plan
+    @app.post("/api/recipes/ratings", status_code=204)
+    @locked
+    def rate_recipes(body: RatingsBody):
+        for rated in body.ratings:
+            try:
+                recipes.set_rating(find_recipe(rated.name), rated.rating)
+            except LookupError:
+                continue   # no longer in the library
 
     # ---------- prices the user corrected ----------
 

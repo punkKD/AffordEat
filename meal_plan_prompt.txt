@@ -43,6 +43,11 @@ cooking: what the user can cook with and how far they want to go.
     pastry from scratch, deboning or filleting, cooking sugar; ingredients such as
     whole fish, whole crab, squid or cuttlefish, offal, yeast.
 
+recipe_feedback (if given): meals the user rated after cooking them. Suggest some
+meals in the style of the "liked" ones (similar flavours, ingredients or cooking
+methods; a liked meal itself may come back). NEVER suggest a "disliked" meal or a
+close variant of it.
+
 Rules:
 Return EXACTLY meals_to_suggest different meals in "meals" (number_of_meals for the plan,
 plus spares the user can swap in). Never return fewer.
