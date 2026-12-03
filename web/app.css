@@ -252,6 +252,16 @@ button.list-row.pick b { color: var(--text); }
 }
 .warning a { color: inherit; font-weight: 700; margin-left: 4px; }
 
+/* ---------- scan ---------- */
+.swatch {
+  flex: none; width: 24px; height: 24px; border-radius: 999px; color: white;
+  display: grid; place-items: center; font-size: 0.75rem; font-weight: 700;
+}
+.small-stepper { gap: 6px; }
+.small-stepper button { width: 36px; height: 36px; font-size: 1.1rem; }
+.small-stepper output { font-size: 1rem; min-width: 2ch; }
+label.button { position: relative; }
+
 @media (prefers-reduced-motion: reduce) {
   .pan, .sheet { animation: none; }
 }

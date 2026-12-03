@@ -631,7 +631,8 @@ async function showPantry() {
 function drawPantry(items) {
   const root = view(`
     <div class="row between"><h1>My Pantry</h1>
-      <button class="button small" data-action="add">+ Add</button></div>
+      <div class="row" style="gap:8px"><a class="button secondary small" href="#/scan">📷 Scan</a>
+      <button class="button small" data-action="add">+ Add</button></div></div>
     <p class="muted">${plural(items.length, "item")} · soonest to expire first</p>
     ${items.length ? items.map((item) => `
       <button class="pantry-item" data-action="edit" data-id="${item.id}">
@@ -714,7 +715,7 @@ async function route() {
   stopTimers();
   document.querySelectorAll(".backdrop").forEach((b) => b.remove());
   const [name = "home", ...rest] = location.hash.replace(/^#\/?/, "").split("/");
-  const tab = name === "recipe" ? "recipes" : NAV.includes(name) ? name : "home";
+  const tab = { recipe: "recipes", scan: "pantry" }[name] || (NAV.includes(name) ? name : "home");
   document.querySelectorAll("#nav a").forEach((link) => {
     if (link.dataset.tab === tab) link.setAttribute("aria-current", "page");
     else link.removeAttribute("aria-current");
@@ -728,6 +729,7 @@ async function route() {
     else if (name === "pantry") await showPantry();
     else if (name === "kitchen") await showKitchen();
     else if (name === "diet") await showDiet();
+    else if (name === "scan") await showScan();
     else await showHome();
     document.body.classList.remove("locked");
   } catch (error) {

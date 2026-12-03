@@ -18,6 +18,7 @@ from Prices.price_store import CHANNELS
 from Recipes.recipe_facts import work_out_facts
 from server.plan_state import Busy, PlanState
 from server.profile_routes import add_profile_routes
+from server.scan_routes import add_scan_routes
 from server.to_json import meal_json, pantry_item_json, plan_json, price_json, profile_json
 
 # The JSON API the phone uses. Every route is under /api and needs the server's access
@@ -384,6 +385,7 @@ def create_app(context, *, token: str | None, run_job=None) -> FastAPI:
         return list_pantry()
 
     add_profile_routes(app, context, locked)   # My Kitchen, Diet & Allergies
+    add_scan_routes(app, context, locked, list_pantry)   # Scan Items
 
     # ---------- the phone screens ----------
 
