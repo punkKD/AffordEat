@@ -90,6 +90,9 @@ Set on the **Diet & Allergies** page, which opens on first launch, and saved in 
 |---|---|---|---|
 | **<span style="color:green">scan_photo</span>** | **<span style="color:green">file</span>** | **<span style="color:green">scans/fridge.jpg</span>** | **<span style="color:green">A JPG, PNG or WebP photo chosen on the **Scan Items** page</span>** |
 | **<span style="color:green">wrong_items</span>** | **<span style="color:green">list</span>** | **<span style="color:green">milk, tofu</span>** | **<span style="color:green">Untick wrongly detected items before adding the rest</span>** |
+| `barcode` | str | 8888196173409 | 8 to 14 digits with a correct check digit (EAN or UPC). Looked up in [Open Food Facts](https://world.openfoodfacts.org) without the AI; products it doesn't know are named by hand and remembered for the household |
+
+**Scanning barcodes.** On Android phones (Chrome), **Scan a barcode** reads it live from the camera. Anywhere else, type the number under the stripes. Reading a barcode from a photo (desktop, or iPhones) needs the optional `zxing-cpp` package: it's in `requirements.txt`, and the NAS image installs it when it can.
 
 The application saves each completed meal plan, grocery list, total ingredient cost, creation date, and corresponding user inputs in the `meal_plans` table in `affordeat.db`. When planning again, it offers to reuse the latest plan's inputs or start fresh.
 

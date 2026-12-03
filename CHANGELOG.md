@@ -8,16 +8,25 @@ AffordEat began as a team project at the Singapore Institute of Technology (see 
 
 Planned, in the order they'll be built. Earlier items cost nothing to run, protect data or build on what's already there.
 
-1. **Barcode scanning** of groceries, using the free Open Food Facts database instead of an AI photo scan.
-2. **What you actually spent**, compared with each plan's estimate.
-3. **Receipt scanning.** 1 AI call per receipt fills in real prices, what you spent and the pantry at once.
-4. **Shared prices.** Combine many people's price reports into one reliable figure: the middle of at least 3 people's reports from the last 60 days, ignoring outliers, with promotions kept apart.
-5. **A shared online catalogue** of ingredients, prices, appliances and recipes, so the app relies on the AI less over time. Last, because it needs a paid server and care with privacy.
-6. **Scanning an appliance's label** to find the exact model from a photo.
+1. **What you actually spent**, compared with each plan's estimate.
+2. **Receipt scanning.** 1 AI call per receipt fills in real prices, what you spent and the pantry at once.
+3. **Shared prices.** Combine many people's price reports into one reliable figure: the middle of at least 3 people's reports from the last 60 days, ignoring outliers, with promotions kept apart.
+4. **A shared online catalogue** of ingredients, prices, appliances and recipes, so the app relies on the AI less over time. Last, because it needs a paid server and care with privacy.
+5. **Scanning an appliance's label** to find the exact model from a photo.
 
 Not possible: reading **TikTok and Instagram links** directly. Paste the caption or use screenshots instead.
 
 ## 2026-12-03
+
+### Barcode Scanning
+
+- **Scan a product's barcode** on Scan Items to add it to the pantry. No AI: it's looked up in Open Food Facts, a free, open database of food products. Only the barcode number is sent.
+- **A general name for the pantry** is suggested, e.g. "jasmine rice" for "Songhe Thai Hom Mali Jasmine Rice 5 kg", so plans can use it. Change it if you like.
+- **Products it doesn't know** (common for local brands) are named by hand once and remembered for your household. Products looked up before are known straight away, even offline.
+- **How the barcode gets in:**
+  - Android phones read it live from the camera.
+  - Anywhere, you can type the number.
+  - With the optional `zxing-cpp` package installed, the desktop and iPhones can read it from a photo.
 
 ### A Tidier Shopping List
 

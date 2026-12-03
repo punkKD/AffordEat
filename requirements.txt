@@ -6,3 +6,5 @@ PySide6
 fastapi
 uvicorn[standard]
 httpx
+# reads barcodes from photos (optional: barcodes can be typed without it)
+zxing-cpp

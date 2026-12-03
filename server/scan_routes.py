@@ -9,6 +9,7 @@ from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field
 
 from ImageScanner.image_annotator import ImageAnnotator
+from Pantry import barcode_reader
 from Pantry.pantry_item import PantryItem
 from Pantry.shelf_life import estimate_expiry
 
@@ -29,9 +30,17 @@ class ScannedItems(BaseModel):
     items: list[ScannedItem] = Field(min_length=1, max_length=40)
 
 
+class BarcodeItem(BaseModel):
+    code: str = Field(min_length=8, max_length=20)
+    name: str = Field(min_length=1, max_length=60)
+    count: int = Field(1, ge=1, le=99)
+    suggested: str = Field("", max_length=60)    # the name the lookup gave, if any
+
+
 def add_scan_routes(app: FastAPI, context, locked, pantry_json):
     scanner = context.scanner
     annotator = context.annotator
+    barcodes = context.barcode_store
     pantry = context.pantry_manager
 
     def scan_file(data, extension):
@@ -52,7 +61,48 @@ def add_scan_routes(app: FastAPI, context, locked, pantry_json):
 
     @app.get("/api/scan")
     def scan_available():
-        return {"available": scanner is not None, "max_mb": MAX_UPLOAD_MB}
+        return {"available": scanner is not None, "max_mb": MAX_UPLOAD_MB,
+                "barcode_photos": barcode_reader.available()}
+
+    # ---------- barcodes (Pantry/barcodes.py): Open Food Facts, no AI ----------
+
+    # what a barcode is. Not under the lock: Open Food Facts may take a few seconds
+    @app.get("/api/barcode/{code}")
+    async def find_barcode(code: str):
+        try:
+            product = await run_in_threadpool(barcodes.find, code)
+        except OSError as error:                # Open Food Facts can't be reached
+            raise RuntimeError(str(error)) from error
+        return product.to_json()
+
+    # the barcode numbers in a photo (the request body, like Scan Items)
+    @app.post("/api/barcode/photo")
+    async def barcode_photo(request: Request):
+        kind = request.headers.get("content-type", "").split(";")[0].strip().lower()
+        if kind not in EXTENSIONS:
+            raise ValueError("Send a JPEG, PNG or WebP photo.")
+        data = await request.body()
+        if not data or len(data) > MAX_UPLOAD_MB * 1024 * 1024:
+            raise ValueError(f"Send a photo under {MAX_UPLOAD_MB} MB.")
+        try:
+            codes = await run_in_threadpool(barcode_reader.read_barcodes, data)
+        except RuntimeError as error:
+            raise ValueError(str(error)) from error
+        except OSError as error:
+            raise ValueError("That photo couldn't be opened. Try another.") from error
+        return {"codes": codes}
+
+    # into the pantry: the name is remembered for that barcode when it was changed
+    @app.post("/api/pantry/barcode")
+    @locked
+    def add_barcode(body: BarcodeItem):
+        name = " ".join(body.name.split()).lower()
+        if name != " ".join(body.suggested.split()).lower():
+            barcodes.remember(body.code, name)      # typed or changed: used next time
+        today = date.today()
+        pantry.add_item(PantryItem(name, body.count, "pack", today,
+                                   estimate_expiry(name, today)))
+        return {"added": [name], **pantry_json()}
 
     # the photo is the request body (Content-Type image/jpeg, image/png or image/webp).
     # Not under the lock: the AI takes a while and other screens must keep working

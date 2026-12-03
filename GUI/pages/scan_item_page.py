@@ -15,6 +15,7 @@ from PySide6.QtWidgets import (
     QPushButton
 )
 
+from GUI.components.barcode_card import BarcodeCard
 from GUI.components.detected_items_card import DetectedItemsCard
 from GUI.components.loading_panel import LoadingPanel, SCAN_MESSAGES
 from GUI.components.image_upload_card import ImageUploadCard
@@ -35,7 +36,7 @@ DEFAULT_SCAN_DIR = Path(
 
 
 class ScanItemPage(QWidget):
-    def __init__(self, pantry_manager, scanner, annotator=None):
+    def __init__(self, pantry_manager, scanner, annotator=None, barcode_store=None):
         super().__init__()
         self._pantry = pantry_manager
         self._scanner = scanner
@@ -55,11 +56,18 @@ class ScanItemPage(QWidget):
         layout.addWidget(title)
 
         subtitle = QLabel(
-            "Upload a photo of your groceries. AI will identify the items for your review."
+            "Look up a product's barcode, or upload a photo of your groceries and AI will "
+            "identify the items for your review."
         )
         subtitle.setObjectName("subtitle")
         subtitle.setWordWrap(True)
         layout.addWidget(subtitle)
+
+        # barcodes: Open Food Facts, no AI (GUI/components/barcode_card.py)
+        self.barcode_card = None
+        if barcode_store is not None:
+            self.barcode_card = BarcodeCard(barcode_store, pantry_manager)
+            layout.addWidget(self.barcode_card)
 
         self.status_label = QLabel()
         self.status_label.setObjectName("scanStatusLabel")

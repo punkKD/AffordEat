@@ -39,6 +39,7 @@ from Kitchen.appliance_lookup import ApplianceLookup
 from Kitchen.appliance_store import ApplianceStore
 from Profile.guest_store import GuestStore
 from Profile.profile_store import ProfileStore
+from Pantry.barcodes import BarcodeStore
 from Recipes.recipe_store import RecipeStore
 
 # builds every object the app needs, once, for the GUI (main_gui.py) and the tests
@@ -87,6 +88,7 @@ class AppContext:
     recipe_importer: RecipeImporter          # websites and pasted text -> recipe drafts
     scanner: IngredientImageScanner | None   # None when no vision provider has a key
     annotator: ImageAnnotator
+    barcode_store: BarcodeStore              # barcodes -> products (Open Food Facts, no AI)
 
 
 # rule order matters: filter, rank cheapest first, liked recipes first and disliked
@@ -190,4 +192,5 @@ def build_app_context(paths: AppPaths | None = None, env=None) -> AppContext:
                                        vision=vision, video=_video_reader(env)),
         scanner=IngredientImageScanner(vision) if vision else None,
         annotator=ImageAnnotator(str(paths.scan_dir / "detected")),
+        barcode_store=BarcodeStore(db_name),
     )

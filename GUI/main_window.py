@@ -139,7 +139,8 @@ class MainWindow(QMainWindow):
         )
         self.__pantry_page = PantryPage(self.pantry_manager)
         self.__scan_item_page = ScanItemPage(
-            self.pantry_manager, context.scanner, context.annotator)
+            self.pantry_manager, context.scanner, context.annotator,
+            barcode_store=context.barcode_store)
         self.add_page("my_pantry", self.__pantry_page)
         self.add_page("plan_meals", self.__meal_planner_page)
         self.add_page("scan_items", self.__scan_item_page)

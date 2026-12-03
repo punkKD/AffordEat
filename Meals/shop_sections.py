@@ -159,3 +159,23 @@ def share_text(items, bought=(), *, title="Shopping list", name_of=lambda item: 
         done = len(items) - len(left)
         lines[-1] += f" ({done} already bought)"
     return "\n".join(lines)
+
+
+# the longest food name the sections know inside a product's name, e.g. "Songhe Thai Hom
+# Mali Jasmine Rice 5kg" -> "jasmine rice"; None when there isn't one. For barcodes
+_NAMES = {IngredientNameMatcher.normalise(name) for _title, names in SECTIONS.values()
+          for name in names} - {"can", "canned", "tin", "frozen", "drink", "sauce", "paste",
+                                "seasoning", "spice", "herb", "fruit", "salad", "meat",
+                                "seafood", "vegetable", "veg", "nut", "seed", "bean"}
+
+
+def known_food(text) -> str | None:
+    words = IngredientNameMatcher.normalise(str(text or "")).split()
+    best = None
+    for start in range(len(words)):
+        for end in range(start + 1, len(words) + 1):
+            phrase = " ".join(words[start:end])
+            if phrase in _NAMES:
+                found = (end - start, end, phrase)
+                best = found if best is None or found[:2] > best[:2] else best
+    return best[2] if best else None
