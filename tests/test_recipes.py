@@ -87,7 +87,8 @@ class RecipeLevelTests(unittest.TestCase):
     def test_badges_for_a_meal(self):
         meal = Meal.from_dict(recipe(spice_level=2, advance_prep_minutes=600))
         kinds = [badge.kind for badge in recipe_levels.badges_for(meal)]
-        self.assertEqual(kinds, ["time", "steps", "equipment", "spice", "difficulty", "prep"])
+        self.assertEqual(kinds, ["time", "steps", "equipment", "spice", "difficulty", "prep",
+                                 "nutrition"])
         self.assertEqual([badge.label for badge in recipe_levels.badges_for(meal)][3:5],
                          ["Medium", "Easy"])
 
@@ -121,10 +122,10 @@ class MealRecipeTests(unittest.TestCase):
         data["ingredients"][0]["agar_agar"] = "true"
         meal = Meal.from_dict(data)
         self.assertEqual(meal.agar_agar_ingredients(), ["chicken breast"])
-        badges = recipe_levels.badges_for(meal)
-        self.assertEqual(badges[-1].icon_name, "agar_agar")
-        self.assertIn("chicken breast", badges[-1].detail)
-        self.assertEqual(badges[-1].label, "Agar-agar")
+        agar = next(b for b in recipe_levels.badges_for(meal) if b.kind == "agar_agar")
+        self.assertEqual(agar.icon_name, "agar_agar")
+        self.assertIn("chicken breast", agar.detail)
+        self.assertEqual(agar.label, "Agar-agar")
         self.assertTrue(Meal.from_dict(meal.to_dict()).ingredients[0].agar_agar)
         # nothing to eyeball: no badge, and the flag isn't saved
         plain = Meal.from_dict(recipe())

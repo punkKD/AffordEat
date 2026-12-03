@@ -1,6 +1,6 @@
 from dataclasses import dataclass
 
-from Meals import cooking_difficulty
+from Meals import cooking_difficulty, nutrition
 
 # the badges shown on a recipe. Time, steps, equipment and spice each have 3 levels;
 # a higher level shows a fuller version of the same icon. A recipe that needs advance
@@ -15,15 +15,15 @@ SPICE_NAMES = {0: "Not spicy", 1: "Mild", 2: "Medium", 3: "Hot"}
 
 @dataclass(frozen=True)
 class Badge:
-    kind: str        # "time", "steps", "equipment", "spice", "difficulty", "agar_agar"
-                     # or "prep"
-    level: int       # 1-3 (agar_agar and prep are always 1)
+    kind: str        # "time", "steps", "equipment", "spice", "difficulty", "agar_agar",
+                     # "prep" or "nutrition"
+    level: int       # 1-3 (agar_agar, prep and nutrition are always 1)
     label: str       # short text, e.g. "25 min"
     detail: str      # tooltip / longer text
 
     @property
     def icon_name(self):
-        return self.kind if self.kind in ("prep", "agar_agar") \
+        return self.kind if self.kind in ("prep", "agar_agar", "nutrition") \
             else f"{self.kind}_{self.level}"
 
 
@@ -93,6 +93,14 @@ def agar_agar_badge(names):
                  + ", ".join(names) + " to your taste.")
 
 
+# rough calories per serving, worked out from the ingredients (Meals/nutrition.py)
+def nutrition_badge(meal):
+    found = nutrition.estimate(meal)
+    if found is None:
+        return None
+    return Badge("nutrition", 1, found.label, found.detail)
+
+
 # every badge that applies to a meal, in display order
 def badges_for(meal):
     level, reasons = meal.difficulty_rating()
@@ -104,5 +112,6 @@ def badges_for(meal):
         difficulty_badge(level, reasons) if meal.has_recipe else None,
         agar_agar_badge(meal.agar_agar_ingredients()),
         prep_badge(meal.advance_prep_minutes, meal.advance_prep_note),
+        nutrition_badge(meal),
     ]
     return [badge for badge in badges if badge is not None]

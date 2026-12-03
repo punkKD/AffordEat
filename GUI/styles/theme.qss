@@ -216,3 +216,9 @@ QLabel#budgetStatus[stretched="true"] { background: #FEF3C7; color: #92400E; }
 QComboBox::down-arrow { image: url(@ICONS@/chevron_down.svg); width: 12px; height: 12px; }
 QComboBox::down-arrow:on { image: url(@ICONS@/chevron_up.svg); }
 QLabel#recipeMeta { color: #C2410C; font-size: 13px; font-weight: 600; }
+
+/* recipe view: nutrition per serving */
+QFrame#nutritionTile { background: #FFF7ED; border: 1px solid #FED7AA; border-radius: 10px; }
+QLabel#nutritionValue { font-size: 18px; font-weight: 700; color: #9A3412; }
+QLabel#nutritionName { font-size: 13px; color: #7C6F57; }
+QFrame#recipeBadge[kind="nutrition"] { background: #FFF7ED; border-color: #FED7AA; }

@@ -6,7 +6,7 @@
 
 ## Credits and Origin
 
-AffordEat (first named Smart-Grocer) began as the P11 Group 1 team project for **Programming Fundamentals with DevOps** (Year 1, Trimester 1) at the **Singapore Institute of Technology**, built by:
+AffordEat (first named Smart-Grocer) began as the P11 Group 1 team project for **Programming Fundamentals with DevOps** (Year 1, Trimester 1) at **Singapore Institute of Technology** in 2026, built by:
 
 - Ng Shao Wei Jerry
 - Tan Xing Hui Trexi

@@ -1,6 +1,7 @@
 from datetime import date
 
 from Meals.cooking_difficulty import LEVEL_NAMES
+from Meals.nutrition import estimate
 from Prices.price_store import ingredient_key
 
 # turns the app's objects into plain dictionaries the phone can read as JSON
@@ -15,6 +16,8 @@ def meal_json(meal) -> dict:
     level, _reasons = meal.difficulty_rating()
     data["difficulty_level"] = level
     data["difficulty_label"] = LEVEL_NAMES.get(level, "")
+    found = estimate(meal)                     # rough, per serving; None if unknown
+    data["nutrition"] = found.to_dict() if found else None
     return data
 
 

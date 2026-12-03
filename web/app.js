@@ -406,6 +406,7 @@ function showPlanDetail(plan, hasOther = false) {
       <h3>${esc(titleCase(meal.name))}</h3>
       <div class="badges">
         ${meal.total_minutes ? `<span class="tag plain">⏱ ${meal.total_minutes} min</span>` : ""}
+        ${meal.nutrition ? `<span class="tag plain">🔥 ${esc(meal.nutrition.label)}</span>` : ""}
         ${meal.difficulty_label ? `<span class="tag plain">${esc(meal.difficulty_label)}</span>` : ""}
         ${meal.spice_level ? `<span class="tag amber">${SPICE[meal.spice_level]}</span>` : ""}
         ${meal.advance_prep_minutes ? `<span class="tag amber">Prep ahead</span>` : ""}
@@ -578,6 +579,7 @@ function renderRecipeList() {
           <h3>${esc(titleCase(r.name))} ${r.own ? `<span class="tag brand">Mine</span>` : ""}</h3>
           <div class="badges">
             ${r.facts.minutes ? `<span class="tag plain">⏱ ${r.facts.minutes} min</span>` : ""}
+            ${r.facts.kcal ? `<span class="tag plain">🔥 ≈${Math.round(r.facts.kcal / 10) * 10} kcal</span>` : ""}
             ${r.facts.spice ? `<span class="tag amber">${SPICE[r.facts.spice]}</span>` : ""}
           </div>
         </div>
@@ -632,6 +634,7 @@ async function showRecipe(name) {
           <span>${esc(titleCase(i.name))}<br><span class="muted small">${esc(i.product)}</span></span>
           <span style="text-align:right;white-space:nowrap">${i.quantity ? `${amount(i.quantity * factor)} ${esc(i.unit || "")}` : ""}</span></li>`).join("")}</ul>
       </section>
+      ${recipe.nutrition ? nutritionCard(recipe.nutrition) : ""}
       ${(recipe.equipment || []).length ? `<section class="card"><h2>You'll need</h2>
         <div class="chips">${recipe.equipment.map((e) => `<span class="tag plain">${esc(titleCase(e))}</span>`).join("")}</div></section>` : ""}
       ${(recipe.steps || []).length ? `<section class="card"><h2>Method</h2>
@@ -666,6 +669,17 @@ async function showRecipe(name) {
     });
   };
   draw();
+}
+
+// calories, protein, carbs and fat for one serving (server: Meals/nutrition.py)
+function nutritionCard(n) {
+  const tiles = [[`${Math.round(n.kcal / 10) * 10}`, "kcal"], [`${Math.round(n.protein)} g`, "protein"],
+    [`${Math.round(n.carbs)} g`, "carbs"], [`${Math.round(n.fat)} g`, "fat"]];
+  return `<section class="card"><h2>Nutrition per serving</h2>
+    <div class="nutrition">${tiles.map(([value, name]) =>
+      `<div><b>${value}</b><span>${name}</span></div>`).join("")}</div>
+    <p class="muted small" style="margin:8px 0 0">A rough estimate from the ingredients, for one serving.${n.missing.length
+      ? ` Leaves out ${esc(n.missing.map(titleCase).join(", "))}.` : ""}</p></section>`;
 }
 
 // ---------- pantry ----------

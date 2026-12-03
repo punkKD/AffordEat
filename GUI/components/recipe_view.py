@@ -8,7 +8,7 @@ from PySide6.QtWidgets import (
 
 from GUI.components.flow_layout import FlowLayout
 from GUI.components.recipe_badges import RecipeBadgeRow, icon_pixmap
-from Meals import cooking_difficulty
+from Meals import cooking_difficulty, nutrition
 from Meals.servings import MAX_SERVINGS, MIN_SERVINGS, scale_factor, scaled_amount
 from GUI.components.text import title_case
 
@@ -158,6 +158,9 @@ class RecipeView(QWidget):
             layout.addWidget(self._prep_banner(meal))
 
         layout.addWidget(self._ingredients_card(meal))
+        found = nutrition.estimate(meal)
+        if found is not None:
+            layout.addWidget(self._nutrition_card(found))
         if meal.equipment:
             layout.addWidget(self._equipment_card(meal))
         layout.addWidget(self._method_card(meal))
@@ -313,6 +316,39 @@ class RecipeView(QWidget):
         count = len(meal.ingredients)
         serves = f"Serves {servings}" if meal.has_recipe else "Recipe details unavailable"
         self.summary_label.setText(f"{serves}  ·  {count} ingredient{'s' if count != 1 else ''}")
+
+    # calories, protein, carbs and fat per serving, worked out from the ingredients;
+    # per serving, so it doesn't change with the servings stepper
+    @staticmethod
+    def _nutrition_card(found):
+        card, layout = RecipeView._section("Nutrition per serving")
+        row = QHBoxLayout()
+        row.setSpacing(10)
+        for value, name in ((f"{round(found.kcal / 10) * 10:.0f}", "kcal"),
+                            (f"{found.protein:.0f} g", "protein"),
+                            (f"{found.carbs:.0f} g", "carbs"),
+                            (f"{found.fat:.0f} g", "fat")):
+            tile = QFrame()
+            tile.setObjectName("nutritionTile")
+            tile_layout = QVBoxLayout(tile)
+            tile_layout.setContentsMargins(12, 8, 12, 8)
+            tile_layout.setSpacing(0)
+            number = QLabel(value)
+            number.setObjectName("nutritionValue")
+            label = QLabel(name)
+            label.setObjectName("nutritionName")
+            tile_layout.addWidget(number)
+            tile_layout.addWidget(label)
+            row.addWidget(tile, 1)
+        layout.addLayout(row)
+        note = ("A rough estimate from the ingredients, for one serving."
+                + (f" Leaves out {', '.join(title_case(n) for n in found.missing)}."
+                   if found.missing else ""))
+        text = QLabel(note)
+        text.setObjectName("questionDescription")
+        text.setWordWrap(True)
+        layout.addWidget(text)
+        return card
 
     @staticmethod
     def _equipment_card(meal):
