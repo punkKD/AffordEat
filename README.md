@@ -374,9 +374,11 @@ Add people in **Household**, on the phone's home screen or in the desktop sideba
 
 - **Allergies are safe for everyone.** A household's meal plans avoid every member's allergies, including allergy-type custom restrictions.
 - **Who's eating** is chosen with each plan. The diets of everyone eating apply, and the mildest spice level wins. Plans can also be a **family-style spread**: rice with shared dishes you choose (a meat, a vegetable and a soup if you choose none).
+- **Guests** are people you cook for who don't use AffordEat, such as a grandparent who visits. Save their diet, allergies and spice level once in Household, then tick them under "Who's eating?" when they come. Their allergies only count in plans they're eating.
 - **Leaving** sends you back to your own space, as you left it, with a copy of the recipes you wrote. The pantry and kitchen stay with the household. Joining can bring a copy of your recipes in.
 - **A lost or shared link** can be replaced with **Get a new link**; the old one stops working. **New code** does the same for the invite code.
 - **On the desktop**, "This computer is used by" picks the person. The desktop app shows everyone saved in its own `affordeat.db`.
+- **Staying up to date.** What one person adds shows up for the others: the phone app refreshes when it's reopened and every 30 seconds on the home, plan and pantry screens, and desktop pages refresh when they're opened. A desktop app only sees the server's data when it runs on the same computer; the NAS keeps its own `affordeat.db`.
 
 ### On the Same Wi-Fi
 
@@ -407,6 +409,16 @@ docker compose -f compose.server.yaml logs affordeat
 ```
 
 The NAS keeps its own copy of the database in `nas-data/`. From then on, use the phone, or the same link in a browser on your PC; the desktop app keeps its separate copy. The `tailscale-state` folder holds the NAS's Tailscale login and stays out of git.
+
+### Backups
+
+AffordEat keeps copies of its database in a `backups` folder next to `affordeat.db` (on the NAS: `nas-data/backups/`):
+
+- **Daily**, the last 14 (set `AFFORDEAT_BACKUP_DAYS` in `.env` to keep more or fewer). The phone server checks every hour; the desktop app takes one when it opens.
+- **On every server start**, the last 5. An automatic update restarts the server, so a copy is always taken before an update changes the database.
+- **Back up now** in Household. Only the first person (who runs the server) sees backups, because a copy holds every household's data.
+
+To restore: stop AffordEat, rename `affordeat.db` (e.g. to `affordeat-broken.db`), copy a backup next to it as `affordeat.db`, and start it again. Now and then, copy the `backups` folder to another drive: a backup on the same disk doesn't survive that disk failing.
 
 ### Keep the NAS Up to Date (with Gitea)
 

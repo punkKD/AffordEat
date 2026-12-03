@@ -53,6 +53,7 @@ class PlanBody(BaseModel):
     dietary_requirements: list[str] = []   # only used before a profile is saved
     people: int = Field(1, ge=1, le=MAX_PEOPLE)   # how many the meals are cooked for
     eaters: list[int] = []                 # household members eating (user ids)
+    guests: list[int] = []                 # saved guests eating (Profile/guest_store.py)
     meal_style: str = SINGLE               # "single" or "family" (a family-style spread)
     family_dishes: list[str] = Field([], max_length=MAX_DISHES)
 
@@ -209,7 +210,8 @@ def create_app(context, *, token: str | None, run_job=None) -> FastAPI:
         return MealPlanRequest(body.budget, body.number_of_meals, ingredients, diet,
                                pantry_expiry_dates=expiry, budget_mode=body.budget_mode,
                                people=body.people, eaters=body.eaters,
-                               meal_style=body.meal_style, family_dishes=body.family_dishes)
+                               meal_style=body.meal_style, family_dishes=body.family_dishes,
+                               guests=body.guests)
 
     def held_json(held):
         return None if held is None else plan_json(held.plan, held.bought,
@@ -277,6 +279,7 @@ def create_app(context, *, token: str | None, run_job=None) -> FastAPI:
                 "members": [{"id": member.id, "name": member.name,
                              "me": member.id == session.user_id()}
                             for member in accounts.members(session.household_id())],
+                "guests": [guest.to_json() for guest in context.guest_store.list()],
                 "max_people": MAX_PEOPLE,
                 "meal_styles": {key: {"label": label, "description": text}
                                 for key, (label, text) in MEAL_STYLES.items()},

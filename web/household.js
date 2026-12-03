@@ -62,8 +62,63 @@ function memberRow(member, household) {
   </div>`;
 }
 
+// add or change a saved guest: name, diet, allergies and spice level
+function guestSheet(guest, dietOptions, done) {
+  const diets = new Set(guest ? guest.dietary_requirements : []);
+  let spice = guest ? guest.spice_tolerance : 3;
+  const panel = sheet(`<h2>${guest ? `Edit ${esc(guest.name)}` : "Add a guest"}</h2>
+    <p class="muted small">Someone you cook for who doesn't use AffordEat, e.g. Grandma.
+      Tick them under "Who's eating?" when they come.</p>
+    <label class="field"><span>Name</span><input type="text" id="guestName" maxlength="40" value="${esc(guest ? guest.name : "")}"></label>
+    <div class="field"><span style="font-weight:600;display:block;margin-bottom:6px">Diet</span>
+      <div class="chips" id="guestDiets">${Object.entries(dietOptions).map(([key, label]) =>
+        `<button class="chip" data-diet="${key}" aria-pressed="${diets.has(key)}">${esc(label)}</button>`).join("")}</div></div>
+    <label class="field"><span>Allergies</span>
+      <input type="text" id="guestAllergies" placeholder="e.g. peanuts, shellfish" value="${esc(guest ? guest.allergies.join(", ") : "")}"></label>
+    <div class="field"><span style="font-weight:600;display:block;margin-bottom:6px">Spice</span>
+      <div class="chips" id="guestSpice">${SPICE.map((label, level) =>
+        `<button class="chip" data-spice="${level}" aria-pressed="${level === spice}">${esc(label)}</button>`).join("")}</div></div>
+    <button class="button wide" data-save>Save guest</button>
+    ${guest ? `<button class="button danger wide" data-remove style="margin-top:8px">Remove guest</button>` : ""}
+    <button class="button quiet wide" data-close>Cancel</button>`);
+  $("#guestDiets", panel).onclick = (event) => {
+    const chip = event.target.closest("[data-diet]");
+    if (!chip) return;
+    const key = chip.dataset.diet;
+    if (diets.has(key)) diets.delete(key); else diets.add(key);
+    chip.setAttribute("aria-pressed", diets.has(key));
+  };
+  $("#guestSpice", panel).onclick = (event) => {
+    const chip = event.target.closest("[data-spice]");
+    if (!chip) return;
+    spice = Number(chip.dataset.spice);
+    panel.querySelectorAll("[data-spice]").forEach((c) => c.setAttribute("aria-pressed", Number(c.dataset.spice) === spice));
+  };
+  $("[data-close]", panel).onclick = panel.close;
+  $("[data-save]", panel).onclick = (event) => busy(event.target, async () => {
+    const body = {
+      name: $("#guestName", panel).value,
+      dietary_requirements: [...diets],
+      allergies: $("#guestAllergies", panel).value.split(/[,;]/).map((a) => a.trim()).filter(Boolean),
+      spice_tolerance: spice,
+    };
+    await api(guest ? `/household/guests/${guest.id}` : "/household/guests",
+      { method: guest ? "PUT" : "POST", body });
+    panel.close();
+    done(guest ? "Guest saved" : `${body.name} added`);
+  });
+  if (guest) $("[data-remove]", panel).onclick = (event) => {
+    if (!confirm(`Remove ${guest.name}?`)) return;
+    busy(event.target, async () => {
+      await api(`/household/guests/${guest.id}`, { method: "DELETE" });
+      panel.close();
+      done(`${guest.name} removed`);
+    });
+  };
+}
+
 async function showHousehold() {
-  const data = await api("/household");
+  const [data, options] = await Promise.all([api("/household"), api("/profile")]);
   const { me, household } = data;
   const others = household.members.length - 1;
   const root = view(`
@@ -104,6 +159,15 @@ async function showHousehold() {
     </section>
 
     <section class="card">
+      <h3>Guests</h3>
+      <p class="muted small">People you cook for who don't use AffordEat. Their diet,
+        allergies and spice level count when you tick them under "Who's eating?".</p>
+      ${household.guests.map((g) => `<button class="list-row pick" style="display:block;width:100%;text-align:left" data-action="guest" data-id="${g.id}">
+        <b>${esc(g.name)}</b><br><span class="muted small">${[g.diet_text, g.allergy_text ? `Allergies: ${g.allergy_text}` : "", g.spice_text].filter(Boolean).map(esc).join(" · ")}</span></button>`).join("")}
+      <button class="button secondary small" data-action="add-guest" style="margin-top:8px">+ Add a guest</button>
+    </section>
+
+    <section class="card">
       <h3>What's shared</h3>
       <p class="small"><b>Shared:</b> pantry, My Kitchen, recipes you write (with notes), meal
         plans, the shopping list and price corrections.<br>
@@ -117,6 +181,13 @@ async function showHousehold() {
       <button class="button secondary wide" data-action="leave">Leave household</button>
     </section>`}
 
+    ${me.owner ? `<section class="card" id="backupCard"><h3>Backups</h3>
+      <p class="muted small">You run this server. A copy of the whole database is kept each day
+        and each time the server starts, in the <b>backups</b> folder next to affordeat.db
+        (on the NAS: nas-data/backups).</p>
+      <p class="small" id="backupStatus">Checking…</p>
+      <button class="button secondary small" data-action="back-up">Back up now</button></section>` : ""}
+
     <section class="card">
       <h3>Join another household</h3>
       <label class="field"><span>Their invite code</span>
@@ -128,7 +199,22 @@ async function showHousehold() {
   `);
 
   const again = (message) => { if (message) toast(message); showHousehold(); };
+  const showBackups = (info) => {
+    const box = $("#backupStatus");
+    if (!box) return;
+    box.textContent = info.latest
+      ? `Latest: ${new Date(info.latest.taken).toLocaleString([], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })} · ${info.count} kept (daily ones for ${info.days_kept} days)`
+      : "No backups yet.";
+  };
+  if (me.owner) api("/backups").then(showBackups).catch(() => {});
   bind(root, {
+    "add-guest": () => guestSheet(null, options.diet_options, again),
+    guest: (button) => guestSheet(household.guests.find((g) => g.id === Number(button.dataset.id)),
+      options.diet_options, again),
+    "back-up": (button) => busy(button, async () => {
+      showBackups(await api("/backups", { method: "POST" }));
+      toast("Backed up");
+    }),
     "rename-me": (button) => busy(button, async () => {
       await api("/me", { method: "PUT", body: { name: $("#myName").value } });
       again("Saved");

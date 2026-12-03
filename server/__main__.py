@@ -1,10 +1,14 @@
 import argparse
 import os
 import secrets
+import sqlite3
 
 import uvicorn
 
-from app_context import build_app_context
+from dotenv import load_dotenv
+
+from app_context import PROJECT_DIR, AppPaths, build_app_context
+from Data.backups import START, Backups
 from server import links
 from server.app import create_app
 
@@ -35,7 +39,15 @@ def main():
     parser.add_argument("--port", type=int, default=8000)
     args = parser.parse_args()
 
+    # a copy before anything in the database is upgraded, then one a day
+    load_dotenv(PROJECT_DIR / ".env")
+    backups = Backups(AppPaths.from_env().data_dir)
+    try:
+        backups.take(START)
+    except (OSError, sqlite3.Error) as error:
+        print(f"AffordEat couldn't back up the database: {error}")
     context = build_app_context()
+    backups.start_daily()
     token = load_token(context.paths.data_dir)
     app = create_app(context, token=token)
     print()

@@ -17,7 +17,8 @@ class MealPlanRequest:
     def __init__(self, budget, number_of_meals, ingredients_at_home, dietary_requirements, *,
                  pantry_expiry_dates=None, allergies=None, custom_restrictions=None,
                  cooking_preferences=None, budget_mode=STRICT, recipe_ratings=None,
-                 people=1, eaters=None, meal_style=SINGLE, family_dishes=None):
+                 people=1, eaters=None, meal_style=SINGLE, family_dishes=None,
+                 guests=None):
         if budget_mode not in BUDGET_MODES:
             raise ValueError(f"Unknown budget mode: {budget_mode}")
         if isinstance(people, bool) or not isinstance(people, int)                 or not 1 <= people <= MAX_PEOPLE:
@@ -28,6 +29,8 @@ class MealPlanRequest:
         self.__people = people
         # the household members eating (user ids); None or [] means just the person asking
         self.__eaters = list(eaters or [])
+        # saved guests eating too (Profile/guest_store.py ids)
+        self.__guests = list(guests or [])
         self.__meal_style = meal_style
         # the shared dishes of a family-style spread, e.g. ["meat", "vegetable", "soup"]
         self.__family_dishes = clean_dishes(family_dishes) if meal_style == FAMILY else []
@@ -111,6 +114,10 @@ class MealPlanRequest:
         return list(self.__eaters)
 
     @property
+    def guests(self):
+        return list(self.__guests)
+
+    @property
     def meal_style(self):
         return self.__meal_style
 
@@ -135,6 +142,7 @@ class MealPlanRequest:
             "budget_mode": self.__budget_mode, "recipe_ratings": self.__recipe_ratings,
             "people": self.__people, "eaters": self.__eaters,
             "meal_style": self.__meal_style, "family_dishes": self.__family_dishes,
+            "guests": self.__guests,
         }
         unknown = set(changes) - set(fields)
         if unknown:

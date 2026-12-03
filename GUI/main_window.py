@@ -18,6 +18,7 @@ from GUI.pages.scan_item_page import ScanItemPage
 from GUI.pages.welcome_page import STEPS as SETUP_STEPS, WelcomePage
 from Profile.first_run import finish_setup, steps_with_data
 from Accounts import session
+from Data.backups import Backups
 from app_context import build_app_context, use_desktop_person
 from Meals.servings import format_amount
 from GUI.components.text import title_case
@@ -38,6 +39,7 @@ class MainWindow(QMainWindow):
         context = context or build_app_context()
         use_desktop_person(context)     # everything is for the person using this computer
         self.__context = context
+        self.context = context
         self.__reloading = False        # closing only to reopen for another person
         self.next_window = None
         self.pantry_manager = context.pantry_manager
@@ -133,6 +135,7 @@ class MainWindow(QMainWindow):
             price_store=context.price_store,
             members=lambda: [(m.id, m.name, m.id == session.user_id())
                              for m in context.account_store.members(session.household_id())],
+            guests=context.guest_store.list,
         )
         self.__pantry_page = PantryPage(self.pantry_manager)
         self.__scan_item_page = ScanItemPage(
@@ -156,7 +159,7 @@ class MainWindow(QMainWindow):
         self.add_page("kitchen", self.__kitchen_page)
         self.__household_page = HouseholdPage(
             context.account_store, context.recipe_store, self.__profile_store,
-            can_change=self.__why_not_switch)
+            can_change=self.__why_not_switch, backups=Backups(context.paths.data_dir))
         self.__household_page.person_changed.connect(self.__reload_for_person)
         self.add_page("household", self.__household_page)
         self.__welcome_page = WelcomePage()

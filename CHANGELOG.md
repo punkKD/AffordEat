@@ -8,19 +8,34 @@ AffordEat began as a team project at the Singapore Institute of Technology (see 
 
 Planned, in the order they'll be built. Earlier items cost nothing to run, protect data or build on what's already there.
 
-1. **Daily backups on the NAS**, now that a whole household's data is in one place.
-2. **Nutrition for a whole plan.** Nutrition is shown per recipe only, not added up for the week. Worked out locally, no AI.
-3. **A tidier shopping list.** Sorted by supermarket section, and shareable as text, e.g. to a family chat.
-4. **Barcode scanning** of groceries, using the free Open Food Facts database instead of an AI photo scan.
-5. **What you actually spent**, compared with each plan's estimate.
-6. **Receipt scanning.** 1 AI call per receipt fills in real prices, what you spent and the pantry at once.
-7. **Shared prices.** Combine many people's price reports into one reliable figure: the middle of at least 3 people's reports from the last 60 days, ignoring outliers, with promotions kept apart.
-8. **A shared online catalogue** of ingredients, prices, appliances and recipes, so the app relies on the AI less over time. Last, because it needs a paid server and care with privacy.
-9. **Scanning an appliance's label** to find the exact model from a photo.
+1. **Nutrition for a whole plan.** Nutrition is shown per recipe only, not added up for the week. Worked out locally, no AI.
+2. **A tidier shopping list.** Sorted by supermarket section, and shareable as text, e.g. to a family chat.
+3. **Barcode scanning** of groceries, using the free Open Food Facts database instead of an AI photo scan.
+4. **What you actually spent**, compared with each plan's estimate.
+5. **Receipt scanning.** 1 AI call per receipt fills in real prices, what you spent and the pantry at once.
+6. **Shared prices.** Combine many people's price reports into one reliable figure: the middle of at least 3 people's reports from the last 60 days, ignoring outliers, with promotions kept apart.
+7. **A shared online catalogue** of ingredients, prices, appliances and recipes, so the app relies on the AI less over time. Last, because it needs a paid server and care with privacy.
+8. **Scanning an appliance's label** to find the exact model from a photo.
 
 Not possible: reading **TikTok and Instagram links** directly. Paste the caption or use screenshots instead.
 
 ## 2026-12-03
+
+### Backups
+
+- **A copy of the whole database every day**, the last 14 kept (`AFFORDEAT_BACKUP_DAYS` changes this), in a `backups` folder next to `affordeat.db`. On the NAS that's `nas-data/backups/`.
+- **A copy each time the server starts**, before anything in the database is upgraded, so an update that goes wrong can be undone. The last 5 are kept.
+- **Back up now**, and the latest backup, under Household for the first person only, since a copy holds every household's data. The desktop app also takes its daily copy when it opens.
+- Each copy is checked before it replaces anything. To restore, stop AffordEat and put a copy back as `affordeat.db`.
+
+### Guests
+
+- **Save the people you cook for who don't use AffordEat**, e.g. Grandma on Sundays: a name, diet, allergies and spice level. No login needed. Saved in Household and shared by the household.
+- **Tick them under "Who's eating?"** when they come. Their diet, allergies and spice level then count, and "Cooking for" goes up by one. When they're not ticked, their allergies don't limit your plans.
+
+### Staying Up to Date on the Phone
+
+- The phone app refreshes when you come back to it, and every 30 seconds on the home, plan and pantry screens, so what someone else in the household adds shows up without reloading. It waits while you're typing or have something open.
 
 ### Family Meals
 

@@ -290,11 +290,12 @@ class MealFormMixin:
         self.eaters_title = QLabel("Who's eating?")
         self.eaters_title.setObjectName("groupLabel")
         layout.addWidget(self.eaters_title)
-        self.eaters_hint = QLabel("Their diets and spice levels count too. Everyone's "
-                                  "allergies always do.")
+        self.eaters_hint = QLabel("Their diets and spice levels count too. The household's "
+                                  "allergies always do; a guest's when they're ticked.")
         self.eaters_hint.setObjectName("questionDescription")
         layout.addWidget(self.eaters_hint)
         self.eater_boxes = {}
+        self.guest_boxes = {}
         self._eaters_row = FlowLayout(spacing=10)
         layout.addLayout(self._eaters_row)
 
@@ -362,8 +363,9 @@ class MealFormMixin:
         members = self._household_members()
         ticked = {user_id for user_id, box in self.eater_boxes.items() if box.isChecked()}
         first = not self.eater_boxes
+        guests_ticked = {g for g, box in self.guest_boxes.items() if box.isChecked()}
         clear_layout(self._eaters_row)
-        self.eater_boxes = {}
+        self.eater_boxes, self.guest_boxes = {}, {}
         for user_id, name, me in members:
             box = QCheckBox(f"{name} (you)" if me else name)
             box.setChecked(first or me or user_id in ticked
@@ -372,7 +374,18 @@ class MealFormMixin:
             self.eater_boxes[user_id] = box
             self._eaters_row.addWidget(box)
         self._known_eaters = {user_id for user_id, _name, _me in members}
-        shown = len(members) > 1
+        guests = self._saved_guests()
+        for guest in guests:
+            box = QCheckBox(f"{guest.name} · guest")
+            box.setToolTip(" · ".join(text for text in (
+                guest.to_json()["diet_text"],
+                f"Allergies: {guest.to_json()['allergy_text']}" if guest.allergies else "",
+                guest.to_json()["spice_text"]) if text))
+            box.setChecked(guest.id in guests_ticked)
+            box.toggled.connect(self._guest_toggled)
+            self.guest_boxes[guest.id] = box
+            self._eaters_row.addWidget(box)
+        shown = len(members) > 1 or bool(guests)
         for widget in (self.eaters_title, self.eaters_hint):
             widget.setVisible(shown)
         self._fit_people()
@@ -383,17 +396,34 @@ class MealFormMixin:
         except Exception:
             return []
 
+    def _saved_guests(self):
+        try:
+            return self._guests() if self._guests else []
+        except Exception:
+            return []
+
+    def _guest_toggled(self, checked):
+        self._count_eater(checked)
+
+    # one more or one fewer eating; raising the minimum first would count them twice
+    def _count_eater(self, checked):
+        before = self.people_input.value()
+        self._fit_people()
+        self.people_input.setValue(before + (1 if checked else -1))
+
     def _eater_toggled(self, box, checked):
         if not checked and not any(b.isChecked() for b in self.eater_boxes.values()):
-            box.setChecked(True)           # someone has to eat
+            box.blockSignals(True)         # someone has to eat
+            box.setChecked(True)
+            box.blockSignals(False)
             return
-        self._fit_people()
-        self.people_input.setValue(self.people_input.value() + (1 if checked else -1))
+        self._count_eater(checked)
 
     # at least the people ticked; more for guests
     def _fit_people(self):
         ticked = sum(box.isChecked() for box in self.eater_boxes.values()) or 1
-        self.people_input.setMinimum(ticked)
+        ticked += sum(box.isChecked() for box in self.guest_boxes.values())
+        self.people_input.setMinimum(min(ticked, MAX_PEOPLE))
 
     def _set_meal_style(self, style):
         style = style if style in MEAL_STYLES else SINGLE
@@ -423,6 +453,7 @@ class MealFormMixin:
         return {
             "people": self.people_input.value(),
             "eaters": eaters if len(self.eater_boxes) > 1 else [],
+            "guests": [g for g, box in self.guest_boxes.items() if box.isChecked()],
             "meal_style": style,
             "family_dishes": [d for d, button in self.dish_buttons.items()
                               if button.isChecked()] if style == FAMILY else [],

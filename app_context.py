@@ -37,6 +37,7 @@ from Pantry.pantry_manager import PantryManager
 from Prices.price_store import PriceStore
 from Kitchen.appliance_lookup import ApplianceLookup
 from Kitchen.appliance_store import ApplianceStore
+from Profile.guest_store import GuestStore
 from Profile.profile_store import ProfileStore
 from Recipes.recipe_store import RecipeStore
 
@@ -74,6 +75,7 @@ class AppContext:
     data_manager: DataManager
     pantry_manager: PantryManager
     profile_store: ProfileStore
+    guest_store: GuestStore                  # guests without an account, per household
     recipe_store: RecipeStore
     appliance_store: ApplianceStore
     price_store: PriceStore
@@ -172,6 +174,7 @@ def build_app_context(paths: AppPaths | None = None, env=None) -> AppContext:
         data_manager=data_manager,
         pantry_manager=pantry_manager,
         profile_store=profile_store,
+        guest_store=profile_store.guests,
         recipe_store=recipe_store,
         appliance_store=appliance_store,
         price_store=price_store,

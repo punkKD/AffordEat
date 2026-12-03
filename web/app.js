@@ -274,6 +274,7 @@ async function showPlanForm() {
     eaters: new Set(profileData.members.map((m) => m.id)
       .filter((id) => !saved.eaters || saved.eaters.includes(id) || profileData.members.find((m) => m.id === id).me)),
     people: saved.people ?? 1,
+    guests: new Set((saved.guests ?? []).filter((id) => profileData.guests.some((g) => g.id === id))),
     // pantry items that go off within 3 days are ticked to start with
     pantry: new Set(pantry.items.filter((i) => i.days_left !== null && i.days_left <= 3)
       .map((i) => i.name)),
@@ -281,7 +282,10 @@ async function showPlanForm() {
   const noProfile = !profileData.profile;
   const modes = profileData.budget_modes;
   const members = profileData.members;
-  form.people = Math.max(form.people, form.eaters.size || 1);
+  const guests = profileData.guests;
+  // at least everyone ticked; more for guests who aren't saved
+  const leastPeople = () => (members.length > 1 ? form.eaters.size : 1) + form.guests.size;
+  form.people = Math.max(form.people, leastPeople());
   const pantryNames = [...new Set(pantry.items.map((i) => i.name))];
 
   const root = view(`
@@ -304,9 +308,14 @@ async function showPlanForm() {
     </section>
     <section class="card">
       ${members.length > 1 ? `<h3>Who's eating?</h3>
-        <p class="muted small">Their diets and spice levels count too. Everyone's allergies always do.</p>
+        <p class="muted small">Their diets and spice levels count too. The household's allergies always do; a guest's when they're ticked.</p>
         <div class="chips" style="margin-bottom:14px">${members.map((m) =>
           `<button class="chip" data-action="eater" data-id="${m.id}" aria-pressed="${form.eaters.has(m.id)}">${esc(m.name)}${m.me ? " (you)" : ""}</button>`).join("")}</div>` : ""}
+      ${guests.length ? `<h3>Guests</h3>
+        <div class="chips" style="margin-bottom:6px">${guests.map((g) =>
+          `<button class="chip" data-action="guest" data-id="${g.id}" aria-pressed="${form.guests.has(g.id)}">${esc(g.name)}</button>`).join("")}</div>
+        <p class="muted small" style="margin-bottom:14px"><a href="#/household">Add or change guests</a></p>`
+        : `<p class="muted small">Cooking for someone regularly? <a href="#/household">Save them as a guest</a> with their diet and allergies.</p>`}
       <div class="field"><span style="font-weight:600;display:block;margin-bottom:6px">Cooking for</span>
         <div class="stepper"><button data-action="people" data-d="-1" aria-label="Fewer people">−</button>
         <output id="people">${form.people}</output>
@@ -339,9 +348,9 @@ async function showPlanForm() {
   showMode();
   const showPeople = () => {
     $("#people").textContent = form.people;
-    const guests = form.people - (members.length > 1 ? form.eaters.size : 1);
+    const extra = form.people - leastPeople() + form.guests.size;
     $("#peopleText").textContent = (form.people === 1 ? "1 person" : `${form.people} people`)
-      + (members.length > 1 && guests > 0 ? `, including ${guests} guest${guests > 1 ? "s" : ""}` : "")
+      + (extra > 0 ? `, including ${extra} guest${extra > 1 ? "s" : ""}` : "")
       + ". Recipes and the shopping list are for all of them.";
   };
   // the shared dishes of a family-style spread; none picked means meat, vegetables and soup
@@ -366,6 +375,7 @@ async function showPlanForm() {
       dietary_requirements: [...form.diet],
       people: form.people,
       eaters: members.length > 1 ? [...form.eaters] : [],
+      guests: [...form.guests],
       meal_style: form.style,
       family_dishes: form.style === "family" ? [...form.dishes] : [],
     };
@@ -373,6 +383,7 @@ async function showPlanForm() {
       budget: body.budget, meals: form.meals, mode: form.mode,
       ingredients: $("#ingredients").value, diet: [...form.diet],
       people: form.people, style: form.style, dishes: [...form.dishes], eaters: [...form.eaters],
+      guests: [...form.guests],
     }));
     return body;
   };
@@ -400,12 +411,17 @@ async function showPlanForm() {
       const before = form.eaters.size;
       toggle(button, form.eaters, id);
       // the count follows the people ticked; extra guests stay
-      form.people = Math.max(form.eaters.size, form.people + form.eaters.size - before);
+      form.people = Math.max(leastPeople(), form.people + form.eaters.size - before);
+      showPeople();
+    },
+    guest: (button) => {
+      const id = Number(button.dataset.id);
+      toggle(button, form.guests, id);
+      form.people = Math.max(leastPeople(), form.people + (form.guests.has(id) ? 1 : -1));
       showPeople();
     },
     people: (button) => {
-      const least = members.length > 1 ? form.eaters.size : 1;
-      form.people = Math.min(profileData.max_people, Math.max(least, form.people + Number(button.dataset.d)));
+      form.people = Math.min(profileData.max_people, Math.max(leastPeople(), form.people + Number(button.dataset.d)));
       showPeople();
     },
     style: (button) => {
@@ -950,6 +966,29 @@ async function route() {
       <button class="button" onclick="route()">Try again</button></section>`);
   }
 }
+
+// what others in the household change (a ticked item, a pantry item, a new plan) shows
+// up without reloading: when the app is opened again, and every 30 seconds on the
+// screens people watch together. Never while typing, in a sheet, or on a form
+const LIVE_SCREENS = new Set(["home", "plan", "pantry", "recipes", "recipe", "history",
+  "household", "archived"]);
+async function refreshQuietly() {
+  if (document.visibilityState !== "visible" || document.querySelector(".backdrop")) return;
+  if (!navigator.onLine) return;      // e.g. just woken up: no error screen for that
+  const active = document.activeElement;
+  if (active && /^(INPUT|TEXTAREA|SELECT)$/.test(active.tagName)) return;
+  const [name = "home", sub] = location.hash.replace(/^#\/?/, "").split("/");
+  if (!LIVE_SCREENS.has(name) || (name === "plan" && sub === "new")) return;
+  if (name === "plan" && document.querySelector(".pan")) return;   // the AI is cooking
+  const y = window.scrollY;
+  await route();
+  window.scrollTo(0, y);
+}
+document.addEventListener("visibilitychange", refreshQuietly);
+setInterval(() => {
+  const name = location.hash.replace(/^#\/?/, "").split("/")[0] || "home";
+  if (["home", "plan", "pantry"].includes(name)) refreshQuietly();
+}, 30000);
 
 // swipe left or right on a screen to move between the bottom tabs
 (function enableSwipe() {

@@ -6,6 +6,7 @@ from datetime import datetime
 from Accounts import session
 from Meals.family_meals import combine_diets
 from Profile.cooking_preferences import CookingPreferences
+from Profile.guest_store import GuestStore
 from Profile.user_profile import UserProfile
 
 # what the household shares in "My Kitchen"; the rest of CookingPreferences (cooking
@@ -32,6 +33,7 @@ class ProfileStore:
     def __init__(self, db_name: str):
         self.__db_path = f"{db_name}.db"   # same naming as DBStorage: "affordeat" -> affordeat.db
         self.__create_tables()
+        self.guests = GuestStore(db_name)   # people cooked for who have no account
 
     def __create_tables(self):
         with closing(sqlite3.connect(self.__db_path)) as connection, connection:
@@ -174,8 +176,9 @@ class ProfileStore:
 
     # the saved profile with the request's diet and allergies applied, plus:
     #   - everyone else's allergies in the household: a shared plan must be safe for all
-    #   - for the others eating (request.eaters): their diets and dietary restrictions
-    #     too, and the mildest spice tolerance. Cooking skill stays the cook's
+    #   - for the others eating (request.eaters) and saved guests (request.guests):
+    #     their diets and dietary restrictions too, and the mildest spice tolerance.
+    #     Cooking skill stays the cook's
     # Without a saved profile, only the others' parts are added
     def apply_to(self, request):
         profile = self.load()
@@ -197,6 +200,11 @@ class ProfileStore:
             spice = mild if spice is None else min(spice, mild)
         allergies, household = self.household_allergies()
         restrictions += [r for r in household if r not in restrictions]
+        # saved guests eating this time: their diet, allergies and spice too
+        for guest in self.guests.find(request.guests):
+            diets.append(guest.dietary_requirements)
+            allergies += [a for a in guest.allergies if a not in allergies]
+            spice = guest.spice_tolerance if spice is None else min(spice, guest.spice_tolerance)
         if profile is None and len(diets) == 1 and not allergies                 and restrictions == request.custom_restrictions and spice is None:
             return request                  # nothing to add
         if spice is not None and (cooking is None or spice != cooking.spice_tolerance):

@@ -39,11 +39,14 @@ class MealPlannerPage(PlanningModeMixin, MealFormMixin, MealResultsMixin, QWidge
         recipe_store=None,
         price_store=None,
         members=None,
+        guests=None,
     ):
         super().__init__()
         # [(user id, name, is me)] for "Who's eating?"; None when there's no household
         self._members = members
         self._known_eaters = set()
+        # the household's saved guests (Profile/guest_store.py), unticked to start with
+        self._guests = guests
         self._meal_plan_service = meal_plan_service
         self._pantry_manager = pantry_manager
         self._data_manager = data_manager

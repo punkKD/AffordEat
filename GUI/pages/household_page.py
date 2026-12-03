@@ -1,13 +1,16 @@
 import html
 import sqlite3
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import Qt, QUrl, Signal
+from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QFrame, QHBoxLayout,
                                QLabel, QLineEdit, QMessageBox, QPushButton, QScrollArea,
                                QVBoxLayout, QWidget)
 
 from Accounts import households, session
-from Accounts.account_store import MAX_NAME
+from Accounts.account_store import FIRST_USER, MAX_NAME
+from Data.backups import MANUAL
+from GUI.dialogs.guest_dialog import GuestDialog
 from GUI.components.recipe_view import clear_layout
 from GUI.styles.apply_theme import apply_theme
 from Profile.user_profile import UserProfile
@@ -31,7 +34,7 @@ class HouseholdPage(QWidget):
     person_changed = Signal()
 
     def __init__(self, account_store, recipe_store, profile_store, address=server_address,
-                 can_change=None):
+                 can_change=None, backups=None):
         super().__init__()
         self.setObjectName("householdPage")
         self._accounts = account_store
@@ -39,6 +42,7 @@ class HouseholdPage(QWidget):
         self._profiles = profile_store
         self._address = address
         self._can_change = can_change or (lambda: "")
+        self._backups = backups           # Data/backups.py Backups, for the first person
         self.last_message = ""            # for tests: what was last copied or shown
 
         scroll = QScrollArea()
@@ -67,9 +71,12 @@ class HouseholdPage(QWidget):
 
         layout.addWidget(self._build_you_card())
         layout.addWidget(self._build_household_card())
+        layout.addWidget(self._build_guests_card())
         self.leave_card = self._build_leave_card()
         layout.addWidget(self.leave_card)
         layout.addWidget(self._build_join_card())
+        self.backups_card = self._build_backups_card()
+        layout.addWidget(self.backups_card)
         layout.addStretch()
 
         apply_theme(self)
@@ -184,6 +191,21 @@ class HouseholdPage(QWidget):
         layout.addLayout(rename_row)
         return card
 
+    def _build_guests_card(self):
+        card, layout, _ = self._card(
+            "Guests",
+            "People you cook for who don't use AffordEat, e.g. Grandma on Sundays. Their "
+            "diet, allergies and spice level count when you tick them under \"Who's eating?\" "
+            "in Plan Meals.")
+        self.guests_box = QVBoxLayout()
+        self.guests_box.setSpacing(4)
+        layout.addLayout(self.guests_box)
+        row = QHBoxLayout()
+        row.addWidget(self._button("+ Add a guest", lambda: self._edit_guest(None)))
+        row.addStretch()
+        layout.addLayout(row)
+        return card
+
     def _build_leave_card(self):
         card, layout, self.leave_title = self._card(
             "Leave household",
@@ -209,6 +231,21 @@ class HouseholdPage(QWidget):
         self.bring_recipes = QCheckBox("Bring my recipes (a copy)")
         self.bring_recipes.setChecked(True)
         layout.addWidget(self.bring_recipes)
+        return card
+
+    def _build_backups_card(self):
+        card, layout, _ = self._card(
+            "Backups",
+            "A copy of the whole database is kept each day (the last 14) and each time "
+            "the app server starts, in the backups folder next to affordeat.db.")
+        self.backup_status = QLabel()
+        self.backup_status.setObjectName("questionDescription")
+        layout.addWidget(self.backup_status)
+        row = QHBoxLayout()
+        row.addWidget(self._button("Back up now", self._back_up))
+        row.addWidget(self._button("Open the folder", self._open_backups, "linkButton"))
+        row.addStretch()
+        layout.addLayout(row)
         return card
 
     # ---------- showing ----------
@@ -238,6 +275,42 @@ class HouseholdPage(QWidget):
         clear_layout(self.members_box)
         for member in members:
             self.members_box.addWidget(self._member_row(member, me, household))
+        self._show_guests()
+        self._show_backups(me.id == FIRST_USER)
+
+    def _show_guests(self):
+        clear_layout(self.guests_box)
+        try:
+            guests = self._profiles.guests.list()
+        except sqlite3.Error:
+            guests = []
+        for guest in guests:
+            about = guest.to_json()
+            details = " · ".join(text for text in (
+                about["diet_text"],
+                f"Allergies: {about['allergy_text']}" if guest.allergies else "",
+                about["spice_text"]) if text)
+            row = QFrame()
+            row.setObjectName("memberRow")
+            line = QHBoxLayout(row)
+            line.setContentsMargins(0, 4, 0, 4)
+            text = QLabel(f"<b>{html.escape(guest.name)}</b><br>"
+                          f"<span style='color:#6B7280'>{html.escape(details)}</span>")
+            text.setTextFormat(Qt.TextFormat.RichText)
+            text.setWordWrap(True)
+            line.addWidget(text, 1)
+            line.addWidget(self._button("Edit", lambda _=False, g=guest: self._edit_guest(g),
+                                        "linkButton"))
+            self.guests_box.addWidget(row)
+
+    def _show_backups(self, owner):
+        self.backups_card.setVisible(bool(owner and self._backups))
+        if not self.backups_card.isVisibleTo(self):
+            return
+        latest = self._backups.latest()
+        self.backup_status.setText(
+            f"Latest: {latest.taken:%d %b %Y, %H:%M} ({len(self._backups.list())} kept)"
+            if latest else "No backups yet.")
 
     def _member_row(self, member, me, household):
         row = QFrame()
@@ -289,6 +362,22 @@ class HouseholdPage(QWidget):
         QApplication.clipboard().setText(link)
         self._say(f"{person.name}'s login link is copied. Send it privately: opening it on a "
                   f"phone signs in as {person.name}.\n\n{link}")
+
+    def _edit_guest(self, guest):
+        dialog = GuestDialog(self._profiles.guests, guest, self)
+        if dialog.exec():
+            self.last_message = ("Guest removed" if dialog.removed
+                                 else f"{dialog.saved.name} saved")
+            self._show_guests()
+
+    def _back_up(self):
+        if self._run(lambda: self._backups.take(MANUAL)) is not None:
+            self.refresh()
+            self.last_message = "Backed up"
+
+    def _open_backups(self):
+        self._backups.folder.mkdir(parents=True, exist_ok=True)
+        QDesktopServices.openUrl(QUrl.fromLocalFile(str(self._backups.folder)))
 
     def _rename_me(self):
         if self._run(lambda: self._accounts.rename_person(session.user_id(),

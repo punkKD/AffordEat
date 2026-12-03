@@ -166,7 +166,7 @@ class DesktopFormTests(StoreTestCase):
     def test_just_me(self):
         page = self.page([(1, "Me", True)])
         self.assertFalse(page.eaters_title.isVisibleTo(page))
-        self.assertEqual(page._read_family(), {"people": 1, "eaters": [],
+        self.assertEqual(page._read_family(), {"people": 1, "eaters": [], "guests": [],
                                                "meal_style": "single", "family_dishes": []})
 
     def test_a_family_spread_for_the_household_and_a_guest(self):
@@ -177,11 +177,12 @@ class DesktopFormTests(StoreTestCase):
         page.eater_boxes[1].setChecked(False)                      # someone has to eat
         self.assertTrue(page.eater_boxes[1].isChecked())
         page.eater_boxes[2].setChecked(True)
+        self.assertEqual(page.people_input.value(), 2)            # counted once
         page.people_input.setValue(3)                              # a guest
         page.meal_style_buttons["family"].click()
         self.assertIn("meat, vegetables, soup", page.dishes_hint.text())
         page.dish_buttons["seafood"].click()
-        self.assertEqual(page._read_family(), {"people": 3, "eaters": [1, 2],
+        self.assertEqual(page._read_family(), {"people": 3, "eaters": [1, 2], "guests": [],
                                                "meal_style": "family",
                                                "family_dishes": ["seafood"]})
 

@@ -67,6 +67,14 @@ NAS keeps its own copy; changes on the desktop app don't reach it, and the other
 round. To start over with the PC's latest data, stop the project, replace
 nas-data/affordeat.db, and start it again.
 
+Backups: AffordEat keeps copies of its database in nas-data/backups/: one a day (the
+last 14; set AFFORDEAT_BACKUP_DAYS in .env to change that) and one each time it starts,
+before any update changes the database. "Back up now" is under Household (first person
+only). To restore one: stop the project, rename nas-data/affordeat.db (e.g. to
+affordeat-broken.db), copy the backup into nas-data/ as affordeat.db, and start the
+project again. Copy nas-data/backups/ to another drive or your PC now and then: a
+backup on the same disk doesn't help if the disk fails.
+
 Updating AffordEat later: make a new folder with tools/make_nas_bundle.py, copy it over
 the old one but keep the NAS's nas-data/ and tailscale-state/ folders, then rebuild the
 project (Docker app: Project > affordeat > Rebuild, or `sudo docker compose up -d --build`).

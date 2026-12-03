@@ -3,7 +3,8 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from Accounts import households, session
-from Accounts.account_store import MAX_NAME
+from Accounts.account_store import FIRST_USER, MAX_NAME
+from Data.backups import MANUAL, Backups, days_kept
 
 # "Household" on the phone: who you are, who you share with, and joining or leaving.
 # Each person has their own login link (no passwords); the household shares the
@@ -19,6 +20,13 @@ class PersonBody(BaseModel):
     join: bool = True            # straight into your household
 
 
+class GuestBody(BaseModel):
+    name: str = Field(min_length=1, max_length=MAX_NAME)
+    dietary_requirements: list[str] = Field([], max_length=10)
+    allergies: list[str] = Field([], max_length=30)
+    spice_tolerance: int = Field(3, ge=0, le=3)
+
+
 class JoinBody(BaseModel):
     code: str = Field(min_length=1, max_length=20)
     bring_recipes: bool = False
@@ -32,6 +40,8 @@ def add_account_routes(app: FastAPI, context, locked, cookie: str):
     accounts = context.account_store
     recipes = context.recipe_store
     profiles = context.profile_store
+    backups = Backups(context.paths.data_dir)
+    guests = context.guest_store
 
     def me():
         return accounts.person(session.user_id())
@@ -50,11 +60,14 @@ def add_account_routes(app: FastAPI, context, locked, cookie: str):
                 "own_space": member.personal_household == household.id,
             })
         return {
-            "me": {"id": person.id, "name": person.name, "login_path": login_path(person)},
+            "me": {"id": person.id, "name": person.name, "login_path": login_path(person),
+                   # the first person runs this server: they look after its backups
+                   "owner": person.id == FIRST_USER},
             "household": {"id": household.id, "name": household.name,
                           "invite_code": household.invite_code,
                           "own_space": household.id == person.personal_household,
-                          "members": members},
+                          "members": members,
+                          "guests": [guest.to_json() for guest in guests.list()]},
         }
 
     @app.get("/api/household")
@@ -128,6 +141,51 @@ def add_account_routes(app: FastAPI, context, locked, cookie: str):
     def remove(user_id: int):
         households.remove(accounts, recipes, session.user_id(), user_id)
         return household_json()
+
+    # ---------- guests: cooked for, no account (Profile/guest_store.py) ----------
+
+    @app.post("/api/household/guests")
+    @locked
+    def add_guest(body: GuestBody):
+        guests.add(body.name, body.dietary_requirements, body.allergies, body.spice_tolerance)
+        return household_json()
+
+    @app.put("/api/household/guests/{guest_id}")
+    @locked
+    def edit_guest(guest_id: int, body: GuestBody):
+        guests.update(guest_id, body.name, body.dietary_requirements, body.allergies,
+                      body.spice_tolerance)
+        return household_json()
+
+    @app.delete("/api/household/guests/{guest_id}")
+    @locked
+    def remove_guest(guest_id: int):
+        if not guests.remove(guest_id):
+            raise LookupError("That guest isn't saved in your household.")
+        return household_json()
+
+    # ---------- backups (Data/backups.py): the server's whole database ----------
+
+    def owner_only():
+        if session.user_id() != FIRST_USER:
+            raise LookupError("Only the person who runs this server can see its backups.")
+
+    def backups_json():
+        found = backups.list()
+        return {"latest": found[0].to_json() if found else None, "count": len(found),
+                "days_kept": days_kept(), "folder": "backups, next to affordeat.db"}
+
+    @app.get("/api/backups")
+    def list_backups():
+        owner_only()
+        return backups_json()
+
+    @app.post("/api/backups")
+    @locked
+    def back_up_now():
+        owner_only()
+        backups.take(MANUAL)
+        return backups_json()
 
     # this request still acts for the old household: answer for the new one
     def after_move():

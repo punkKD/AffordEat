@@ -22,9 +22,10 @@ meal_plan_history.csv
 scans/*
 !scans/README.txt
 
-# local archives and backups
+# local archives and backups (Data/backups.py writes backups/ next to affordeat.db)
 *.zip
 *.tar
+/backups/
 
 # the web server's access token (python -m server)
 server_token.txt
