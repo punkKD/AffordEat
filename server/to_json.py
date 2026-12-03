@@ -23,9 +23,13 @@ def meal_json(meal) -> dict:
 
 
 # a plan with its shopping list ticks: bought is {item name: pantry expiry date or None}
-def plan_json(plan, bought=None, *, plan_id=None, saved_on=None, my_prices=None) -> dict:
+# my_prices: the household's own prices; shared: the shared prices plans use where the
+# household has none (PriceStore.shared_in_use), both by ingredient key
+def plan_json(plan, bought=None, *, plan_id=None, saved_on=None, my_prices=None,
+              shared=None) -> dict:
     bought = bought or {}
     my_prices = my_prices or {}
+    shared = shared or {}
     request = plan.request
     # in the order of the shop: fruit and vegetables first, then meat, ... (stable)
     items = sorted(plan.shopping_list, key=lambda item: ORDER.index(section_of(item.name)))
@@ -43,7 +47,8 @@ def plan_json(plan, bought=None, *, plan_id=None, saved_on=None, my_prices=None)
                            "section": section_of(item.name),
                            "section_name": section_name(section_of(item.name)),
                            "pantry_expiry": _iso(bought.get(item.name)),
-                           "my_price": price_json(my_prices.get(ingredient_key(item.name)))}
+                           "my_price": price_json(my_prices.get(ingredient_key(item.name))),
+                           "shared_price": _shared_json(shared, my_prices, item)}
                           for item in items],
         "budget": request.budget,
         "budget_mode": request.budget_mode,
@@ -63,6 +68,15 @@ def plan_json(plan, bought=None, *, plan_id=None, saved_on=None, my_prices=None)
 def _plan_nutrition(meals):
     found = plan_estimate(meals)            # rough, for one person; None if unknown
     return found.to_dict() if found else None
+
+
+# the shared price an item's estimate came from (Prices/shared_prices.py), or None
+def _shared_json(shared, my_prices, item):
+    key = ingredient_key(item.name)
+    figure = shared.get(key)
+    if figure is None or key in my_prices             or abs(figure.price - (item.estimated_price_sgd or 0)) > 0.005:
+        return None
+    return figure.to_json()
 
 
 # a price the user entered (PriceReport), or None when the AI's estimate is used

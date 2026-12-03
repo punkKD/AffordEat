@@ -132,7 +132,9 @@ function guestSheet(guest, dietOptions, done) {
 }
 
 async function showHousehold() {
-  const [data, options] = await Promise.all([api("/household"), api("/profile")]);
+  const [data, options, sharing] = await Promise.all([api("/household"), api("/profile"),
+    api("/price-sharing")]);
+  data.sharing = sharing.sharing;
   const { me, household } = data;
   const others = household.members.length - 1;
   const root = view(`
@@ -188,6 +190,16 @@ async function showHousehold() {
         <b>Just yours:</b> diet and allergies, cooking skill and spice, ratings and favourites.</p>
     </section>
 
+    <section class="card">
+      <h3>Shared prices</h3>
+      <p class="muted small">Prices people enter here are combined into one figure for everyone
+        on this AffordEat: the middle of what at least 3 people from 2 or more households paid
+        in the last 60 days, ignoring odd ones out and promotions. No one sees who paid what.
+        Your household's own prices always come first.</p>
+      <label class="check"><input type="checkbox" id="sharePrices" ${data.sharing ? "checked" : ""}>
+        Share the prices I enter</label>
+    </section>
+
     ${household.own_space ? "" : `<section class="card">
       <h3>Leave ${esc(household.name)}</h3>
       <p class="muted small">You go back to your own space, as you left it, with a copy of the
@@ -221,6 +233,16 @@ async function showHousehold() {
       : "No backups yet.";
   };
   if (me.owner) api("/backups").then(showBackups).catch(() => {});
+  $("#sharePrices", root).onchange = async (event) => {
+    const box = event.target;
+    try {
+      const saved = await api("/price-sharing", { method: "POST", body: { sharing: box.checked } });
+      toast(saved.sharing ? "Your prices are shared" : "Your prices are kept to your household");
+    } catch (error) {
+      box.checked = !box.checked;
+      toast(error.message, true);
+    }
+  };
   bind(root, {
     "add-guest": () => guestSheet(null, options.diet_options, again),
     guest: (button) => guestSheet(household.guests.find((g) => g.id === Number(button.dataset.id)),

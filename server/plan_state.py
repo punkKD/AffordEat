@@ -191,6 +191,15 @@ class HouseholdPlans:
                 self._states[household] = PlanState(*self._parts, lock=self.lock)
             return self._states[household]
 
+    # after a price that may change a shared price (Prices/shared_prices.py): every
+    # household's open plans, not just the one whose person entered it
+    def reprice_everyone(self):
+        me = session.who()
+        with self.lock:
+            for household, plans in list(self._states.items()):
+                with session.acting_as(session.Who(me.user_id, household, ())):
+                    plans.reprice()
+
     def __getattr__(self, name):
         return getattr(self.mine(), name)
 

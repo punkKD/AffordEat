@@ -28,8 +28,9 @@ class PriceDialog(QDialog):
         try:
             current = price_store.my_price(ingredient)
             stores = price_store.stores()
+            shared = price_store.shared_for(ingredient)                 if hasattr(price_store, "shared_for") else []
         except sqlite3.Error:
-            current, stores = None, list(STORES)
+            current, stores, shared = None, list(STORES), []
 
         layout = QVBoxLayout(self)
         layout.setSpacing(12)
@@ -38,11 +39,26 @@ class PriceDialog(QDialog):
         layout.addWidget(heading)
         note = QLabel(
             (f"You set ${current.price:.2f} ({current.where})." if current else
+             f"Your plan uses the shared price, ${self._estimate:.2f}."
+             if shared and abs(shared[0].price - self._estimate) < 0.005 else
              f"The AI estimated ${self._estimate:.2f}, which may be out of date.")
             + " Your price is used in every plan from now on.")
         note.setObjectName("questionDescription")
         note.setWordWrap(True)
         layout.addWidget(note)
+        # what others on this server paid (Prices/shared_prices.py)
+        self.shared_label = None
+        if shared:
+            lines = [f"${figure.price:.2f} at {figure.where} · {figure.people} people"
+                     + (f", ${figure.low:.2f}–${figure.high:.2f}"
+                        if figure.high > figure.low else "") for figure in shared]
+            self.shared_label = QLabel(
+                "<b>What others here paid</b><br>" + "<br>".join(lines) + "<br><i>"
+                + ("Your own price is used instead." if current
+                   else "Plans use the cheapest of these until you enter your own.") + "</i>")
+            self.shared_label.setObjectName("sharedPrices")
+            self.shared_label.setWordWrap(True)
+            layout.addWidget(self.shared_label)
 
         form = QFormLayout()
         form.setSpacing(10)

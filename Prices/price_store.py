@@ -6,6 +6,7 @@ from datetime import datetime
 from Accounts import session
 from Accounts.session import rename_user_column
 from Pantry.ingredient_name_matcher import IngredientNameMatcher
+from Prices.shared_prices import SharedPrice, Vote, publish
 
 DEFAULT_USER = 1     # before accounts, everything was person 1's
 
@@ -45,11 +46,14 @@ class PriceReport:
 #   stores          supermarket chains (a branch and location can be added later)
 #   price_reports   every price the user entered: kept, so they can be shared later
 #   user_prices     the report each user currently uses for each ingredient
-# Phase 2 (a shared server) will publish the median of many users' reports
+#   price_sharing   people who chose not to share their prices (shared by default)
+# Everyone's reports on this server are combined into shared prices
+# (Prices/shared_prices.py), used in plans where a household has no price of its own
 class PriceStore:
     STORES = "stores"
     REPORTS = "price_reports"
     CURRENT = "user_prices"
+    SHARING = "price_sharing"
 
     def __init__(self, db_name: str):
         self.__db_path = f"{db_name}.db"
@@ -84,7 +88,20 @@ class PriceStore:
                         REFERENCES {self.REPORTS}(id) ON DELETE CASCADE,
                     PRIMARY KEY (household_id, ingredient_key)
                 );
+                CREATE TABLE IF NOT EXISTS {self.SHARING} (
+                    user_id INTEGER PRIMARY KEY,
+                    shares INTEGER NOT NULL DEFAULT 1
+                );
             """)
+            # whose household each report came from (shared prices need 2 households):
+            # older reports get the household that uses them, where there is one
+            columns = [row[1] for row in connection.execute(f"PRAGMA table_info({self.REPORTS})")]
+            if "household_id" not in columns:
+                connection.execute(f"ALTER TABLE {self.REPORTS} ADD COLUMN household_id INTEGER")
+                connection.execute(
+                    f"""UPDATE {self.REPORTS} SET household_id = (
+                            SELECT household_id FROM {self.CURRENT} c
+                            WHERE c.report_id = {self.REPORTS}.id)""")
             connection.executemany(f"INSERT OR IGNORE INTO {self.STORES} (chain) VALUES (?)",
                                    [(store,) for store in STORES])
 
@@ -125,10 +142,11 @@ class PriceStore:
                 f"SELECT id FROM {self.STORES} WHERE chain = ? AND branch = ''",
                 (store,)).fetchone()[0]
             report_id = connection.execute(
-                f"""INSERT INTO {self.REPORTS} (user_id, ingredient_key, ingredient, product,
-                        pack_size, store_id, channel, price, on_promotion, reported_at)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-                (user_id, key, ingredient, " ".join(str(product or "").split()),
+                f"""INSERT INTO {self.REPORTS} (user_id, household_id, ingredient_key,
+                        ingredient, product, pack_size, store_id, channel, price, on_promotion,
+                        reported_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (user_id, household_id, key, ingredient, " ".join(str(product or "").split()),
                  " ".join(str(pack_size or "").split()), store_id, channel,
                  round(float(price), 2), int(bool(on_promotion)), reported_at)).lastrowid
             connection.execute(
@@ -162,10 +180,52 @@ class PriceStore:
                 (session.household_id(household_id), ingredient_key(ingredient)))
         return cursor.rowcount > 0
 
-    # swaps in the user's own product and price for every ingredient they corrected,
-    # in the AI's reply (meal dicts), before the budget rules run. Returns how many
-    def apply_to_meals(self, meals, *, household_id=None) -> int:
-        prices = self.my_prices(household_id=household_id)
+    # ---------- shared prices (Prices/shared_prices.py) ----------
+
+    # whether this person's prices count towards shared prices (yes unless they said no)
+    def sharing(self, *, user_id=None) -> bool:
+        with self.__connect() as connection:
+            row = connection.execute(f"SELECT shares FROM {self.SHARING} WHERE user_id = ?",
+                                     (session.user_id(user_id),)).fetchone()
+        return row is None or bool(row[0])
+
+    def set_sharing(self, shares: bool, *, user_id=None) -> None:
+        with self.__connect() as connection, connection:
+            connection.execute(
+                f"""INSERT INTO {self.SHARING} (user_id, shares) VALUES (?, ?)
+                    ON CONFLICT(user_id) DO UPDATE SET shares = excluded.shares""",
+                (session.user_id(user_id), int(bool(shares))))
+
+    # every published figure: {ingredient key: [SharedPrice, cheapest first]}
+    def shared_prices(self, now=None) -> dict[str, list[SharedPrice]]:
+        with self.__connect() as connection:
+            rows = connection.execute(
+                f"""SELECT r.ingredient_key, r.ingredient, r.product, s.chain, r.channel,
+                           r.price, r.user_id, r.household_id, r.reported_at, r.on_promotion
+                    FROM {self.REPORTS} r
+                    JOIN {self.STORES} s ON s.id = r.store_id
+                    LEFT JOIN {self.SHARING} p ON p.user_id = r.user_id
+                    WHERE COALESCE(p.shares, 1) = 1""").fetchall()
+        return publish([Vote(*row[:9], bool(row[9])) for row in rows], now)
+
+    # the shared figures for one ingredient, cheapest first
+    def shared_for(self, ingredient, now=None) -> list[SharedPrice]:
+        return self.shared_prices(now).get(ingredient_key(ingredient), [])
+
+    # the figure plans use for each ingredient with no price of the household's own:
+    # the cheapest shop's
+    def shared_in_use(self, *, household_id=None, now=None) -> dict[str, SharedPrice]:
+        mine = self.my_prices(household_id=household_id)
+        return {key: figures[0] for key, figures in self.shared_prices(now).items()
+                if key not in mine}
+
+    # swaps in the household's own product and price for every ingredient they corrected,
+    # else the shared price, in the AI's reply (meal dicts), before the budget rules run.
+    # Returns how many
+    def apply_to_meals(self, meals, *, household_id=None, now=None) -> int:
+        prices = dict(self.my_prices(household_id=household_id))
+        for key, figure in self.shared_in_use(household_id=household_id, now=now).items():
+            prices.setdefault(key, figure)
         if not prices:
             return 0
         changed = 0

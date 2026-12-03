@@ -85,7 +85,7 @@ def add_receipt_routes(app: FastAPI, context, locked, state, held_json):
             tick=(lambda name: state.mark_bought("current", name, True)) if held else None,
             bought=held.bought if held else ())
         if done["prices"]:
-            state.reprice()                       # the open plans use them straight away
+            state.reprice_everyone()              # the open plans use them straight away
         counted = False
         if body.for_plan and held is not None and held.plan_id is not None \
                 and (done["paid"] or body.total):

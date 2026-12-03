@@ -18,7 +18,13 @@ async function priceSheet(item, onDone) {
   const panel = sheet(`
     <h2>What did ${esc(titleCase(item.name))} cost you?</h2>
     <p class="muted small">${mine ? `Your price now: ${money(mine.price)} (${esc(mine.where)}).`
+      : item.shared_price ? `Your plan uses the shared price, ${money(item.estimated_price_sgd)}.`
       : `The AI estimated ${money(item.estimated_price_sgd)}.`} Your price is used in every plan from now on.</p>
+    ${info.shared.length ? `<div class="shared-prices"><p class="small" style="margin:0 0 4px"><b>What others here paid</b></p>
+      ${info.shared.map((s) => `<p class="small" style="margin:0">${money(s.price)} at ${esc(s.where)}
+        <span class="muted">· ${s.people} people${s.high > s.low ? `, ${money(s.low)}–${money(s.high)}` : ""}</span></p>`).join("")}
+      <p class="muted small" style="margin:4px 0 0">${mine ? "Your own price is used instead."
+        : "Plans use the cheapest of these until you enter your own."}</p></div>` : ""}
     <div class="row">
       <label class="field" style="flex:1"><span>Price</span>
         <div class="money-input"><input id="prPrice" type="number" inputmode="decimal" min="0.01" max="500" step="0.01"

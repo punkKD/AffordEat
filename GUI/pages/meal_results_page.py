@@ -21,6 +21,7 @@ from Meals.meal_plan import MealPlan
 from Meals.meal_plan_notes import get_plan_notes
 from Meals.nutrition import MEAL_GUIDE_KCAL, plan_estimate
 from Meals.shop_sections import group, section_name, share_text
+from Prices.price_store import ingredient_key
 from GUI.components.text import title_case
 
 
@@ -626,6 +627,7 @@ class MealResultsMixin:
         self._shopping_prices = []      # one per checkbox
         self._shopping_cards = []
         self._pantry_tags = []
+        self._shared_now = self._shared_prices()
         self.basket_card.setVisible(bool(shopping_items))
         self.copy_list_button.setVisible(bool(shopping_items))
 
@@ -683,6 +685,14 @@ class MealResultsMixin:
             tag.setToolTip(f"You set this price: {mine.where}"
                            + (", on promotion" if mine.on_promotion else ""))
             row_layout.addWidget(tag)
+        else:
+            shared = getattr(self, "_shared_now", {}).get(ingredient_key(item.name))
+            if shared is not None and abs(shared.price - (item.estimated_price_sgd or 0)) < 0.005:
+                tag = QLabel(f"Shared price · {shared.people}")
+                tag.setObjectName("sharedPriceTag")
+                tag.setToolTip(f"What others here paid: {shared.to_json()['text']}. "
+                               "Correct it to use your own price.")
+                row_layout.addWidget(tag)
 
         pantry_tag = QLabel("✓ In pantry")
         pantry_tag.setObjectName("atHomeTag")
@@ -715,6 +725,15 @@ class MealResultsMixin:
 
 
     # ---------- prices the user corrected ----------
+
+    # the shared prices this plan uses (Prices/shared_prices.py), by ingredient key
+    def _shared_prices(self):
+        if self._price_store is None or getattr(self, "_mock_mode_active", False):
+            return {}
+        try:
+            return self._price_store.shared_in_use()
+        except sqlite3.Error:
+            return {}
 
     def _my_price(self, name):
         if self._price_store is None:

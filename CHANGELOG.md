@@ -8,13 +8,20 @@ AffordEat began as a team project at the Singapore Institute of Technology (see 
 
 Planned, in the order they'll be built. Earlier items cost nothing to run, protect data or build on what's already there.
 
-1. **Shared prices.** Combine many people's price reports into one reliable figure: the middle of at least 3 people's reports from the last 60 days, ignoring outliers, with promotions kept apart.
-2. **A shared online catalogue** of ingredients, prices, appliances and recipes, so the app relies on the AI less over time. Last, because it needs a paid server and care with privacy.
-3. **Scanning an appliance's label** to find the exact model from a photo.
+1. **A shared online catalogue** of ingredients, prices, appliances and recipes, so the app relies on the AI less over time. Last, because it needs a paid server and care with privacy.
+2. **Scanning an appliance's label** to find the exact model from a photo.
 
 Not possible: reading **TikTok and Instagram links** directly. Paste the caption or use screenshots instead.
 
 ## 2026-12-03
+
+### Shared Prices
+
+- **What people on the same AffordEat paid is combined into one figure** for everyone, across households. No AI.
+- **Protected against typos and odd shops:** one vote per person (their latest), from the last 60 days, promotions left out. The middle price is only used when at least 3 people from at least 2 households agree within 15% of it; prices further away are ignored.
+- **Your household's own price always comes first**, then the cheapest shop's shared price, then the AI's estimate. Items using one say "Shared price" on the shopping list, and the price sheet shows what others paid at each shop, with how many people and the range, never who.
+- **Each person can stop sharing** the prices they enter, in Household.
+- When a price changes a shared figure, every household's open plan is updated.
 
 ### Receipt Scanning
 

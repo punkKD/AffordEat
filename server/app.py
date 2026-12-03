@@ -90,6 +90,10 @@ class SwapBody(BaseModel):
     meal_index: int
 
 
+class SharingBody(BaseModel):
+    sharing: bool
+
+
 class PriceBody(BaseModel):
     ingredient: str
     price: float
@@ -226,8 +230,10 @@ def create_app(context, *, token: str | None, run_job=None) -> FastAPI:
     def held_json(held):
         if held is None:
             return None
+        prices = context.price_store
         return {**plan_json(held.plan, held.bought, plan_id=held.plan_id,
-                            saved_on=held.saved_on, my_prices=context.price_store.my_prices()),
+                            saved_on=held.saved_on, my_prices=prices.my_prices(),
+                            shared=prices.shared_in_use()),
                 **spending_json(held.plan_id)}
 
     # what was paid for a saved plan, and how it compares with the estimate
@@ -390,7 +396,8 @@ def create_app(context, *, token: str | None, run_job=None) -> FastAPI:
             raise LookupError("That meal plan is no longer in your history.")
         plan, bought, saved_on, status = found
         return {**plan_json(plan, bought, plan_id=plan_id, saved_on=saved_on,
-                            my_prices=context.price_store.my_prices()),
+                            my_prices=context.price_store.my_prices(),
+                            shared=context.price_store.shared_in_use()),
                 **spending_json(plan_id), "status": status}
 
     @app.post("/api/history/{plan_id}/reuse")
@@ -460,10 +467,25 @@ def create_app(context, *, token: str | None, run_job=None) -> FastAPI:
 
     # ---------- prices the user corrected ----------
 
+    # whether the prices this person enters count towards shared prices
+    @app.get("/api/price-sharing")
+    @locked
+    def price_sharing():
+        return {"sharing": context.price_store.sharing()}
+
+    @app.post("/api/price-sharing")
+    @locked
+    def set_price_sharing(body: SharingBody):
+        context.price_store.set_sharing(body.sharing)
+        state.reprice_everyone()        # shared figures may change for everyone
+        return {"sharing": context.price_store.sharing()}
+
     @app.get("/api/prices/{ingredient}")
     @locked
     def get_price(ingredient: str):
         return {"mine": price_json(context.price_store.my_price(ingredient)),
+                "shared": [figure.to_json()
+                           for figure in context.price_store.shared_for(ingredient)],
                 "stores": context.price_store.stores(), "channels": CHANNELS}
 
     # the user's price is used for this ingredient in every plan from now on,
@@ -474,7 +496,7 @@ def create_app(context, *, token: str | None, run_job=None) -> FastAPI:
         report = context.price_store.report(
             body.ingredient, body.product, body.price, body.store, body.channel,
             pack_size=body.pack_size, on_promotion=body.on_promotion)
-        state.reprice()
+        state.reprice_everyone()        # it may change a shared price too
         return {"mine": price_json(report)}
 
     # back to the AI's estimate from the next plan (the open plans keep this price)

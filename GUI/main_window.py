@@ -162,7 +162,8 @@ class MainWindow(QMainWindow):
         self.add_page("kitchen", self.__kitchen_page)
         self.__household_page = HouseholdPage(
             context.account_store, context.recipe_store, self.__profile_store,
-            can_change=self.__why_not_switch, backups=Backups(context.paths.data_dir))
+            can_change=self.__why_not_switch, backups=Backups(context.paths.data_dir),
+            price_store=context.price_store)
         self.__household_page.person_changed.connect(self.__reload_for_person)
         self.add_page("household", self.__household_page)
         self.__welcome_page = WelcomePage()

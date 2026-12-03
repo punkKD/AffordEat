@@ -197,6 +197,8 @@ QLabel#budgetRingDetail { background: transparent; color: #4B5563; }
 QPushButton#choiceChip[invalid="true"] { border: 2px solid #DC2626; background: #FEF2F2; }
 /* prices the user corrected */
 QLabel#myPriceTag { background: #E0F2FE; border-radius: 8px; color: #075985; font-size: 12px; font-weight: 600; padding: 2px 8px; }
+QLabel#sharedPriceTag { background: #F3F4F6; border-radius: 8px; color: #4B5563; font-size: 12px; font-weight: 600; padding: 2px 8px; }
+QLabel#sharedPrices { background: #FFF1E6; border-radius: 10px; color: #1F2937; padding: 8px 10px; }
 QPushButton#editPriceButton { background: transparent; border: 0; color: #C2410C; padding: 2px 4px; }
 QPushButton#editPriceButton:hover { color: #9A3412; text-decoration: underline; }
 

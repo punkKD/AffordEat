@@ -1,7 +1,7 @@
 import html
 import sqlite3
 
-from PySide6.QtCore import Qt, QUrl, Signal
+from PySide6.QtCore import QSignalBlocker, Qt, QUrl, Signal
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QFrame, QHBoxLayout,
                                QLabel, QLineEdit, QMessageBox, QPushButton, QScrollArea,
@@ -34,7 +34,7 @@ class HouseholdPage(QWidget):
     person_changed = Signal()
 
     def __init__(self, account_store, recipe_store, profile_store, address=server_address,
-                 can_change=None, backups=None):
+                 can_change=None, backups=None, price_store=None):
         super().__init__()
         self.setObjectName("householdPage")
         self._accounts = account_store
@@ -43,6 +43,7 @@ class HouseholdPage(QWidget):
         self._address = address
         self._can_change = can_change or (lambda: "")
         self._backups = backups           # Data/backups.py Backups, for the first person
+        self._prices = price_store        # whether this person shares their prices
         self.last_message = ""            # for tests: what was last copied or shown
 
         scroll = QScrollArea()
@@ -75,6 +76,8 @@ class HouseholdPage(QWidget):
         self.leave_card = self._build_leave_card()
         layout.addWidget(self.leave_card)
         layout.addWidget(self._build_join_card())
+        self.prices_card = self._build_prices_card()
+        layout.addWidget(self.prices_card)
         self.backups_card = self._build_backups_card()
         layout.addWidget(self.backups_card)
         layout.addStretch()
@@ -233,6 +236,26 @@ class HouseholdPage(QWidget):
         layout.addWidget(self.bring_recipes)
         return card
 
+    # shared prices (Prices/shared_prices.py): each person chooses for themselves
+    def _build_prices_card(self):
+        card, layout, _ = self._card(
+            "Shared prices",
+            "Prices people enter here are combined into one figure for everyone using this "
+            "AffordEat: the middle of what at least 3 people from 2 or more households paid "
+            "in the last 60 days, ignoring odd ones out and promotions. No one sees who paid "
+            "what. Your household's own prices always come first.")
+        self.share_prices = QCheckBox("Share the prices I enter")
+        self.share_prices.toggled.connect(self._sharing_toggled)
+        layout.addWidget(self.share_prices)
+        card.setVisible(self._prices is not None)
+        return card
+
+    def _sharing_toggled(self, on):
+        try:
+            self._prices.set_sharing(on)
+        except sqlite3.Error as error:
+            QMessageBox.warning(self, "Shared prices", f"Couldn't save that: {error}")
+
     def _build_backups_card(self):
         card, layout, _ = self._card(
             "Backups",
@@ -276,6 +299,13 @@ class HouseholdPage(QWidget):
         for member in members:
             self.members_box.addWidget(self._member_row(member, me, household))
         self._show_guests()
+        if self._prices is not None:
+            try:
+                sharing = self._prices.sharing()
+            except sqlite3.Error:
+                sharing = True
+            with QSignalBlocker(self.share_prices):
+                self.share_prices.setChecked(sharing)
         self._show_backups(me.id == FIRST_USER)
 
     def _show_guests(self):
