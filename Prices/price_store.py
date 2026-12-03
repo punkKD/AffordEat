@@ -3,9 +3,11 @@ from contextlib import closing
 from dataclasses import dataclass
 from datetime import datetime
 
+from Accounts import session
+from Accounts.session import rename_user_column
 from Pantry.ingredient_name_matcher import IngredientNameMatcher
 
-DEFAULT_USER = 1     # single-user for now, like Kitchen/appliance_store.py
+DEFAULT_USER = 1     # before accounts, everything was person 1's
 
 # the supermarket chains offered first; any other name can be typed in
 STORES = ["FairPrice", "Sheng Siong", "Giant", "Cold Storage", "Don Don Donki", "Prime"]
@@ -52,6 +54,7 @@ class PriceStore:
     def __init__(self, db_name: str):
         self.__db_path = f"{db_name}.db"
         with self.__connect() as connection, connection:
+            rename_user_column(connection, self.CURRENT)
             connection.executescript(f"""
                 CREATE TABLE IF NOT EXISTS {self.STORES} (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -75,11 +78,11 @@ class PriceStore:
                     reported_at TEXT NOT NULL
                 );
                 CREATE TABLE IF NOT EXISTS {self.CURRENT} (
-                    user_id INTEGER NOT NULL DEFAULT {DEFAULT_USER},
+                    household_id INTEGER NOT NULL DEFAULT {DEFAULT_USER},
                     ingredient_key TEXT NOT NULL,
                     report_id INTEGER NOT NULL
                         REFERENCES {self.REPORTS}(id) ON DELETE CASCADE,
-                    PRIMARY KEY (user_id, ingredient_key)
+                    PRIMARY KEY (household_id, ingredient_key)
                 );
             """)
             connection.executemany(f"INSERT OR IGNORE INTO {self.STORES} (chain) VALUES (?)",
@@ -99,7 +102,9 @@ class PriceStore:
 
     # saves a corrected price and makes it the one this user's plans use
     def report(self, ingredient, product, price, store, channel, *, pack_size="",
-               on_promotion=False, user_id=DEFAULT_USER) -> PriceReport:
+               on_promotion=False, user_id=None, household_id=None) -> PriceReport:
+        user_id = session.user_id(user_id)                 # who sent it
+        household_id = session.household_id(household_id)  # whose plans use it
         ingredient = " ".join(str(ingredient or "").split())
         store = " ".join(str(store or "").split())
         key = ingredient_key(ingredient)
@@ -127,17 +132,17 @@ class PriceStore:
                  " ".join(str(pack_size or "").split()), store_id, channel,
                  round(float(price), 2), int(bool(on_promotion)), reported_at)).lastrowid
             connection.execute(
-                f"""INSERT INTO {self.CURRENT} (user_id, ingredient_key, report_id)
+                f"""INSERT INTO {self.CURRENT} (household_id, ingredient_key, report_id)
                     VALUES (?, ?, ?)
-                    ON CONFLICT(user_id, ingredient_key) DO UPDATE
-                    SET report_id = excluded.report_id""", (user_id, key, report_id))
-        return self.my_price(ingredient, user_id=user_id)
+                    ON CONFLICT(household_id, ingredient_key) DO UPDATE
+                    SET report_id = excluded.report_id""", (household_id, key, report_id))
+        return self.my_price(ingredient, household_id=household_id)
 
     # the price this user's plans use for an ingredient, or None (the AI's estimate)
-    def my_price(self, ingredient, *, user_id=DEFAULT_USER) -> PriceReport | None:
-        return self.my_prices(user_id=user_id).get(ingredient_key(ingredient))
+    def my_price(self, ingredient, *, household_id=None) -> PriceReport | None:
+        return self.my_prices(household_id=household_id).get(ingredient_key(ingredient))
 
-    def my_prices(self, *, user_id=DEFAULT_USER) -> dict[str, PriceReport]:
+    def my_prices(self, *, household_id=None) -> dict[str, PriceReport]:
         with self.__connect() as connection:
             rows = connection.execute(
                 f"""SELECT r.ingredient_key, r.ingredient, r.product, r.price, s.chain,
@@ -145,21 +150,22 @@ class PriceStore:
                     FROM {self.CURRENT} c
                     JOIN {self.REPORTS} r ON r.id = c.report_id
                     JOIN {self.STORES} s ON s.id = r.store_id
-                    WHERE c.user_id = ?""", (user_id,)).fetchall()
+                    WHERE c.household_id = ?""",
+                (session.household_id(household_id),)).fetchall()
         return {row[0]: PriceReport(*row[1:7], bool(row[7]), row[8]) for row in rows}
 
     # back to the AI's estimate; the report itself is kept in the history
-    def reset(self, ingredient, *, user_id=DEFAULT_USER) -> bool:
+    def reset(self, ingredient, *, household_id=None) -> bool:
         with self.__connect() as connection, connection:
             cursor = connection.execute(
-                f"DELETE FROM {self.CURRENT} WHERE user_id = ? AND ingredient_key = ?",
-                (user_id, ingredient_key(ingredient)))
+                f"DELETE FROM {self.CURRENT} WHERE household_id = ? AND ingredient_key = ?",
+                (session.household_id(household_id), ingredient_key(ingredient)))
         return cursor.rowcount > 0
 
     # swaps in the user's own product and price for every ingredient they corrected,
     # in the AI's reply (meal dicts), before the budget rules run. Returns how many
-    def apply_to_meals(self, meals, *, user_id=DEFAULT_USER) -> int:
-        prices = self.my_prices(user_id=user_id)
+    def apply_to_meals(self, meals, *, household_id=None) -> int:
+        prices = self.my_prices(household_id=household_id)
         if not prices:
             return 0
         changed = 0

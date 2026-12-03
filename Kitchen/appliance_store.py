@@ -4,11 +4,13 @@ import sqlite3
 from contextlib import closing
 from datetime import datetime
 
+from Accounts import session
+from Accounts.session import rename_user_column
 from Kitchen.appliance import Appliance
 from Meals.meal_plan_request import MealPlanRequest
 from Profile.cooking_preferences import CookingPreferences
 
-DEFAULT_USER = 1   # this is a single-user app for now: the user_profile row with id 1
+DEFAULT_HOUSEHOLD = 1   # before households, everything was household 1's
 
 
 # brands and model numbers compared without case, spaces or punctuation, so
@@ -24,8 +26,9 @@ def _now():
 # "My Kitchen", in the same SQLite database as the pantry:
 #   appliance_models  a catalogue of appliances: every model looked up online is kept,
 #                     so the same model is never looked up (or paid for) twice
-#   user_appliances   which appliances each user has, joined to appliance_models, with the
-#                     user's own changes to the features if they edited them
+#   user_appliances   which appliances each household has, joined to appliance_models,
+#                     with their own changes to the features if they edited them.
+#                     The household is Accounts/session.py's unless one is given
 class ApplianceStore:
     MODELS = "appliance_models"
     USER_APPLIANCES = "user_appliances"
@@ -33,6 +36,7 @@ class ApplianceStore:
     def __init__(self, db_name: str):
         self.__db_path = f"{db_name}.db"
         with self.__connect() as connection, connection:
+            rename_user_column(connection, self.USER_APPLIANCES)
             connection.executescript(f"""
                 CREATE TABLE IF NOT EXISTS {self.MODELS} (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -51,13 +55,13 @@ class ApplianceStore:
                     lookup_key TEXT NOT NULL UNIQUE
                 );
                 CREATE TABLE IF NOT EXISTS {self.USER_APPLIANCES} (
-                    user_id INTEGER NOT NULL DEFAULT {DEFAULT_USER},
+                    household_id INTEGER NOT NULL DEFAULT {DEFAULT_HOUSEHOLD},
                     appliance_id INTEGER NOT NULL
                         REFERENCES {self.MODELS}(id) ON DELETE CASCADE,
                     best_for TEXT,          -- the user's edits; NULL = as in the catalogue
                     can_do TEXT,
                     added_at TEXT NOT NULL,
-                    PRIMARY KEY (user_id, appliance_id)
+                    PRIMARY KEY (household_id, appliance_id)
                 );
             """)
 
@@ -167,7 +171,8 @@ class ApplianceStore:
 
     # adds an appliance to the user's kitchen. If the user changed the looked-up
     # features, their version is kept for them and the catalogue stays as found online
-    def add(self, appliance: Appliance, user_id: int = DEFAULT_USER) -> int:
+    def add(self, appliance: Appliance, household_id: int | None = None) -> int:
+        household_id = session.household_id(household_id)
         with self.__connect() as connection, connection:
             catalogue = None
             if appliance.id is not None:
@@ -183,9 +188,9 @@ class ApplianceStore:
                     (appliance.best_for, appliance.can_do)
             connection.execute(
                 f"""INSERT OR REPLACE INTO {self.USER_APPLIANCES}
-                        (user_id, appliance_id, best_for, can_do, added_at)
+                        (household_id, appliance_id, best_for, can_do, added_at)
                     VALUES (?, ?, ?, ?, ?)""",
-                (user_id, appliance_id,
+                (household_id, appliance_id,
                  json.dumps(appliance.best_for) if edited else None,
                  json.dumps(appliance.can_do) if edited else None, _now()))
         return appliance_id
@@ -194,8 +199,9 @@ class ApplianceStore:
     # steam; the catalogue keeps what was found online. Back to the catalogue's when
     # they match it again
     def update_features(self, appliance_id: int, best_for, can_do,
-                        user_id: int = DEFAULT_USER) -> Appliance:
-        mine = next((a for a in self.list(user_id) if a.id == appliance_id), None)
+                        household_id: int | None = None) -> Appliance:
+        household_id = session.household_id(household_id)
+        mine = next((a for a in self.list(household_id) if a.id == appliance_id), None)
         if mine is None:
             raise LookupError("That appliance is no longer in your kitchen.")
         edited = mine.with_features(best_for, can_do)
@@ -206,26 +212,27 @@ class ApplianceStore:
             same = (catalogue.best_for, catalogue.can_do) == (edited.best_for, edited.can_do)
             connection.execute(
                 f"UPDATE {self.USER_APPLIANCES} SET best_for = ?, can_do = ? "
-                "WHERE user_id = ? AND appliance_id = ?",
+                "WHERE household_id = ? AND appliance_id = ?",
                 (None if same else json.dumps(edited.best_for),
-                 None if same else json.dumps(edited.can_do), user_id, appliance_id))
+                 None if same else json.dumps(edited.can_do), household_id, appliance_id))
         return edited
 
-    def remove(self, appliance_id: int, user_id: int = DEFAULT_USER) -> bool:
+    def remove(self, appliance_id: int, household_id: int | None = None) -> bool:
         with self.__connect() as connection, connection:
             cursor = connection.execute(
-                f"DELETE FROM {self.USER_APPLIANCES} WHERE user_id = ? AND appliance_id = ?",
-                (user_id, appliance_id))
+                f"DELETE FROM {self.USER_APPLIANCES} WHERE household_id = ? AND appliance_id = ?",
+                (session.household_id(household_id), appliance_id))
         return cursor.rowcount > 0
 
-    # the user's appliances, with their own feature edits applied, oldest first
-    def list(self, user_id: int = DEFAULT_USER) -> list[Appliance]:
+    # the household's appliances, with their own feature edits applied, oldest first
+    def list(self, household_id: int | None = None) -> list[Appliance]:
         columns = ", ".join(f"m.{c.strip()}" for c in self.__COLUMNS.split(","))
         with self.__connect() as connection:
             rows = connection.execute(
                 f"""SELECT {columns}, u.best_for, u.can_do FROM {self.USER_APPLIANCES} u
                     JOIN {self.MODELS} m ON m.id = u.appliance_id
-                    WHERE u.user_id = ? ORDER BY u.added_at, m.id""", (user_id,)).fetchall()
+                    WHERE u.household_id = ? ORDER BY u.added_at, m.id""",
+                (session.household_id(household_id),)).fetchall()
         appliances = []
         for row in rows:
             try:
@@ -241,8 +248,8 @@ class ApplianceStore:
     # the request with the user's kitchen added to their cooking preferences: the
     # appliance categories it covers (for the appliance rule) and a description of each
     # appliance (for the AI)
-    def apply_to(self, request, user_id: int = DEFAULT_USER):
-        appliances = self.list(user_id)
+    def apply_to(self, request, household_id: int | None = None):
+        appliances = self.list(household_id)
         if not appliances:
             return request
         cooking = request.cooking_preferences or CookingPreferences()

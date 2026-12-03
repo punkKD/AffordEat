@@ -48,6 +48,8 @@ def main():
     else:
         print("  To install it as an app on the phone, it needs an https:// link: "
               "run `tailscale serve` (see README).")
+    print("  These links sign in as the first person. Everyone else gets their own link")
+    print("  from Household in the app.")
     print("  Keep the links to yourself: anyone with one can use your AI credits.")
     if args.host == "0.0.0.0" and os.name == "nt":
         print("  If the phone can't connect, allow Python through Windows Firewall "

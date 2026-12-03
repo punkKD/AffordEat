@@ -8,6 +8,7 @@ from PySide6.QtWidgets import (
 )
 from GUI.components.app_message_box import AppMessageBox
 from GUI.pages.dashboard_page import DashboardPage
+from GUI.pages.household_page import HouseholdPage
 from GUI.pages.kitchen_page import KitchenPage
 from GUI.pages.meal_planner_page import MealPlannerPage
 from GUI.pages.my_recipes_page import MyRecipesPage
@@ -16,7 +17,7 @@ from GUI.pages.profile_page import ProfilePage
 from GUI.pages.scan_item_page import ScanItemPage
 from GUI.pages.welcome_page import STEPS as SETUP_STEPS, WelcomePage
 from Profile.first_run import finish_setup, steps_with_data
-from app_context import build_app_context
+from app_context import build_app_context, use_desktop_person
 from Meals.servings import format_amount
 from GUI.components.text import title_case
 
@@ -34,6 +35,10 @@ class MainWindow(QMainWindow):
 
         # every service is built in app_context.py
         context = context or build_app_context()
+        use_desktop_person(context)     # everything is for the person using this computer
+        self.__context = context
+        self.__reloading = False        # closing only to reopen for another person
+        self.next_window = None
         self.pantry_manager = context.pantry_manager
         self.__profile_store = context.profile_store
         self.__meal_plan_service = context.meal_plan_service
@@ -72,6 +77,7 @@ class MainWindow(QMainWindow):
             ("my_recipes", "♨  My Recipes"),
             ("kitchen", "⌂  My Kitchen"),
             ("profile", "♥  Diet && Allergies"),
+            ("household", "☺  Household"),
         ]
 
         for page_id, label in menu_items:
@@ -145,6 +151,11 @@ class MainWindow(QMainWindow):
             self.__profile_store, context.appliance_store, context.appliance_lookup)
         self.__kitchen_page.navigate.connect(self.show_page)
         self.add_page("kitchen", self.__kitchen_page)
+        self.__household_page = HouseholdPage(
+            context.account_store, context.recipe_store, self.__profile_store,
+            can_change=self.__why_not_switch)
+        self.__household_page.person_changed.connect(self.__reload_for_person)
+        self.add_page("household", self.__household_page)
         self.__welcome_page = WelcomePage()
         self.__welcome_page.navigate.connect(self.show_page)
         self.__welcome_page.finished.connect(self.__finish_onboarding)
@@ -189,7 +200,40 @@ class MainWindow(QMainWindow):
         if expired and self.stack.currentWidget() is self.__pantry_page:
             self.__pantry_page.refresh()
 
+    # ---------- another person or household ----------
+
+    # "" when every page can be reloaded for someone else, else what to finish first
+    def __why_not_switch(self):
+        if (self.__scan_item_page.is_busy or self.__kitchen_page.is_busy
+                or self.__meal_planner_page.is_busy):
+            return "Please wait for the scan, lookup or meal plan to finish first."
+        if self.__meal_planner_page.has_unsaved_plan:
+            return ("Save or discard the meal plan you're making first (Plan Meals), so it "
+                    "isn't lost.")
+        return ""
+
+    # every page shows the new person's or household's things: a fresh window
+    def __reload_for_person(self):
+        window = MainWindow(self.__context)
+        window.setGeometry(self.geometry())
+        if self.isMaximized():
+            window.showMaximized()
+        else:
+            window.show()
+        if not window.is_onboarding:
+            window.show_page("household")
+        self.next_window = window
+        self.__reloading = True
+        self.close()
+
+    @property
+    def is_onboarding(self):
+        return self.__onboarding
+
     def closeEvent(self, event):
+        if self.__reloading:            # the AI and stores carry on in the new window
+            super().closeEvent(event)
+            return
         if self.__scan_item_page.is_busy:
             QMessageBox.information(
                 self,
@@ -247,7 +291,7 @@ class MainWindow(QMainWindow):
         self.stack.setCurrentWidget(self.pages[page_id])
         page = self.pages[page_id]
         if isinstance(page, (DashboardPage, PantryPage, ProfilePage, MyRecipesPage,
-                             KitchenPage)):
+                             KitchenPage, HouseholdPage)):
             page.refresh()
         elif page is self.__meal_planner_page:
             page.sync_saved_recipes()

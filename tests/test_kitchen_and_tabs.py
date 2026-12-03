@@ -68,7 +68,8 @@ class GuiTests(unittest.TestCase):
                     .text() for i in range(page._list.count())
                     if page._list.itemAt(i).widget() is not None]
 
-        self.assertEqual(names(), ["Egg Rice", "Mum's Soup"])
+        # the household's own recipes stay in My Recipes, newest first
+        self.assertEqual(names(), ["Mum's Soup", "Egg Rice"])
         self.assertIn("(2)", page.mine_tab.text())
         page.all_tab.click()
         self.assertEqual(names(), ["Egg Rice", "Mum's Soup", "Tofu Stew"])

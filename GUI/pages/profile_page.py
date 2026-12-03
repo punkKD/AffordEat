@@ -283,7 +283,7 @@ class ProfilePage(QWidget):
     # reloads the profile and pantry; called whenever the page is opened
     def refresh(self):
         try:
-            self._profile = self._store.load() or UserProfile()
+            self._profile = self._store.load_or_blank()
         except sqlite3.Error as error:
             self._show_error(f"Could not read your saved diet and allergies: {error}")
             self._profile = UserProfile()

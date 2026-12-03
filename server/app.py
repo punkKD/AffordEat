@@ -10,6 +10,8 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
+from Accounts import session
+from Accounts.account_store import FIRST_USER
 from Meals.meal_plan_request import BUDGET_MODES, STRICT, MealPlanRequest
 from Meals.meal_plan_validator import MealPlanValidator
 from Pantry.ingredient_name_matcher import IngredientNameMatcher
@@ -18,16 +20,19 @@ from Pantry.shelf_life import estimate_expiry
 from Prices.price_store import CHANNELS
 from Profile.first_run import setup_needed
 from Recipes.recipe_facts import work_out_facts
-from server.plan_state import Busy, PlanState
+from server.account_routes import add_account_routes
+from server.plan_state import Busy, HouseholdPlans
 from server.profile_routes import add_profile_routes
 from server.recipe_routes import add_recipe_routes
 from server.scan_routes import add_scan_routes
 from server.to_json import meal_json, pantry_item_json, plan_json, price_json, profile_json
 
-# The JSON API the phone uses. Every route is under /api and needs the server's access
+# The JSON API the phone uses. Every route is under /api and needs a person's login
 # token, so others on the same Wi-Fi can't use the app (or its AI credits). The phone
-# gets the token once, by opening the /login?token=... link printed when the server
-# starts; it is then kept in a cookie.
+# gets it once, by opening a /login?token=... link: the first person's is printed when
+# the server starts, and everyone else's is made in Household. It is then kept in a
+# cookie, and each request acts for that person and their household
+# (Accounts/session.py).
 #
 # The phone screens themselves (web/) are served from / once they exist.
 
@@ -97,7 +102,10 @@ def create_app(context, *, token: str | None, run_job=None) -> FastAPI:
     service = context.meal_plan_service
     pantry = context.pantry_manager
     recipes = context.recipe_store
-    state = PlanState(service, pantry, context.meal_swapper)
+    accounts = context.account_store
+    if token:
+        accounts.set_token(FIRST_USER, token)    # the printed link stays the first person's
+    state = HouseholdPlans(service, pantry, context.meal_swapper)
     app.state.plans = state
 
     # requests run in parallel threads; the stores keep lists in memory, so one at a time
@@ -110,25 +118,41 @@ def create_app(context, *, token: str | None, run_job=None) -> FastAPI:
 
     # ---------- access token ----------
 
+    # who is asking: the person whose login token came with the request. Without a
+    # server token (tests, or a private computer) it's the first person unless a token
+    # says otherwise
+    def person_for(given):
+        person = accounts.person_for_token(given) if given else None
+        if person is not None and not secrets.compare_digest(given.encode(),
+                                                             person.token.encode()):
+            person = None
+        return person
+
     @app.middleware("http")
     async def check_token(request: Request, call_next):
-        if token and request.url.path.startswith("/api/"):
-            given = request.headers.get(TOKEN_HEADER) or request.cookies.get(COOKIE) or ""
-            if not secrets.compare_digest(given.encode(), token.encode()):
-                return JSONResponse({"detail": "Open the link shown when the AffordEat "
-                                               "server started to use it on this phone."},
-                                    status_code=401)
-        return await call_next(request)
+        if not request.url.path.startswith("/api/"):
+            return await call_next(request)
+        given = request.headers.get(TOKEN_HEADER) or request.cookies.get(COOKIE) or ""
+        person = person_for(given)
+        if person is None and token:
+            return JSONResponse({"detail": "Open your AffordEat login link to use it on "
+                                           "this phone."}, status_code=401)
+        acting = session.set_current(accounts.who(person.id if person else FIRST_USER))
+        try:
+            return await call_next(request)
+        finally:
+            session.reset_current(acting)
 
     @app.get("/login", include_in_schema=False)
     def login(request: Request):
         given = request.query_params.get("token", "")
-        if token and not secrets.compare_digest(given.encode(), token.encode()):
-            return HTMLResponse("<p>That link is out of date. Use the one shown when the "
-                                "AffordEat server started.</p><p><a href='/'>Try again</a></p>",
-                                status_code=401)
+        person = person_for(given)
+        if token and person is None:
+            return HTMLResponse("<p>That link is out of date. Ask someone in your household "
+                                "for a new one (Household, then your name).</p>"
+                                "<p><a href='/'>Try again</a></p>", status_code=401)
         response = RedirectResponse("/", status_code=303)
-        response.set_cookie(COOKIE, token or "", max_age=365 * 24 * 3600,
+        response.set_cookie(COOKIE, given if person else "", max_age=365 * 24 * 3600,
                             httponly=True, samesite="lax")
         return response
 
@@ -185,6 +209,13 @@ def create_app(context, *, token: str | None, run_job=None) -> FastAPI:
                                                    saved_on=held.saved_on,
                                                    my_prices=context.price_store.my_prices())
 
+    # for the home screen: the household's name and how many share it
+    def household_summary():
+        who = session.who()
+        return {"name": accounts.household(who.household_id).name,
+                "people": len(who.members),
+                "me": accounts.person(who.user_id).name}
+
     # favourites first, then every other recipe ever generated or written
     def all_recipes():
         favourites = recipes.list()
@@ -224,6 +255,7 @@ def create_app(context, *, token: str | None, run_job=None) -> FastAPI:
                 "favourite_count": len(favourites),
                 "profile": profile_json(context.profile_store.load()),
                 "setup_needed": setup_needed(context.profile_store),   # first run
+                "household": household_summary(),
             }
 
     @app.get("/api/profile")
@@ -447,6 +479,7 @@ def create_app(context, *, token: str | None, run_job=None) -> FastAPI:
         return list_pantry()
 
     add_profile_routes(app, context, locked)   # My Kitchen, Diet & Allergies
+    add_account_routes(app, context, locked, COOKIE)   # Household
     add_scan_routes(app, context, locked, list_pantry)   # Scan Items
     add_recipe_routes(app, context, locked, find_recipe)   # recipe editor
 

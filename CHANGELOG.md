@@ -6,13 +6,30 @@ AffordEat began as a team project at the Singapore Institute of Technology (see 
 
 ## Not Built Yet
 
-- **Shared prices and recipes.** Prices and recipes are only stored on your own device or NAS for now. A shared database would let many users' prices be combined into a reliable figure (the middle of several recent reports) and rely less on the AI.
-- **Accounts.** There is one profile per server. Everyone who has the access link shares the same pantry, recipes and plans.
-- **Nutrition for a whole plan.** Nutrition is shown for each recipe only, not added up for the week.
-- **Scanning an appliance's label** to find the exact model from a photo.
-- **TikTok and Instagram links.** These can't be read directly. Paste the caption or use screenshots instead.
+Planned, in the order they'll be built. Earlier items cost nothing to run, protect data or build on what's already there.
+
+1. **Family meals.** Choose who's eating a plan. Servings follow the number of eaters, spice suits the lowest tolerance and diets cover everyone eating. An optional family-style spread swaps single dishes for rice with shared dishes you pick, such as meat, vegetables, soup, tofu or eggs. If you don't pick any, it's a meat, a vegetable and a soup. Still 1 AI call per plan.
+2. **Daily backups on the NAS**, now that a whole household's data is in one place.
+3. **Nutrition for a whole plan.** Nutrition is shown per recipe only, not added up for the week. Worked out locally, no AI.
+4. **A tidier shopping list.** Sorted by supermarket section, and shareable as text, e.g. to a family chat.
+5. **Barcode scanning** of groceries, using the free Open Food Facts database instead of an AI photo scan.
+6. **What you actually spent**, compared with each plan's estimate.
+7. **Receipt scanning.** 1 AI call per receipt fills in real prices, what you spent and the pantry at once.
+8. **Shared prices.** Combine many people's price reports into one reliable figure: the middle of at least 3 people's reports from the last 60 days, ignoring outliers, with promotions kept apart.
+9. **A shared online catalogue** of ingredients, prices, appliances and recipes, so the app relies on the AI less over time. Last, because it needs a paid server and care with privacy.
+10. **Scanning an appliance's label** to find the exact model from a photo.
+
+Not possible: reading **TikTok and Instagram links** directly. Paste the caption or use screenshots instead.
 
 ## 2026-12-03
+
+### People and Households
+
+- **Everyone has their own login link** (no passwords). The link the server prints is the first person's, and they keep everything saved before.
+- **Households** share the pantry, My Kitchen, the recipes they write (with notes), meal plans, the shopping list and price corrections. Diet, allergies, cooking skill, spice, ratings and favourites stay each person's own.
+- **Plans are safe for everyone.** A household's plans avoid every member's allergies.
+- **Add someone** to get their link, or **join** a household with its invite code and bring a copy of your recipes. **Leaving** returns you to your own space with a copy of the recipes you wrote; the pantry and kitchen stay.
+- On the phone, under Household on the home screen. On the desktop, a new Household page, which also chooses who uses this computer.
 
 ### Importing Recipes
 

@@ -1,4 +1,3 @@
-from Profile.user_profile import UserProfile
 
 # First run ("Getting started"), shared by the desktop (GUI/pages/welcome_page.py) and the
 # phone (server/setup_routes.py): three steps that make meal plans fit the user. It shows
@@ -41,4 +40,4 @@ def steps_with_data(profile_store, appliance_store, pantry_manager) -> dict:
 # saves a profile (even an empty one), so Getting started isn't shown again
 def finish_setup(profile_store) -> None:
     if profile_store.load() is None:
-        profile_store.save(UserProfile())
+        profile_store.save(profile_store.load_or_blank())

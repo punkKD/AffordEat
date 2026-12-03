@@ -354,7 +354,7 @@ class KitchenPage(QWidget):
 
     def refresh(self):
         try:
-            self._profile = self._profiles.load() or UserProfile()
+            self._profile = self._profiles.load_or_blank()
         except sqlite3.Error:
             self._profile = UserProfile()
         cooking = self._profile.cooking
@@ -452,7 +452,7 @@ class KitchenPage(QWidget):
         cookware = [key for key, button in self.cookware_buttons.items() if button.isChecked()]
         skill = next((v for v, b in self.skill_buttons.items() if b.isChecked()), 3)
         try:
-            profile = self._profiles.load() or UserProfile()
+            profile = self._profiles.load_or_blank()
             self._profiles.save(profile.with_cooking(profile.cooking.with_changes(
                 appliances=appliances, cookware=cookware, max_difficulty=skill)))
         except (ValueError, sqlite3.Error) as error:
@@ -503,7 +503,7 @@ class KitchenPage(QWidget):
         abilities = cooking.abilities
         abilities[key] = dialog.chosen
         try:
-            profile = self._profiles.load() or UserProfile()
+            profile = self._profiles.load_or_blank()
             self._profiles.save(profile.with_cooking(
                 profile.cooking.with_changes(abilities=abilities)))
         except (ValueError, sqlite3.Error) as error:

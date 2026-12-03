@@ -17,7 +17,8 @@ def create_pantry_table(db_name: str) -> None:
                 unit TEXT,
                 purchase_date TEXT NOT NULL,
                 expiry_date TEXT,
-                expiry_notified INTEGER NOT NULL DEFAULT 0
+                expiry_notified INTEGER NOT NULL DEFAULT 0,
+                household_id INTEGER NOT NULL DEFAULT 1
             );
         """)
 
@@ -28,5 +29,10 @@ def create_pantry_table(db_name: str) -> None:
         if "expiry_notified" not in columns:
             cursor.execute(
                 "ALTER TABLE pantry_items ADD COLUMN expiry_notified INTEGER NOT NULL DEFAULT 0")
+        # each household has its own pantry; the items from before households are
+        # household 1's (Accounts/account_store.py)
+        if "household_id" not in columns:
+            cursor.execute(
+                "ALTER TABLE pantry_items ADD COLUMN household_id INTEGER NOT NULL DEFAULT 1")
 
         connection.commit()

@@ -222,7 +222,9 @@ async function showHome() {
         <h2>${s.pantry_count}</h2><p class="muted small">items in your pantry</p></a>
     </div>
     <section class="card">
-      <h3>You</h3>
+      <div class="row between"><h3>${s.household && s.household.people > 1 ? esc(s.household.me) : "You"}</h3>
+        <a class="button quiet small" href="#/household">${s.household && s.household.people > 1
+          ? `👪 ${esc(s.household.name)} · ${s.household.people}` : "👪 Household"}</a></div>
       ${profile ? `<p class="small"><b>Diet:</b> ${esc(profile.diet)}<br><b>Allergies:</b> ${esc(profile.allergy_text)}
       <br><b>Kitchen:</b> ${esc(profile.appliance_text)}<br><b>Cookware:</b> ${esc(profile.cookware_text)}</p>`
       : `<p class="muted small">Tell AffordEat your diet, allergies and kitchen, so plans only
@@ -826,7 +828,7 @@ async function route() {
   stopTimers();
   document.querySelectorAll(".backdrop").forEach((b) => b.remove());
   const [name = "home", ...rest] = location.hash.replace(/^#\/?/, "").split("/");
-  const tab = { welcome: "home", recipe: "recipes", "recipe-edit": "recipes", archived: "recipes", import: "recipes", scan: "pantry", history: "plan" }[name] || (NAV.includes(name) ? name : "home");
+  const tab = { welcome: "home", recipe: "recipes", "recipe-edit": "recipes", archived: "recipes", import: "recipes", scan: "pantry", history: "plan", household: "home" }[name] || (NAV.includes(name) ? name : "home");
   document.querySelectorAll("#nav a").forEach((link) => {
     if (link.dataset.tab === tab) link.setAttribute("aria-current", "page");
     else link.removeAttribute("aria-current");
@@ -848,6 +850,7 @@ async function route() {
     else if (name === "history" && rest[0]) await showPastPlan(Number(rest[0]));
     else if (name === "history") await showHistory();
     else if (name === "welcome") await showWelcome();
+    else if (name === "household") await showHousehold();
     else await showHome();
     document.body.classList.remove("locked");
   } catch (error) {

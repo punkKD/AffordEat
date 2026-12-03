@@ -4,6 +4,7 @@ import sqlite3
 from contextlib import closing
 from datetime import date, datetime
 
+from Accounts import session
 from Data.DataStorage import DataStorage
 from Data.PastData import PastData
 
@@ -42,7 +43,8 @@ def create_history_table(db_name: str, table_name: str) -> None:
                 budget_feasible BOOLEAN,
                 status TEXT NOT NULL DEFAULT 'active',
                 bought TEXT,
-                budget_mode TEXT NOT NULL DEFAULT 'strict'
+                budget_mode TEXT NOT NULL DEFAULT 'strict',
+                household_id INTEGER NOT NULL DEFAULT 1
             );
         """)
         # older databases: add the columns; only the newest plan stays the current one
@@ -58,12 +60,17 @@ def create_history_table(db_name: str, table_name: str) -> None:
         if "bought" not in columns:
             # shopping-list name -> expiry date of the pack put in the pantry (JSON)
             connection.execute(f"ALTER TABLE {table_name} ADD COLUMN bought TEXT")
+        if "household_id" not in columns:
+            # each household has its own plans; the ones from before are household 1's
+            connection.execute(f"ALTER TABLE {table_name} ADD COLUMN household_id "
+                               "INTEGER NOT NULL DEFAULT 1")
         connection.commit()
     finally:
         connection.close()
 
 
-# saves meal plans to the database and loads the latest one back (Kelven)
+# saves meal plans to the database and loads the latest one back (Kelven).
+# Each household has its own plans (Accounts/session.py says whose)
 class DataManager:
     def __init__(self, storage: DataStorage) -> None:
         self.storage = storage   # a DBStorage, which knows its db_name and table_name
@@ -72,6 +79,8 @@ class DataManager:
     # Uses load_all_data: load_data prints an error on an empty table (results[-1] fails)
     def get_past_data(self) -> PastData | None:
         rows = self.storage.load_all_data(self.storage.db_name, self.storage.table_name)
+        household = session.household_id()
+        rows = [row for row in rows if row.get("household_id", 1) == household]
         if not rows:
             return None
         return PastData(self.__decode(rows[-1]))
@@ -81,13 +90,15 @@ class DataManager:
     def save_plan(self, meal_plan, bought=None) -> int | None:
         row = self.__encode(meal_plan.to_dict())
         plan_id = self.storage.save_data(self.storage.db_name, self.storage.table_name,
-                                         HISTORY_COLUMNS,
-                                         [row[column] for column in HISTORY_COLUMNS])
+                                         HISTORY_COLUMNS + ["household_id"],
+                                         [row[column] for column in HISTORY_COLUMNS]
+                                         + [session.household_id()])
         if isinstance(plan_id, int):
             with self.__connect() as connection, connection:
                 connection.execute(
                     f"UPDATE {self.storage.table_name} SET status = ? "
-                    "WHERE status = ? AND id != ?", (REPLACED, ACTIVE, plan_id))
+                    "WHERE status = ? AND id != ? AND household_id = ?",
+                    (REPLACED, ACTIVE, plan_id, session.household_id()))
             if bought:
                 self.set_bought(plan_id, bought)
         return plan_id
@@ -97,7 +108,7 @@ class DataManager:
     # (plan id, PastData, bought) for the plan the user is cooking from, or None.
     # bought: shopping-list name -> expiry of the pack put in the pantry (or None)
     def get_current_plan(self):
-        found = self.__one(f"WHERE status = ? ORDER BY id DESC LIMIT 1", (ACTIVE,))
+        found = self.__one("WHERE status = ? ORDER BY id DESC LIMIT 1", (ACTIVE,))
         return None if found is None else found[:3]
 
     # ---------- the history ----------
@@ -112,8 +123,8 @@ class DataManager:
         with self.__connect() as connection:
             connection.row_factory = sqlite3.Row
             rows = connection.execute(
-                f"SELECT * FROM {self.storage.table_name} ORDER BY id DESC LIMIT ?",
-                (limit,)).fetchall()
+                f"SELECT * FROM {self.storage.table_name} WHERE household_id = ? "
+                "ORDER BY id DESC LIMIT ?", (session.household_id(), limit)).fetchall()
         plans = []
         for row in rows:
             row = dict(row)
@@ -137,8 +148,9 @@ class DataManager:
     def __one(self, where, parameters):
         with self.__connect() as connection:
             connection.row_factory = sqlite3.Row
+            where = where.replace("WHERE ", "WHERE household_id = ? AND ", 1)
             row = connection.execute(f"SELECT * FROM {self.storage.table_name} {where}",
-                                     parameters).fetchone()
+                                     (session.household_id(), *parameters)).fetchone()
         if row is None:
             return None
         row = dict(row)
@@ -157,8 +169,9 @@ class DataManager:
         if status not in (ACTIVE, COMPLETED, REPLACED):
             raise ValueError(f"Unknown plan status: {status}")
         with self.__connect() as connection, connection:
-            connection.execute(f"UPDATE {self.storage.table_name} SET status = ? WHERE id = ?",
-                               (status, plan_id))
+            connection.execute(f"UPDATE {self.storage.table_name} SET status = ? "
+                               "WHERE id = ? AND household_id = ?",
+                               (status, plan_id, session.household_id()))
 
     # remembers which shopping-list items were ticked as bought
     def set_bought(self, plan_id: int, bought: dict) -> None:

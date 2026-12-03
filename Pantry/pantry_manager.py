@@ -1,12 +1,14 @@
 from datetime import date
 
+from Accounts import session
 from Pantry.ingredient_name_matcher import IngredientNameMatcher
 from Pantry.pantry_item import PantryItem
 from Pantry.shelf_life import estimate_expiry
 
 
-# loads, stores and searches the user's pantry
-# the pantry is the single source of truth for ingredients at home
+# loads, stores and searches the household's pantry
+# the pantry is the single source of truth for ingredients at home. Each household has
+# its own (Accounts/session.py says whose); every household's is kept in memory
 class PantryManager:
     TABLE_NAME = "pantry_items"
     COLUMNS = ["name", "quantity", "unit", "purchase_date", "expiry_date", "expiry_notified"]
@@ -16,8 +18,16 @@ class PantryManager:
     def __init__(self, storage, db_name):
         self.__storage = storage   # a DBStorage
         self.__db_name = db_name
-        self.__items = []
+        self.__households = {}     # household id -> its list of PantryItem
         self.load()
+
+    # the acting household's items, read from the database the first time
+    @property
+    def __items(self):
+        household = session.household_id()
+        if household not in self.__households:
+            self.load()
+        return self.__households[household]
 
     @property
     def items(self):
@@ -26,9 +36,12 @@ class PantryManager:
     # reads every pantry row from the database into PantryItem objects
     def load(self) -> None:
         rows = self.__storage.load_all_data(self.__db_name, self.TABLE_NAME)
-        self.__items = []
+        household = session.household_id()
+        items = self.__households[household] = []
         for row in rows:   # each row is a dict, e.g. {"id": 1, "name": "milk", ...}
-            self.__items.append(PantryItem(
+            if row.get("household_id", 1) != household:
+                continue
+            items.append(PantryItem(
                 name=row["name"],
                 quantity=row["quantity"],
                 unit=row["unit"],
@@ -48,8 +61,9 @@ class PantryManager:
             self.__set_quantity(existing, existing.quantity + item.quantity)
             return True
         data = item.to_dict()
-        row = [data[column] for column in self.COLUMNS]
-        self.__storage.save_data(self.__db_name, self.TABLE_NAME, self.COLUMNS, row)
+        row = [data[column] for column in self.COLUMNS] + [session.household_id()]
+        self.__storage.save_data(self.__db_name, self.TABLE_NAME,
+                                 self.COLUMNS + ["household_id"], row)
         self.load()   # reload so the new item gets its database id
         return False
 

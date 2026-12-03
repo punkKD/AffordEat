@@ -346,13 +346,44 @@ After setting up the virtual environment and installing the dependencies in [Run
 
 AffordEat also runs as a web app that a phone opens in its browser: plans, the shopping list (with price corrections), recipes, pantry, My Kitchen and Diet & Allergies. The server (`server/`) uses the same services as the desktop app, and the phone screens are in `web/`.
 
+### Where to Run It
+
+The phone version needs one machine running the server. Your phone, tablet or another computer then opens it in a browser. Choose by how often that machine is on:
+
+| Run the server on | Works when | Reach it from | How |
+|---|---|---|---|
+| **Your PC or laptop** | the PC is on and awake | the same Wi-Fi; anywhere with Tailscale | [On the Same Wi-Fi](#on-the-same-wi-fi) |
+| **A NAS** (e.g. UGREEN, Synology) | always | anywhere with Tailscale | [On a NAS](#run-the-phone-version-on-a-nas-anywhere-with-tailscale) |
+| **Any always-on computer with Docker**: a mini PC, an old laptop, a Raspberry Pi 4 or 5 (64-bit) | always | anywhere with Tailscale | the NAS steps; `compose.server.yaml` works on any Docker machine |
+
+- **Any device can be the client.** Any phone, tablet or computer with a browser can use AffordEat: log it in to the same Tailscale account (or join the same Wi-Fi for the PC option) and open the link. Install it as an app on phones ([Install It as an App](#install-it-as-an-app)).
+- **One server per household.** Each server has its own database. Two servers (e.g. your PC and the NAS) don't share their data; [`tools/make_nas_bundle.py`](tools/make_nas_bundle.py) copies the PC's database across once.
+- **Everyone on the same server, each with their own login.** One server can hold several people and households. See [People and Households](#people-and-households).
+- **Keeping the PC option running.** The server stops when the PC sleeps or the window closes. To start it with Windows, add a Task Scheduler task "At log on" that runs `.venv\Scripts\python.exe -m server` in the project folder, and set the PC not to sleep while it's plugged in.
+- **Cloud servers** (a rented VM) also work with `compose.server.yaml`. Your AI keys and data would then live on someone else's computer, so a device at home is preferred.
+
+### People and Households
+
+Each person has their own login link. There are no passwords: opening the link on a phone signs that person in. The link the server prints when it starts is the first person's. That person owns everything saved before accounts existed.
+
+Add people in **Household**, on the phone's home screen or in the desktop sidebar. Each new person gets a link to send them privately, and they join your household straight away. Someone who already uses this server can join instead with the household's **invite code**.
+
+| Shared by the household | Each person's own |
+|---|---|
+| Pantry, My Kitchen (appliances, cookware, abilities), recipes you write (with notes), meal plans and the shopping list, price corrections | Diet and allergies, cooking skill and spice, ratings, favourites |
+
+- **Allergies are safe for everyone.** A household's meal plans avoid every member's allergies, including allergy-type custom restrictions. Diets such as vegetarian stay personal for now.
+- **Leaving** sends you back to your own space, as you left it, with a copy of the recipes you wrote. The pantry and kitchen stay with the household. Joining can bring a copy of your recipes in.
+- **A lost or shared link** can be replaced with **Get a new link**; the old one stops working. **New code** does the same for the invite code.
+- **On the desktop**, "This computer is used by" picks the person. The desktop app shows everyone saved in its own `affordeat.db`.
+
 ### On the Same Wi-Fi
 
 ```powershell
 .\.venv\Scripts\python.exe -m server
 ```
 
-Open the link it prints on your phone. The link carries an access token (kept in `server_token.txt`), so only people with the link can use the app and its AI credits. The desktop app and the server share the same `affordeat.db`.
+Open the link it prints on your phone. The link carries the first person's access token (kept in `server_token.txt`), so only people with a link can use the app and its AI credits. Other people get their own links from Household. The desktop app and the server share the same `affordeat.db`.
 
 If Tailscale is installed and logged in on the same computer, the server also prints its Tailscale link, which works from anywhere. Run `tailscale serve --bg 8000` once to get an HTTPS link.
 

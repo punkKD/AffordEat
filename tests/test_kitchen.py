@@ -65,7 +65,7 @@ class StoreTest(unittest.TestCase):
         self.assertTrue(self.store.remove(bread))
         self.assertFalse(self.store.remove(bread))
         self.assertEqual(len(self.store.list()), 1)
-        self.assertEqual(self.store.list(user_id=2), [])   # another user's kitchen
+        self.assertEqual(self.store.list(household_id=2), [])   # another household's kitchen
 
     def test_user_edits_are_kept_for_them_only(self):
         found = Appliance(**{**Appliance("microwave", "Panasonic", "NN-CD87",

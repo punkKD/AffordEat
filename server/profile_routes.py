@@ -96,7 +96,7 @@ def add_profile_routes(app: FastAPI, context, locked):
     found = {"matches": []}      # the last lookup's models, until the user picks one
 
     def load():
-        return profiles.load() or UserProfile()
+        return profiles.load_or_blank()
 
     # ---------- getting started ----------
 

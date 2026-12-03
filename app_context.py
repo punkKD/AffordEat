@@ -4,6 +4,8 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
+from Accounts import session
+from Accounts.account_store import AccountStore
 from AI.ai_manager import AIManager
 from AI.prompt_builder import PromptBuilder
 from AI.provider_chain import ProviderChain
@@ -68,6 +70,7 @@ class AppPaths:
 @dataclass
 class AppContext:
     paths: AppPaths
+    account_store: AccountStore             # people and households
     data_manager: DataManager
     pantry_manager: PantryManager
     profile_store: ProfileStore
@@ -126,6 +129,12 @@ def _move_old_database(data_dir: Path) -> None:
         old.rename(new)
 
 
+# the desktop app: everything is for the person chosen to use this computer
+def use_desktop_person(context: AppContext) -> None:
+    accounts = context.account_store
+    session.set_default(accounts.who(accounts.desktop_user()))
+
+
 def build_app_context(paths: AppPaths | None = None, env=None) -> AppContext:
     load_dotenv(PROJECT_DIR / ".env")
     paths = paths or AppPaths.from_env()
@@ -133,6 +142,7 @@ def build_app_context(paths: AppPaths | None = None, env=None) -> AppContext:
     _move_old_database(paths.data_dir)
 
     db_name = paths.db_name
+    account_store = AccountStore(db_name)   # first: the other stores ask who's using it
     create_history_table(db_name, HISTORY_TABLE)
     create_pantry_table(db_name)
     data_manager = DataManager(DBStorage("sqlite", db_name, HISTORY_TABLE))
@@ -158,6 +168,7 @@ def build_app_context(paths: AppPaths | None = None, env=None) -> AppContext:
 
     return AppContext(
         paths=paths,
+        account_store=account_store,
         data_manager=data_manager,
         pantry_manager=pantry_manager,
         profile_store=profile_store,

@@ -14,7 +14,6 @@ from GUI.components.loading_panel import (CHEF_SWITCH_MESSAGES, MEAL_PLAN_MESSAG
 from GUI.workers.meal_plan_worker import MealPlanWorker
 from Meals.meal_plan_request import BUDGET_MODES, MealPlanRequest
 from Meals.meal_plan_validator import MealPlanValidator
-from Profile.user_profile import UserProfile
 
 
 from GUI.pages.planning_mode_page import PlanningModeMixin
@@ -200,7 +199,8 @@ class MealPlannerPage(PlanningModeMixin, MealFormMixin, MealResultsMixin, QWidge
         profile = self._saved_profile()
         if profile is not None and profile.dietary_requirements == dietary_requirements:
             return
-        updated = (profile or UserProfile()).with_dietary_requirements(dietary_requirements)
+        updated = (profile or self._profile_store.load_or_blank()).with_dietary_requirements(
+            dietary_requirements)
         try:
             self._profile_store.save(updated)
         except sqlite3.Error as error:

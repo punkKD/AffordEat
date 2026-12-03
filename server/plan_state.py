@@ -1,9 +1,13 @@
+import contextvars
 import secrets
 import sqlite3
 import threading
 from dataclasses import dataclass, field
 
-# what the server remembers between requests about meal plans (one user for now):
+from Accounts import session
+
+# what the server remembers between requests about one household's meal plans
+# (HouseholdPlans keeps one PlanState per household):
 #   current - the saved plan the user is cooking from (survives a restart: it's in the
 #             database, see MealPlanService.current_plan)
 #   draft   - a new plan not saved yet, which the user can still swap meals in
@@ -37,8 +41,8 @@ class PlanJob:
 
 
 class PlanState:
-    def __init__(self, service, pantry_manager, meal_swapper):
-        self.lock = threading.RLock()     # one request at a time touches the plans
+    def __init__(self, service, pantry_manager, meal_swapper, lock=None):
+        self.lock = lock or threading.RLock()   # one request at a time touches the plans
         self._service = service
         self._pantry = pantry_manager
         self._swapper = meal_swapper
@@ -86,7 +90,9 @@ class PlanState:
                 self.draft = HeldPlan(plan)
                 job.status, job.message = "done", "Your meal plan is ready."
 
-        (run or self._run_in_thread)(work)
+        # the AI runs in another thread: it must still act for this household
+        acting = contextvars.copy_context()
+        (run or self._run_in_thread)(lambda: acting.run(work))
         return job
 
     @staticmethod
@@ -167,3 +173,29 @@ class PlanState:
             if held.plan_id is not None:
                 self._service.finish_plan(held.plan_id)
             self.current = None
+
+
+# each household's PlanState, made the first time it's needed. Used like one PlanState:
+# it passes everything on to the acting household's (Accounts/session.py). They share
+# one lock, because the stores keep lists in memory
+class HouseholdPlans:
+    def __init__(self, service, pantry_manager, meal_swapper):
+        self.lock = threading.RLock()
+        self._parts = (service, pantry_manager, meal_swapper)
+        self._states = {}
+
+    def mine(self) -> PlanState:
+        household = session.household_id()
+        with self.lock:
+            if household not in self._states:
+                self._states[household] = PlanState(*self._parts, lock=self.lock)
+            return self._states[household]
+
+    def __getattr__(self, name):
+        return getattr(self.mine(), name)
+
+    def __setattr__(self, name, value):
+        if name in ("lock", "_parts", "_states"):
+            object.__setattr__(self, name, value)
+        else:
+            setattr(self.mine(), name, value)
