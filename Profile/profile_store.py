@@ -4,7 +4,8 @@ from contextlib import closing
 from datetime import datetime
 
 from Accounts import session
-from Meals.meal_plan_request import MealPlanRequest
+from Meals.family_meals import combine_diets
+from Profile.cooking_preferences import CookingPreferences
 from Profile.user_profile import UserProfile
 
 # what the household shares in "My Kitchen"; the rest of CookingPreferences (cooking
@@ -171,21 +172,36 @@ class ProfileStore:
                              if r.kind == "allergy" and r not in restrictions]
         return allergies, restrictions
 
-    # the saved profile with the request's diet and allergies applied, plus everyone
-    # else's allergies in the household: a shared plan must be safe for all of them.
-    # Without a saved profile, only the household's allergies are added
+    # the saved profile with the request's diet and allergies applied, plus:
+    #   - everyone else's allergies in the household: a shared plan must be safe for all
+    #   - for the others eating (request.eaters): their diets and dietary restrictions
+    #     too, and the mildest spice tolerance. Cooking skill stays the cook's
+    # Without a saved profile, only the others' parts are added
     def apply_to(self, request):
         profile = self.load()
         request = request if profile is None else profile.apply_to(request)
-        allergies, restrictions = self.household_allergies()
-        allergies = [a for a in allergies if a not in request.allergies]
-        restrictions = [r for r in restrictions if r not in request.custom_restrictions]
-        if not allergies and not restrictions:
-            return request
-        return MealPlanRequest(
-            request.budget, request.number_of_meals, request.ingredients_at_home,
-            request.dietary_requirements, pantry_expiry_dates=request.pantry_expiry_dates,
-            allergies=request.allergies + allergies,
-            custom_restrictions=request.custom_restrictions + restrictions,
-            cooking_preferences=request.cooking_preferences,
-            budget_mode=request.budget_mode, recipe_ratings=request.recipe_ratings)
+        who = session.who()
+        diets = [request.dietary_requirements]
+        restrictions = list(request.custom_restrictions)
+        cooking = request.cooking_preferences
+        spice = cooking.spice_tolerance if cooking is not None else None
+        for eater in request.eaters:
+            if eater == who.user_id or eater not in who.members:
+                continue
+            other = self.load(eater)
+            if other is None:
+                continue
+            diets.append(other.dietary_requirements)
+            restrictions += [r for r in other.custom_restrictions if r not in restrictions]
+            mild = other.cooking.spice_tolerance
+            spice = mild if spice is None else min(spice, mild)
+        allergies, household = self.household_allergies()
+        restrictions += [r for r in household if r not in restrictions]
+        if profile is None and len(diets) == 1 and not allergies                 and restrictions == request.custom_restrictions and spice is None:
+            return request                  # nothing to add
+        if spice is not None and (cooking is None or spice != cooking.spice_tolerance):
+            cooking = (cooking or CookingPreferences()).with_changes(spice_tolerance=spice)
+        return request.copy_with(
+            dietary_requirements=combine_diets(*diets),
+            allergies=request.allergies + [a for a in allergies if a not in request.allergies],
+            custom_restrictions=restrictions, cooking_preferences=cooking)

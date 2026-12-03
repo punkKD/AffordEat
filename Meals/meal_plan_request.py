@@ -1,3 +1,6 @@
+from Meals.family_meals import (FAMILY, MAX_PEOPLE, MEAL_STYLES, SINGLE, clean_dishes,
+                                 style_prompt)
+
 # how the budget is used: "strict" never goes over it; "best_value" spends close to it
 # and may go up to BEST_VALUE_STRETCH over when that clearly gives better meals
 STRICT, BEST_VALUE = "strict", "best_value"
@@ -13,9 +16,21 @@ BEST_VALUE_STRETCH = 0.10
 class MealPlanRequest:
     def __init__(self, budget, number_of_meals, ingredients_at_home, dietary_requirements, *,
                  pantry_expiry_dates=None, allergies=None, custom_restrictions=None,
-                 cooking_preferences=None, budget_mode=STRICT, recipe_ratings=None):
+                 cooking_preferences=None, budget_mode=STRICT, recipe_ratings=None,
+                 people=1, eaters=None, meal_style=SINGLE, family_dishes=None):
         if budget_mode not in BUDGET_MODES:
             raise ValueError(f"Unknown budget mode: {budget_mode}")
+        if isinstance(people, bool) or not isinstance(people, int)                 or not 1 <= people <= MAX_PEOPLE:
+            raise ValueError(f"Cook for between 1 and {MAX_PEOPLE} people.")
+        if meal_style not in MEAL_STYLES:
+            raise ValueError(f"Unknown meal style: {meal_style}")
+        # how many people the meals are cooked for (the recipes' servings)
+        self.__people = people
+        # the household members eating (user ids); None or [] means just the person asking
+        self.__eaters = list(eaters or [])
+        self.__meal_style = meal_style
+        # the shared dishes of a family-style spread, e.g. ["meat", "vegetable", "soup"]
+        self.__family_dishes = clean_dishes(family_dishes) if meal_style == FAMILY else []
         self.__budget_mode = budget_mode
         self.__budget = budget
         self.__number_of_meals = number_of_meals
@@ -87,14 +102,51 @@ class MealPlanRequest:
     def recipe_ratings(self):
         return dict(self.__recipe_ratings)
 
+    @property
+    def people(self):
+        return self.__people
+
+    @property
+    def eaters(self):
+        return list(self.__eaters)
+
+    @property
+    def meal_style(self):
+        return self.__meal_style
+
+    @property
+    def family_dishes(self):
+        return list(self.__family_dishes)
+
+    # what the AI is told about the meal style and how many it's for
+    def meal_style_prompt(self):
+        return style_prompt(self.__meal_style, self.__family_dishes, self.__people)
+
+    # a copy with some parts changed and everything else kept, e.g.
+    # request.copy_with(allergies=[...]). New fields only need adding here
+    def copy_with(self, **changes):
+        fields = {
+            "budget": self.__budget, "number_of_meals": self.__number_of_meals,
+            "ingredients_at_home": self.__ingredients_at_home,
+            "dietary_requirements": self.__dietary_requirements,
+            "pantry_expiry_dates": self.__pantry_expiry_dates,
+            "allergies": self.__allergies, "custom_restrictions": self.__custom_restrictions,
+            "cooking_preferences": self.__cooking_preferences,
+            "budget_mode": self.__budget_mode, "recipe_ratings": self.__recipe_ratings,
+            "people": self.__people, "eaters": self.__eaters,
+            "meal_style": self.__meal_style, "family_dishes": self.__family_dishes,
+        }
+        unknown = set(changes) - set(fields)
+        if unknown:
+            raise TypeError(f"Unknown request fields: {', '.join(sorted(unknown))}")
+        fields.update(changes)
+        return MealPlanRequest(
+            fields.pop("budget"), fields.pop("number_of_meals"),
+            fields.pop("ingredients_at_home"), fields.pop("dietary_requirements"), **fields)
+
     # a copy with the user's recipe ratings
     def with_ratings(self, recipe_ratings):
-        return MealPlanRequest(
-            self.__budget, self.__number_of_meals, self.__ingredients_at_home,
-            self.__dietary_requirements, pantry_expiry_dates=self.__pantry_expiry_dates,
-            allergies=self.__allergies, custom_restrictions=self.__custom_restrictions,
-            cooking_preferences=self.__cooking_preferences, budget_mode=self.__budget_mode,
-            recipe_ratings=recipe_ratings)
+        return self.copy_with(recipe_ratings=recipe_ratings)
 
     # turns the MealPlanRequest into a dictionary so the Data Manager can save it (Trexi).
     # Allergies are not saved with each plan: they live in the user's profile

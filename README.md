@@ -372,7 +372,8 @@ Add people in **Household**, on the phone's home screen or in the desktop sideba
 |---|---|
 | Pantry, My Kitchen (appliances, cookware, abilities), recipes you write (with notes), meal plans and the shopping list, price corrections | Diet and allergies, cooking skill and spice, ratings, favourites |
 
-- **Allergies are safe for everyone.** A household's meal plans avoid every member's allergies, including allergy-type custom restrictions. Diets such as vegetarian stay personal for now.
+- **Allergies are safe for everyone.** A household's meal plans avoid every member's allergies, including allergy-type custom restrictions.
+- **Who's eating** is chosen with each plan. The diets of everyone eating apply, and the mildest spice level wins. Plans can also be a **family-style spread**: rice with shared dishes you choose (a meat, a vegetable and a soup if you choose none).
 - **Leaving** sends you back to your own space, as you left it, with a copy of the recipes you wrote. The pantry and kitchen stay with the household. Joining can bring a copy of your recipes in.
 - **A lost or shared link** can be replaced with **Get a new link**; the old one stops working. **New code** does the same for the invite code.
 - **On the desktop**, "This computer is used by" picks the person. The desktop app shows everyone saved in its own `affordeat.db`.

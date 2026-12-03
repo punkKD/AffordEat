@@ -12,6 +12,8 @@ from pydantic import BaseModel, Field
 
 from Accounts import session
 from Accounts.account_store import FIRST_USER
+from Meals.family_meals import (DEFAULT_DISHES, FAMILY_DISHES, MAX_DISHES, MAX_PEOPLE,
+                                MEAL_STYLES, SINGLE)
 from Meals.meal_plan_request import BUDGET_MODES, STRICT, MealPlanRequest
 from Meals.meal_plan_validator import MealPlanValidator
 from Pantry.ingredient_name_matcher import IngredientNameMatcher
@@ -49,6 +51,10 @@ class PlanBody(BaseModel):
     pantry_items: list[str] = []           # names from My Pantry to cook with
     budget_mode: str = STRICT
     dietary_requirements: list[str] = []   # only used before a profile is saved
+    people: int = Field(1, ge=1, le=MAX_PEOPLE)   # how many the meals are cooked for
+    eaters: list[int] = []                 # household members eating (user ids)
+    meal_style: str = SINGLE               # "single" or "family" (a family-style spread)
+    family_dishes: list[str] = Field([], max_length=MAX_DISHES)
 
 
 class TickBody(BaseModel):
@@ -201,7 +207,9 @@ def create_app(context, *, token: str | None, run_job=None) -> FastAPI:
             if key in chosen and item.expiry_date is not None:
                 expiry[item.name] = min(item.expiry_date, expiry.get(item.name, item.expiry_date))
         return MealPlanRequest(body.budget, body.number_of_meals, ingredients, diet,
-                               pantry_expiry_dates=expiry, budget_mode=body.budget_mode)
+                               pantry_expiry_dates=expiry, budget_mode=body.budget_mode,
+                               people=body.people, eaters=body.eaters,
+                               meal_style=body.meal_style, family_dishes=body.family_dishes)
 
     def held_json(held):
         return None if held is None else plan_json(held.plan, held.bought,
@@ -264,7 +272,16 @@ def create_app(context, *, token: str | None, run_job=None) -> FastAPI:
         return {"profile": profile_json(context.profile_store.load()),
                 "budget_modes": {key: {"label": label, "description": text}
                                  for key, (label, text) in BUDGET_MODES.items()},
-                "diet_options": MealPlanValidator.DIETARY_OPTIONS}
+                "diet_options": MealPlanValidator.DIETARY_OPTIONS,
+                # for "Who's eating?" and the meal style
+                "members": [{"id": member.id, "name": member.name,
+                             "me": member.id == session.user_id()}
+                            for member in accounts.members(session.household_id())],
+                "max_people": MAX_PEOPLE,
+                "meal_styles": {key: {"label": label, "description": text}
+                                for key, (label, text) in MEAL_STYLES.items()},
+                "family_dishes": {key: label for key, (label, _ai) in FAMILY_DISHES.items()},
+                "default_dishes": DEFAULT_DISHES, "max_dishes": MAX_DISHES}
 
     # ---------- meal plans ----------
 

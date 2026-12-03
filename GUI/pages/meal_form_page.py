@@ -3,8 +3,13 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QGridLayout, QLabel,
     QSlider, QPushButton, QLineEdit, QFrame,
-    QScrollArea, QProgressBar, QMessageBox, QCheckBox, QDialog
+    QScrollArea, QProgressBar, QMessageBox, QCheckBox, QDialog, QSpinBox
 )
+
+from GUI.components.flow_layout import FlowLayout
+from GUI.components.recipe_view import clear_layout
+from Meals.family_meals import (DEFAULT_DISHES, FAMILY, FAMILY_DISHES, MAX_DISHES,
+                                MAX_PEOPLE, MEAL_STYLES, SINGLE, describe_dishes)
 
 from GUI.components.loading_panel import LoadingPanel
 from GUI.dialogs.pantry_item_dialog import PantryItemDialog
@@ -265,8 +270,163 @@ class MealFormMixin:
         range_labels.addWidget(QLabel("21 meals"))
         layout.addLayout(range_labels)
 
+        self._build_family_section(layout)
         self._add_navigation(layout, "Continue", self._advance_from_meals, previous_step=0)
-        self._form_steps.addWidget(page)
+        # who's eating and the meal style make this step tall: it scrolls on small windows
+        scroll = QScrollArea()
+        scroll.setObjectName("formStepScroll")
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        scroll.setStyleSheet("QScrollArea#formStepScroll, QScrollArea#formStepScroll > QWidget"
+                             " > QWidget { background: transparent; }")
+        scroll.setWidget(page)
+        self._form_steps.addWidget(scroll)
+
+
+    # ---------- who's eating, and the meal style (Meals/family_meals.py) ----------
+
+    def _build_family_section(self, layout):
+        self.eaters_title = QLabel("Who's eating?")
+        self.eaters_title.setObjectName("groupLabel")
+        layout.addWidget(self.eaters_title)
+        self.eaters_hint = QLabel("Their diets and spice levels count too. Everyone's "
+                                  "allergies always do.")
+        self.eaters_hint.setObjectName("questionDescription")
+        layout.addWidget(self.eaters_hint)
+        self.eater_boxes = {}
+        self._eaters_row = FlowLayout(spacing=10)
+        layout.addLayout(self._eaters_row)
+
+        people_row = QHBoxLayout()
+        people_label = QLabel("Cooking for")
+        people_label.setObjectName("groupLabel")
+        people_row.addWidget(people_label)
+        self.people_input = QSpinBox()
+        self.people_input.setRange(1, MAX_PEOPLE)
+        self.people_input.setSuffix(" people")
+        self.people_input.setMinimumHeight(36)
+        self.people_input.valueChanged.connect(
+            lambda value: self.people_input.setSuffix(" person" if value == 1 else " people"))
+        people_row.addWidget(self.people_input)
+        people_row.addStretch()
+        layout.addLayout(people_row)
+
+        style_title = QLabel("Meal style")
+        style_title.setObjectName("groupLabel")
+        layout.addWidget(style_title)
+        styles = QHBoxLayout()
+        styles.setSpacing(10)
+        self.meal_style_buttons = {}
+        for style, (label, _description) in MEAL_STYLES.items():
+            button = QPushButton(label)
+            button.setObjectName("choiceChip")
+            button.setCheckable(True)
+            button.setCursor(Qt.CursorShape.PointingHandCursor)
+            button.clicked.connect(lambda _checked, s=style: self._set_meal_style(s))
+            self.meal_style_buttons[style] = button
+            styles.addWidget(button)
+        styles.addStretch()
+        layout.addLayout(styles)
+        self.meal_style_description = QLabel()
+        self.meal_style_description.setObjectName("questionDescription")
+        self.meal_style_description.setWordWrap(True)
+        layout.addWidget(self.meal_style_description)
+
+        self.dishes_box = QWidget()
+        dishes_layout = QVBoxLayout(self.dishes_box)
+        dishes_layout.setContentsMargins(0, 0, 0, 0)
+        dishes_title = QLabel(f"Dishes with the rice · up to {MAX_DISHES}")
+        dishes_title.setObjectName("groupLabel")
+        dishes_layout.addWidget(dishes_title)
+        row = FlowLayout(spacing=10)
+        self.dish_buttons = {}
+        for dish, (label, _ai) in FAMILY_DISHES.items():
+            button = QPushButton(label)
+            button.setObjectName("choiceChip")
+            button.setCheckable(True)
+            button.setCursor(Qt.CursorShape.PointingHandCursor)
+            button.clicked.connect(lambda _checked, d=dish: self._toggle_dish(d))
+            self.dish_buttons[dish] = button
+            row.addWidget(button)
+        dishes_layout.addLayout(row)
+        self.dishes_hint = QLabel()
+        self.dishes_hint.setObjectName("questionDescription")
+        dishes_layout.addWidget(self.dishes_hint)
+        layout.addWidget(self.dishes_box)
+        self._set_meal_style(SINGLE)
+        self._refresh_eaters()
+
+    # the household's members, ticked to start with; hidden when it's just you
+    def _refresh_eaters(self):
+        members = self._household_members()
+        ticked = {user_id for user_id, box in self.eater_boxes.items() if box.isChecked()}
+        first = not self.eater_boxes
+        clear_layout(self._eaters_row)
+        self.eater_boxes = {}
+        for user_id, name, me in members:
+            box = QCheckBox(f"{name} (you)" if me else name)
+            box.setChecked(first or me or user_id in ticked
+                           or user_id not in self._known_eaters)
+            box.toggled.connect(lambda checked, b=box: self._eater_toggled(b, checked))
+            self.eater_boxes[user_id] = box
+            self._eaters_row.addWidget(box)
+        self._known_eaters = {user_id for user_id, _name, _me in members}
+        shown = len(members) > 1
+        for widget in (self.eaters_title, self.eaters_hint):
+            widget.setVisible(shown)
+        self._fit_people()
+
+    def _household_members(self):
+        try:
+            return self._members() if self._members else []
+        except Exception:
+            return []
+
+    def _eater_toggled(self, box, checked):
+        if not checked and not any(b.isChecked() for b in self.eater_boxes.values()):
+            box.setChecked(True)           # someone has to eat
+            return
+        self._fit_people()
+        self.people_input.setValue(self.people_input.value() + (1 if checked else -1))
+
+    # at least the people ticked; more for guests
+    def _fit_people(self):
+        ticked = sum(box.isChecked() for box in self.eater_boxes.values()) or 1
+        self.people_input.setMinimum(ticked)
+
+    def _set_meal_style(self, style):
+        style = style if style in MEAL_STYLES else SINGLE
+        for value, button in self.meal_style_buttons.items():
+            button.setChecked(value == style)
+        self.meal_style_description.setText(MEAL_STYLES[style][1])
+        self.dishes_box.setVisible(style == FAMILY)
+        self._show_dishes_hint()
+
+    def _toggle_dish(self, dish):
+        chosen = [d for d, button in self.dish_buttons.items() if button.isChecked()]
+        if len(chosen) > MAX_DISHES:
+            self.dish_buttons[dish].setChecked(False)
+            self._show_validation_error(f"Choose up to {MAX_DISHES} dishes.")
+        self._show_dishes_hint()
+
+    def _show_dishes_hint(self):
+        chosen = [d for d, button in self.dish_buttons.items() if button.isChecked()]
+        self.dishes_hint.setText("" if chosen else
+                                 f"None picked: {describe_dishes(DEFAULT_DISHES)}.")
+
+    # what MealPlanRequest needs: people, eaters, meal_style and family_dishes
+    def _read_family(self):
+        style = next((s for s, button in self.meal_style_buttons.items()
+                      if button.isChecked()), SINGLE)
+        eaters = [user_id for user_id, box in self.eater_boxes.items() if box.isChecked()]
+        return {
+            "people": self.people_input.value(),
+            "eaters": eaters if len(self.eater_boxes) > 1 else [],
+            "meal_style": style,
+            "family_dishes": [d for d, button in self.dish_buttons.items()
+                              if button.isChecked()] if style == FAMILY else [],
+        }
 
 
     def _update_meal_count_label(self, value):

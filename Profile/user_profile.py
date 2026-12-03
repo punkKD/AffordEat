@@ -1,6 +1,5 @@
 import re
 
-from Meals.meal_plan_request import MealPlanRequest
 from Meals.meal_plan_validator import MealPlanValidator
 from Profile import allergen_catalog
 from Profile.cooking_preferences import CookingPreferences
@@ -103,16 +102,10 @@ class UserProfile:
     # the request with this profile's diet, allergies and custom restrictions, keeping
     # everything else. The profile is the source of truth, so it replaces what the request had
     def apply_to(self, request):
-        return MealPlanRequest(
-            request.budget, request.number_of_meals, request.ingredients_at_home,
-            self.dietary_requirements,
-            pantry_expiry_dates=request.pantry_expiry_dates,
-            allergies=self.allergies,
-            custom_restrictions=self.custom_restrictions,
-            cooking_preferences=self.__cooking,
-            budget_mode=request.budget_mode,
-            recipe_ratings=request.recipe_ratings,
-        )
+        return request.copy_with(dietary_requirements=self.dietary_requirements,
+                                 allergies=self.allergies,
+                                 custom_restrictions=self.custom_restrictions,
+                                 cooking_preferences=self.__cooking)
 
     # copies with one part changed and the rest kept
     def with_dietary_requirements(self, dietary_requirements):

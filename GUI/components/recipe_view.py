@@ -8,6 +8,7 @@ from PySide6.QtWidgets import (
 
 from GUI.components.flow_layout import FlowLayout
 from GUI.components.recipe_badges import RecipeBadgeRow, icon_pixmap
+from Meals.family_meals import FAMILY_DISHES
 from Meals import cooking_difficulty, nutrition
 from Meals.servings import MAX_SERVINGS, MIN_SERVINGS, scale_factor, scaled_amount
 from GUI.components.text import title_case
@@ -166,6 +167,8 @@ class RecipeView(QWidget):
         notes = self._notes(meal)
         if notes:
             layout.addWidget(self._notes_card(notes))
+        if meal.is_spread:
+            layout.addWidget(self._spread_card(meal))
 
         layout.addWidget(self._ingredients_card(meal))
         found = nutrition.estimate(meal)
@@ -197,6 +200,25 @@ class RecipeView(QWidget):
         text.setTextFormat(Qt.TextFormat.PlainText)
         text.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         card_layout.addWidget(text)
+        return card
+
+    # a family-style spread: what goes on the table, cooked together
+    def _spread_card(self, meal):
+        card, card_layout = self._section("On the table")
+        rows = ["Plain rice"] + [
+            f"{html.escape(title_case(dish['name']))}"
+            + (f" <span style='color:#6B7280'>· {html.escape(FAMILY_DISHES[dish['kind']][0])}</span>"
+               if dish.get("kind") in FAMILY_DISHES else "")
+            for dish in meal.dishes]
+        text = QLabel("<br>".join(f"• {row}" for row in rows))
+        text.setTextFormat(Qt.TextFormat.RichText)
+        text.setWordWrap(True)
+        card_layout.addWidget(text)
+        hint = QLabel(f"A family-style spread for {meal.servings}. It's cooked together: each "
+                      "step says which dish it's for.")
+        hint.setObjectName("questionDescription")
+        hint.setWordWrap(True)
+        card_layout.addWidget(hint)
         return card
 
     @staticmethod

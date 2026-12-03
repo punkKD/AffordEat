@@ -1,10 +1,12 @@
 import sqlite3
 
+from Accounts import session
 from Data.DataManager import DataManager
 from Logic.logic_manager import LogicManager
 from Meals.grocery_item import GroceryItem
 from Meals.meal import Meal
 from Meals.meal_plan import MealPlan
+from Meals.family_meals import FAMILY
 from Meals.meal_plan_request import MealPlanRequest
 from Profile import allergen_catalog
 
@@ -53,6 +55,9 @@ class MealPlanService:
                 "weekly_grocery_budget_sgd": request.budget,
                 "budget_priority": request.budget_priority_prompt(),
                 "number_of_meals": request.number_of_meals,
+                "people_eating": request.people,
+                "meal_style": request.meal_style_prompt(),
+                **({"family_dishes": request.family_dishes} if request.family_dishes else {}),
                 # the extra meals are spares the user can swap in
                 "meals_to_suggest": request.number_of_meals + SPARE_MEALS,
                 "ingredients_at_home": request.ingredients_at_home,
@@ -104,6 +109,15 @@ class MealPlanService:
         if not recipes:
             raise RuntimeError("You have no recipes yet. Make a meal plan with the AI first: "
                                "its recipes are kept for planning without it.")
+        # a family-style plan uses saved spreads; a one-dish plan uses single dishes
+        family = request.meal_style == FAMILY
+        recipes = [recipe for recipe in recipes if recipe.is_spread == family]
+        if not recipes:
+            raise RuntimeError(
+                "None of your recipes are family-style spreads yet. Make a family-style "
+                "plan with the AI first: its spreads are kept for planning without it."
+                if family else "All your recipes are family-style spreads. Choose "
+                               "Family-style spread, or make a plan with the AI.")
         meals = [recipe.to_dict() for recipe in recipes]
         self.__use_my_prices(meals)
         meal_plan = self.__logic_manager.build_final_meal_plan(meals, request)
@@ -134,7 +148,7 @@ class MealPlanService:
         if self.__recipe_store is None:
             return request, {}
         try:
-            rated = self.__recipe_store.rated()
+            rated = self.__eaters_ratings(request)
         except sqlite3.Error:
             return request, {}
         feedback = {}
@@ -144,6 +158,23 @@ class MealPlanService:
                 feedback[key] = names
         ratings = {name.lower(): rating for name, rating in rated}
         return request.with_ratings(ratings), feedback
+
+    # [(name, rating), ...] newest first for everyone eating: a meal anyone eating
+    # disliked counts as disliked, else one anyone liked counts as liked
+    def __eaters_ratings(self, request):
+        rated = self.__recipe_store.rated()
+        others = [eater for eater in request.eaters if eater != session.user_id()
+                  and eater in session.who().members]
+        if not others:
+            return rated
+        combined = dict(rated)
+        order = [name for name, _rating in rated]
+        for eater in others:
+            for name, rating in self.__recipe_store.rated(eater):
+                if name not in combined:
+                    order.append(name)
+                combined[name] = min(combined.get(name, rating), rating)
+        return [(name, combined[name]) for name in order]
 
     # the user's own prices replace the AI's estimates before the budget is checked
     def __use_my_prices(self, meals):

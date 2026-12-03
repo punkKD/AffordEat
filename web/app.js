@@ -258,6 +258,10 @@ async function showPlan(which) {
   location.hash = "#/plan/new";
 }
 
+// the kinds of dish in a family-style spread, as Meals/family_meals.py names them
+const DISH_KINDS = { meat: "Meat", seafood: "Fish or seafood", vegetable: "Vegetables",
+  soup: "Soup", tofu: "Tofu", egg: "Egg" };
+
 async function showPlanForm() {
   const [profileData, pantry] = await Promise.all([api("/profile"), api("/pantry")]);
   const saved = JSON.parse(localStorage.getItem("planForm") || "{}");
@@ -265,12 +269,19 @@ async function showPlanForm() {
     budget: saved.budget ?? 40, meals: saved.meals ?? 5,
     mode: saved.mode ?? "strict", ingredients: saved.ingredients ?? "",
     diet: new Set(saved.diet ?? []),
+    style: saved.style ?? "single", dishes: new Set(saved.dishes ?? []),
+    // who's eating: everyone in the household to start with
+    eaters: new Set(profileData.members.map((m) => m.id)
+      .filter((id) => !saved.eaters || saved.eaters.includes(id) || profileData.members.find((m) => m.id === id).me)),
+    people: saved.people ?? 1,
     // pantry items that go off within 3 days are ticked to start with
     pantry: new Set(pantry.items.filter((i) => i.days_left !== null && i.days_left <= 3)
       .map((i) => i.name)),
   };
   const noProfile = !profileData.profile;
   const modes = profileData.budget_modes;
+  const members = profileData.members;
+  form.people = Math.max(form.people, form.eaters.size || 1);
   const pantryNames = [...new Set(pantry.items.map((i) => i.name))];
 
   const root = view(`
@@ -292,6 +303,24 @@ async function showPlanForm() {
       </div>
     </section>
     <section class="card">
+      ${members.length > 1 ? `<h3>Who's eating?</h3>
+        <p class="muted small">Their diets and spice levels count too. Everyone's allergies always do.</p>
+        <div class="chips" style="margin-bottom:14px">${members.map((m) =>
+          `<button class="chip" data-action="eater" data-id="${m.id}" aria-pressed="${form.eaters.has(m.id)}">${esc(m.name)}${m.me ? " (you)" : ""}</button>`).join("")}</div>` : ""}
+      <div class="field"><span style="font-weight:600;display:block;margin-bottom:6px">Cooking for</span>
+        <div class="stepper"><button data-action="people" data-d="-1" aria-label="Fewer people">−</button>
+        <output id="people">${form.people}</output>
+        <button data-action="people" data-d="1" aria-label="More people">+</button></div>
+        <p class="muted small" id="peopleText" style="margin-top:6px"></p>
+      </div>
+      <div class="field" style="margin:0"><span style="font-weight:600;display:block;margin-bottom:6px">Meal style</span>
+        <div class="chips" id="styles">${Object.entries(profileData.meal_styles).map(([key, m]) =>
+          `<button class="chip" data-action="style" data-style="${key}" aria-pressed="${key === form.style}">${esc(m.label)}</button>`).join("")}</div>
+        <p class="muted small" id="styleText" style="margin-top:6px"></p>
+        <div id="dishBox"></div>
+      </div>
+    </section>
+    <section class="card">
       ${pantryNames.length ? `<h3>Cook with my pantry</h3>
         <p class="muted small">Ticked items are used first.</p>
         <div class="chips" style="margin-bottom:14px">${pantryNames.map((name) =>
@@ -308,6 +337,24 @@ async function showPlanForm() {
   `);
   const showMode = () => { $("#modeText").textContent = modes[form.mode].description; };
   showMode();
+  const showPeople = () => {
+    $("#people").textContent = form.people;
+    const guests = form.people - (members.length > 1 ? form.eaters.size : 1);
+    $("#peopleText").textContent = (form.people === 1 ? "1 person" : `${form.people} people`)
+      + (members.length > 1 && guests > 0 ? `, including ${guests} guest${guests > 1 ? "s" : ""}` : "")
+      + ". Recipes and the shopping list are for all of them.";
+  };
+  // the shared dishes of a family-style spread; none picked means meat, vegetables and soup
+  const showStyle = () => {
+    $("#styleText").textContent = profileData.meal_styles[form.style].description;
+    $("#dishBox").innerHTML = form.style !== "family" ? "" : `
+      <p class="small" style="margin:10px 0 6px"><b>Dishes with the rice</b> · up to ${profileData.max_dishes}</p>
+      <div class="chips">${Object.entries(profileData.family_dishes).map(([key, label]) =>
+        `<button class="chip" data-action="dish" data-key="${key}" aria-pressed="${form.dishes.has(key)}">${esc(label)}</button>`).join("")}</div>
+      <p class="muted small" style="margin-top:6px">${form.dishes.size ? "" : `None picked: ${profileData.default_dishes.map((d) => profileData.family_dishes[d].toLowerCase()).join(", ")}.`}</p>`;
+  };
+  showPeople();
+  showStyle();
 
   const read = () => {
     const body = {
@@ -317,10 +364,15 @@ async function showPlanForm() {
       ingredients: $("#ingredients").value.split(",").map((s) => s.trim()).filter(Boolean),
       pantry_items: [...form.pantry],
       dietary_requirements: [...form.diet],
+      people: form.people,
+      eaters: members.length > 1 ? [...form.eaters] : [],
+      meal_style: form.style,
+      family_dishes: form.style === "family" ? [...form.dishes] : [],
     };
     localStorage.setItem("planForm", JSON.stringify({
       budget: body.budget, meals: form.meals, mode: form.mode,
       ingredients: $("#ingredients").value, diet: [...form.diet],
+      people: form.people, style: form.style, dishes: [...form.dishes], eaters: [...form.eaters],
     }));
     return body;
   };
@@ -342,6 +394,35 @@ async function showPlanForm() {
     },
     pantry: (button) => toggle(button, form.pantry, button.dataset.name),
     diet: (button) => toggle(button, form.diet, button.dataset.key),
+    eater: (button) => {
+      const id = Number(button.dataset.id);
+      if (form.eaters.has(id) && form.eaters.size === 1) { toast("Someone has to eat!", true); return; }
+      const before = form.eaters.size;
+      toggle(button, form.eaters, id);
+      // the count follows the people ticked; extra guests stay
+      form.people = Math.max(form.eaters.size, form.people + form.eaters.size - before);
+      showPeople();
+    },
+    people: (button) => {
+      const least = members.length > 1 ? form.eaters.size : 1;
+      form.people = Math.min(profileData.max_people, Math.max(least, form.people + Number(button.dataset.d)));
+      showPeople();
+    },
+    style: (button) => {
+      form.style = button.dataset.style;
+      root.querySelectorAll("#styles .chip").forEach((chip) =>
+        chip.setAttribute("aria-pressed", chip.dataset.style === form.style));
+      showStyle();
+    },
+    dish: (button) => {
+      const key = button.dataset.key;
+      if (!form.dishes.has(key) && form.dishes.size >= profileData.max_dishes) {
+        toast(`Up to ${profileData.max_dishes} dishes`, true);
+        return;
+      }
+      toggle(button, form.dishes, key);
+      showStyle();
+    },
     ai: (button) => busy(button, async () => {
       $("#formError").textContent = "";
       try {
@@ -408,6 +489,8 @@ function showPlanDetail(plan, hasOther = false) {
     <article class="card meal-card">
       <h3>${esc(titleCase(meal.name))}</h3>
       <div class="badges">
+        ${(meal.dishes || []).length ? `<span class="tag brand">👪 Spread · ${meal.dishes.length} dishes + rice</span>` : ""}
+        ${meal.servings > 1 ? `<span class="tag plain">For ${meal.servings}</span>` : ""}
         ${meal.total_minutes ? `<span class="tag plain">⏱ ${meal.total_minutes} min</span>` : ""}
         ${meal.nutrition ? `<span class="tag plain">🔥 ${esc(meal.nutrition.label)}</span>` : ""}
         ${meal.difficulty_label ? `<span class="tag plain">${esc(meal.difficulty_label)}</span>` : ""}
@@ -657,6 +740,7 @@ async function showRecipe(name) {
       </div>
       <div class="badges">
         ${recipe.own ? `<span class="tag brand">Mine</span>` : ""}
+        ${(recipe.dishes || []).length ? `<span class="tag brand">👪 Family spread</span>` : ""}
         ${recipe.total_minutes ? `<span class="tag plain">⏱ ${recipe.total_minutes} min</span>` : ""}
         ${recipe.difficulty_label ? `<span class="tag plain">${esc(recipe.difficulty_label)}</span>` : ""}
         <span class="tag ${recipe.spice_level ? "amber" : "plain"}">${SPICE[recipe.spice_level || 0]}</span>
@@ -668,6 +752,10 @@ async function showRecipe(name) {
         <a href="${/kitchen/i.test(w) ? "#/kitchen" : "#/diet"}">${/kitchen/i.test(w) ? "Open My Kitchen" : "Open Diet &amp; Allergies"}</a></p>`).join("")}
       ${recipe.advance_prep_minutes ? `<p class="warning">Prep ahead: ${esc(recipe.advance_prep_note || `${recipe.advance_prep_minutes} min before cooking`)}</p>` : ""}
       ${recipe.notes ? `<section class="card"><h2>Your notes</h2><p class="notes">${esc(recipe.notes)}</p></section>` : ""}
+      ${(recipe.dishes || []).length ? `<section class="card"><h2>On the table</h2>
+        <ul class="ingredient-list"><li><span>Plain rice</span></li>${recipe.dishes.map((d) => `<li><span>${esc(titleCase(d.name))}</span>
+          <span class="muted small">${esc(DISH_KINDS[d.kind] || "")}</span></li>`).join("")}</ul>
+        <p class="muted small">Cooked together: each step says which dish it's for.</p></section>` : ""}
       <section class="card">
         <div class="row between"><h2 style="margin:0">Ingredients</h2>
           <div class="stepper"><button data-action="serv" data-d="-1" aria-label="Fewer servings">−</button>

@@ -17,6 +17,7 @@ from GUI.pages.profile_page import ProfilePage
 from GUI.pages.scan_item_page import ScanItemPage
 from GUI.pages.welcome_page import STEPS as SETUP_STEPS, WelcomePage
 from Profile.first_run import finish_setup, steps_with_data
+from Accounts import session
 from app_context import build_app_context, use_desktop_person
 from Meals.servings import format_amount
 from GUI.components.text import title_case
@@ -130,6 +131,8 @@ class MainWindow(QMainWindow):
             profile_store=self.__profile_store,
             recipe_store=context.recipe_store,
             price_store=context.price_store,
+            members=lambda: [(m.id, m.name, m.id == session.user_id())
+                             for m in context.account_store.members(session.household_id())],
         )
         self.__pantry_page = PantryPage(self.pantry_manager)
         self.__scan_item_page = ScanItemPage(

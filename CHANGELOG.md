@@ -8,20 +8,26 @@ AffordEat began as a team project at the Singapore Institute of Technology (see 
 
 Planned, in the order they'll be built. Earlier items cost nothing to run, protect data or build on what's already there.
 
-1. **Family meals.** Choose who's eating a plan. Servings follow the number of eaters, spice suits the lowest tolerance and diets cover everyone eating. An optional family-style spread swaps single dishes for rice with shared dishes you pick, such as meat, vegetables, soup, tofu or eggs. If you don't pick any, it's a meat, a vegetable and a soup. Still 1 AI call per plan.
-2. **Daily backups on the NAS**, now that a whole household's data is in one place.
-3. **Nutrition for a whole plan.** Nutrition is shown per recipe only, not added up for the week. Worked out locally, no AI.
-4. **A tidier shopping list.** Sorted by supermarket section, and shareable as text, e.g. to a family chat.
-5. **Barcode scanning** of groceries, using the free Open Food Facts database instead of an AI photo scan.
-6. **What you actually spent**, compared with each plan's estimate.
-7. **Receipt scanning.** 1 AI call per receipt fills in real prices, what you spent and the pantry at once.
-8. **Shared prices.** Combine many people's price reports into one reliable figure: the middle of at least 3 people's reports from the last 60 days, ignoring outliers, with promotions kept apart.
-9. **A shared online catalogue** of ingredients, prices, appliances and recipes, so the app relies on the AI less over time. Last, because it needs a paid server and care with privacy.
-10. **Scanning an appliance's label** to find the exact model from a photo.
+1. **Daily backups on the NAS**, now that a whole household's data is in one place.
+2. **Nutrition for a whole plan.** Nutrition is shown per recipe only, not added up for the week. Worked out locally, no AI.
+3. **A tidier shopping list.** Sorted by supermarket section, and shareable as text, e.g. to a family chat.
+4. **Barcode scanning** of groceries, using the free Open Food Facts database instead of an AI photo scan.
+5. **What you actually spent**, compared with each plan's estimate.
+6. **Receipt scanning.** 1 AI call per receipt fills in real prices, what you spent and the pantry at once.
+7. **Shared prices.** Combine many people's price reports into one reliable figure: the middle of at least 3 people's reports from the last 60 days, ignoring outliers, with promotions kept apart.
+8. **A shared online catalogue** of ingredients, prices, appliances and recipes, so the app relies on the AI less over time. Last, because it needs a paid server and care with privacy.
+9. **Scanning an appliance's label** to find the exact model from a photo.
 
 Not possible: reading **TikTok and Instagram links** directly. Paste the caption or use screenshots instead.
 
 ## 2026-12-03
+
+### Family Meals
+
+- **Who's eating?** Tick the people in your household eating this plan, and add guests with "Cooking for". Recipes and the shopping list are for everyone eating.
+- Everyone eating counts: all their diets apply (the strictest main diet, e.g. vegan over vegetarian), the mildest spice wins and the cook's skill is used. A meal anyone eating disliked is avoided. Everyone's allergies in the household always count.
+- **Family-style spread.** Rice with shared dishes you choose: meat, fish or seafood, vegetables, soup, tofu or egg (up to 4). Pick none for a meat, a vegetable and a soup. The steps cook everything together, each saying which dish it's for. Still 1 AI call per plan.
+- Spreads are kept like any recipe, so a family-style plan can be made from My Recipes without the AI.
 
 ### People and Households
 

@@ -38,8 +38,12 @@ class MealPlannerPage(PlanningModeMixin, MealFormMixin, MealResultsMixin, QWidge
         profile_store=None,
         recipe_store=None,
         price_store=None,
+        members=None,
     ):
         super().__init__()
+        # [(user id, name, is me)] for "Who's eating?"; None when there's no household
+        self._members = members
+        self._known_eaters = set()
         self._meal_plan_service = meal_plan_service
         self._pantry_manager = pantry_manager
         self._data_manager = data_manager
@@ -123,7 +127,8 @@ class MealPlannerPage(PlanningModeMixin, MealFormMixin, MealResultsMixin, QWidge
                 return
 
         request = MealPlanRequest(budget, meals, ingredients, dietary_requirements,
-                                  budget_mode=self._read_budget_mode())
+                                  budget_mode=self._read_budget_mode(),
+                                  **self._read_family())
         if self._confirm_one_sentence_request:
             answer = AppMessageBox.question(
                 self,
@@ -192,6 +197,11 @@ class MealPlannerPage(PlanningModeMixin, MealFormMixin, MealResultsMixin, QWidge
     def _saved_allergies_text(self):
         profile = self._saved_profile()
         return profile.describe_allergies() if profile is not None else "No allergies"
+
+    # a person may have joined the household since the page was built
+    def showEvent(self, event):
+        self._refresh_eaters()
+        super().showEvent(event)
 
     def _remember_dietary_requirements(self, dietary_requirements):
         if self._profile_store is None:

@@ -7,7 +7,6 @@ from datetime import datetime
 from Accounts import session
 from Accounts.session import rename_user_column
 from Kitchen.appliance import Appliance
-from Meals.meal_plan_request import MealPlanRequest
 from Profile.cooking_preferences import CookingPreferences
 
 DEFAULT_HOUSEHOLD = 1   # before households, everything was household 1's
@@ -259,9 +258,4 @@ class ApplianceStore:
             for appliance in appliances:
                 covered |= appliance.categories()
         cooking = cooking.with_kitchen(covered, [a.describe() for a in appliances])
-        return MealPlanRequest(
-            request.budget, request.number_of_meals, request.ingredients_at_home,
-            request.dietary_requirements, pantry_expiry_dates=request.pantry_expiry_dates,
-            allergies=request.allergies, custom_restrictions=request.custom_restrictions,
-            cooking_preferences=cooking, budget_mode=request.budget_mode,
-            recipe_ratings=request.recipe_ratings)
+        return request.copy_with(cooking_preferences=cooking)

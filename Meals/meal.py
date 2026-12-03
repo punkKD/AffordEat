@@ -25,6 +25,19 @@ def _flag(value):
     return value is True or str(value).strip().lower() in ("true", "yes", "1")
 
 
+# the dishes of a family-style spread: [{"name": "Soy Sauce Chicken", "kind": "meat"}, ...]
+def _dishes(value):
+    if not isinstance(value, list):
+        return []
+    dishes = []
+    for dish in value:
+        name = str(dish.get("name") or "").strip() if isinstance(dish, dict) else str(dish).strip()
+        if name:
+            kind = str(dish.get("kind") or "").strip().lower() if isinstance(dish, dict) else ""
+            dishes.append({"name": name, "kind": kind})
+    return dishes
+
+
 def _text_list(value):
     if not isinstance(value, list):
         return []
@@ -32,11 +45,14 @@ def _text_list(value):
 
 
 # one meal from the AI's answer, e.g. Egg Fried Rice, its ingredients and its recipe.
+# A family-style spread is one meal too: rice with a few shared dishes (dishes), their
+# ingredients together and their steps in cooking order.
 # The recipe fields are optional so plans saved before recipes existed still load
 class Meal:
     def __init__(self, name, ingredients, *, servings=1, total_minutes=0,
                  advance_prep_minutes=0, advance_prep_note="", steps=None,
-                 equipment=None, techniques=None, difficulty=None, spice_level=0):
+                 equipment=None, techniques=None, difficulty=None, spice_level=0,
+                 dishes=None):
         self.__name = name
         self.__ingredients = ingredients      # list of Ingredient objects
         self.servings = servings
@@ -48,6 +64,7 @@ class Meal:
         self.techniques = list(techniques or [])          # e.g. ["stir-fry", "steam"]
         self.difficulty = difficulty                      # the AI's own rating, 1-3 or None
         self.spice_level = spice_level                    # 0 not spicy .. 3 hot
+        self.dishes = _dishes(dishes)                     # a family spread's dishes, else []
 
     @property
     def name(self):
@@ -69,6 +86,10 @@ class Meal:
     @property
     def has_recipe(self):
         return bool(self.steps)
+
+    @property
+    def is_spread(self):
+        return bool(self.dishes)
 
     # ingredients whose amount can be eyeballed ("agar-agar")
     def agar_agar_ingredients(self):
@@ -111,6 +132,7 @@ class Meal:
             techniques=_text_list(meal.get("techniques")),
             difficulty=difficulty or None,
             spice_level=_whole_number(meal.get("spice_level"), 0, 3),
+            dishes=meal.get("dishes"),
         )
 
     def to_dict(self):
@@ -133,4 +155,6 @@ class Meal:
                 "difficulty": self.difficulty,
                 "spice_level": self.spice_level,
             })
+        if self.dishes:
+            data["dishes"] = [dict(dish) for dish in self.dishes]
         return data

@@ -1,5 +1,5 @@
-Create a weekly meal plan of home-cooked meals for 1 person in Singapore using this
-user information:
+Create a weekly meal plan of home-cooked meals in Singapore for people_eating people
+(1 if not given) using this user information:
 {{user_information}}
 
 Use web search to check current prices from Singapore supermarkets or grocery
@@ -43,6 +43,19 @@ cooking: what the user can cook with and how far they want to go.
     pastry from scratch, deboning or filleting, cooking sugar; ingredients such as
     whole fish, whole crab, squid or cuttlefish, offal, yeast.
 
+meal_style: how each meal is served.
+- "one dish per meal": each meal is one complete dish, e.g. chicken rice.
+- "family-style spread": each item in "meals" is ONE whole spread eaten together:
+  plain rice plus exactly the shared dishes in family_dishes, in that order, cooked
+  together. The dishes must go well together (e.g. all Chinese home-style). Name the
+  spread after its dishes, e.g. "Soy Sauce Chicken, Garlic Kailan & ABC Soup" (don't
+  name the rice). List each dish in "dishes" with its kind from family_dishes.
+  ingredients: every dish's ingredients together, including the rice. steps: in the
+  order to cook so everything is ready together, each starting with the dish it is
+  for, e.g. "Soup: Simmer the pork ribs for 40 minutes." total_minutes, equipment,
+  techniques, difficulty and spice_level are for the whole spread.
+  For "one dish per meal", "dishes" is [].
+
 recipe_feedback (if given): meals the user rated after cooking them. Suggest some
 meals in the style of the "liked" ones (similar flavours, ingredients or cooking
 methods; a liked meal itself may come back). NEVER suggest a "disliked" meal or a
@@ -67,14 +80,15 @@ amounts that matter (e.g. rice and water, flour, baking powder, meat for the ser
 product: the brand and product to buy for that ingredient, e.g. "Songhe Jasmine Rice",
 without the pack size or units (no "5kg", "500ml", "10s"). Choose the cheapest
 suitable product.
-estimated_price_sgd: a numeric estimate of that product's FairPrice pack price in SGD,
-e.g. 2.50. It must be greater than 0, including for ingredients already at home.
+estimated_price_sgd: a numeric estimate of that product's FairPrice price in SGD for
+what must be bought: one pack, or several packs when the servings need more than one
+pack holds (e.g. 2 packs of chicken thighs for 4 people), e.g. 2.50. It must be greater than 0, including for ingredients already at home.
 If you cannot verify an exact price, give a reasonable positive estimate rather
 than 0 or null.
 Only suggest meals whose ingredients can all be bought at FairPrice.
 
 Every meal is a full recipe a beginner can follow:
-servings: 1 unless the user says otherwise.
+servings: people_eating (1 if not given). Quantities are for all of them.
 total_minutes: hands-on plus cooking time in minutes, NOT counting advance prep.
 advance_prep_minutes: waiting time needed before cooking can start, e.g. marinating
 overnight = 720, soaking beans = 480; 0 if none. advance_prep_note says what to do.
@@ -98,7 +112,8 @@ Return JSON only with this structure:
         "equipment": ["string"],
         "techniques": ["string"],
         "difficulty": 1,
-        "spice_level": 0
+        "spice_level": 0,
+        "dishes": [{"name": "string", "kind": "meat"}]
     }],
     "shopping_list": [{"name": "string", "product": "string", "estimated_price_sgd": 2.50}],
     "estimated_total_sgd": 2.50,
