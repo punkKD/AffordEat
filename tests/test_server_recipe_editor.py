@@ -89,10 +89,33 @@ class PhoneRecipeEditorTests(ServerTestCase):
         editor = self.client.get("/api/recipe-editor",
                                  params={"name": "Egg Rice (my version)"}).json()
         self.assertEqual(editor["mode"], "own")
-        self.client.post("/api/recipes/own", json=typed(editor, name="Mum's Egg Rice"))
+        self.client.post("/api/recipes/own", json=typed(editor, name="Mum's Egg Rice",
+                                                        notes="Less salt next time"))
         self.assertEqual(self.client.get("/api/recipes/Egg Rice (my version)").status_code, 404)
+        self.assertEqual(self.client.get("/api/recipes/Mum's Egg Rice").json()["notes"],
+                         "Less salt next time")
+        again = self.client.get("/api/recipe-editor", params={"name": "Mum's Egg Rice"}).json()
+        self.assertEqual(again["recipe"]["notes"], "Less salt next time")
+        self.assertEqual(self.client.get("/api/recipe-editor",
+                                         params={"name": "Egg Rice"}).json()["recipe"]["notes"], "")
+
+        # deleting moves it to Archived; restore or delete it for good from there
         self.assertEqual(self.client.delete("/api/recipes/Mum's Egg Rice/own").status_code, 204)
         self.assertEqual(self.client.delete("/api/recipes/Egg Rice/own").status_code, 404)
+        self.assertEqual(self.client.get("/api/recipes/Mum's Egg Rice").status_code, 404)
+        self.assertEqual(self.client.get("/api/recipes").json()["archived_count"], 1)
+        archived = self.client.get("/api/archived-recipes").json()["recipes"]
+        self.assertEqual([r["name"] for r in archived], ["Mum's Egg Rice"])
+        self.assertEqual(self.client.post(
+            "/api/archived-recipes/Mum's Egg Rice/restore").status_code, 204)
+        self.assertEqual(self.client.get("/api/recipes/Mum's Egg Rice").json()["notes"],
+                         "Less salt next time")
+        self.assertEqual(self.client.delete("/api/archived-recipes/Mum's Egg Rice").status_code,
+                         404)                                    # not archived now
+        self.client.delete("/api/recipes/Mum's Egg Rice/own")
+        self.assertEqual(self.client.delete("/api/archived-recipes/Mum's Egg Rice").status_code,
+                         204)
+        self.assertEqual(self.client.get("/api/archived-recipes").json()["recipes"], [])
 
     def test_it_warns_when_plans_would_skip_it(self):
         self.client.put("/api/kitchen/cooking", json={"appliances": ["oven"]})

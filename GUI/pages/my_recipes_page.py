@@ -1,4 +1,5 @@
 import sqlite3
+from datetime import datetime
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
@@ -53,6 +54,8 @@ class MyRecipesPage(QWidget):
         self._others = []
         self._own = set()
         self._show_all = False          # the All recipes tab
+        self._show_archived = False     # the Archived tab (deleted own recipes)
+        self._archived = []             # [(meal, archived_at), ...]
 
         self._stack = QStackedWidget()
         outer = QVBoxLayout(self)
@@ -96,6 +99,14 @@ class MyRecipesPage(QWidget):
             button.setCursor(Qt.CursorShape.PointingHandCursor)
             button.clicked.connect(lambda _checked, value=show_all: self._set_tab(value))
             tabs.addWidget(button)
+        self.archived_tab = QPushButton()
+        self.archived_tab.setObjectName("choiceChip")
+        self.archived_tab.setCheckable(True)
+        self.archived_tab.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.archived_tab.setToolTip("Recipes of yours you deleted: restore them, or delete "
+                                     "them for good")
+        self.archived_tab.clicked.connect(lambda _checked: self._set_tab(None))
+        tabs.addWidget(self.archived_tab)
         tabs.addStretch()
         layout.addLayout(tabs)
 
@@ -178,9 +189,13 @@ class MyRecipesPage(QWidget):
                             if recipe.name.lower() not in names]
             self._own = self._store.own_names()
             self._ratings = self._store.ratings()
+            self._archived = self._store.archived()
         except sqlite3.Error:
             self._favourites, self._others, self._own = [], [], set()
             self._ratings = {}
+            self._archived = []
+        if not self._archived:
+            self._show_archived = False
         self._facts = self._work_out_facts(self._favourites + self._others)
         self._fits = {}
         if not keep_page:
@@ -269,8 +284,10 @@ class MyRecipesPage(QWidget):
         empty = {"name": "", "cost": 0, "minutes": 0, "pantry": 0}
         return sorted(recipes, key=lambda r: key(self._facts.get(r.name.lower(), empty)))
 
+    # show_all: True for All recipes, False for Favourites & mine, None for Archived
     def _set_tab(self, show_all):
-        self._show_all = show_all
+        self._show_archived = show_all is None
+        self._show_all = bool(show_all)
         self._render()
 
     # favourites first, then the user's own recipes that aren't favourites
@@ -288,13 +305,25 @@ class MyRecipesPage(QWidget):
         total = len(everything)
         self.mine_tab.setText(f"♥  Favourites && mine ({len(mine)})")
         self.all_tab.setText(f"All recipes ({total})")
-        self.mine_tab.setChecked(not self._show_all)
-        self.all_tab.setChecked(self._show_all)
+        self.mine_tab.setChecked(not self._show_all and not self._show_archived)
+        self.all_tab.setChecked(self._show_all and not self._show_archived)
+        self.archived_tab.setText(f"Archived ({len(self._archived)})")
+        self.archived_tab.setVisible(bool(self._archived))
+        self.archived_tab.setChecked(self._show_archived)
         self.count_label.setText(
             f"{total} recipe{'s' if total != 1 else ''} in all. Plan from them any time, "
             "even without the AI.")
         self.plan_button.setEnabled(bool(total))
 
+        for widget in (self.difficulty_filter, self.time_filter, self.spice_filter,
+                       self.sort_menu, self.prep_chip):
+            widget.setVisible(not self._show_archived)
+        self.fits_chip.setVisible(not self._show_archived and self._check is not None)
+        self.pantry_chip.setVisible(not self._show_archived and self._pantry is not None)
+        if self._show_archived:
+            self.clear_filters_button.hide()
+            self._render_archived(query)
+            return
         recipes = everything if self._show_all else mine
         shown = [recipe for recipe in recipes
                  if self._matches(recipe, query) and self._passes(recipe)]
@@ -319,6 +348,70 @@ class MyRecipesPage(QWidget):
             self._list.addWidget(self._recipe_card(recipe,
                                                    recipe.name.lower() in favourites))
         self._list.addStretch()
+
+    # deleted own recipes: Restore or Delete forever (filters don't apply here)
+    def _render_archived(self, query):
+        self.filter_status.setText("")
+        self._list.addWidget(self._empty(
+            "Recipes you deleted wait here. Plans don't use them. Restore one to bring it "
+            "back with its notes and rating."))
+        for meal, archived_at in self._archived:
+            if self._matches(meal, query):
+                self._list.addWidget(self._archived_card(meal, archived_at))
+        self._list.addStretch()
+
+    def _archived_card(self, recipe, archived_at):
+        card = QFrame()
+        card.setObjectName("dashboardCard")
+        layout = QVBoxLayout(card)
+        layout.setContentsMargins(20, 16, 20, 16)
+        layout.setSpacing(8)
+        name = QLabel(title_case(recipe.name))
+        name.setObjectName("mealTitle")
+        name.setWordWrap(True)
+        layout.addWidget(name)
+        when = archived_at[:10]
+        try:
+            when = datetime.fromisoformat(archived_at).strftime("%d %b %Y").lstrip("0")
+        except ValueError:
+            pass
+        info = QLabel(f"Deleted {when}  ·  "
+                      + ", ".join(title_case(n) for n in recipe.ingredient_names()))
+        info.setObjectName("mealIngredientPreview")
+        info.setWordWrap(True)
+        layout.addWidget(info)
+        actions = QHBoxLayout()
+        actions.addStretch()
+        forever = QPushButton("Delete forever")
+        forever.setObjectName("removeButton")
+        forever.clicked.connect(lambda _checked=False, r=recipe: self._delete_forever(r))
+        actions.addWidget(forever)
+        restore = QPushButton("Restore")
+        restore.setObjectName("greenButton")
+        restore.clicked.connect(lambda _checked=False, r=recipe: self._restore(r))
+        actions.addWidget(restore)
+        layout.addLayout(actions)
+        return card
+
+    def _restore(self, recipe):
+        try:
+            self._store.restore(recipe.name)
+        except sqlite3.Error:
+            pass
+        self.refresh()
+
+    def _delete_forever(self, recipe):
+        answer = QMessageBox.question(
+            self, "Delete forever",
+            f"Delete “{title_case(recipe.name)}” for good? This can't be undone. Meal plans "
+            "that used it keep their copy.")
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        try:
+            self._store.delete_forever(recipe.name)
+        except sqlite3.Error:
+            pass
+        self.refresh()
 
     @staticmethod
     def _matches(recipe, query):
@@ -436,15 +529,16 @@ class MyRecipesPage(QWidget):
         else:
             self.open_recipe(recipe)
 
+    # moves it to Archived, where it can be restored or deleted for good
     def _delete_own(self, recipe):
         answer = QMessageBox.question(
             self, "Delete recipe",
-            f"Delete “{title_case(recipe.name)}” for good? Meal plans that used it keep "
-            "their copy.")
+            f"Delete “{title_case(recipe.name)}”? It moves to Archived, so you can restore "
+            "it any time.")
         if answer != QMessageBox.StandardButton.Yes:
             return
         try:
-            self._store.delete_own(recipe.name)
+            self._store.archive_own(recipe.name)
         except sqlite3.Error:
             pass
         self.refresh()

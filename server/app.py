@@ -326,7 +326,7 @@ def create_app(context, *, token: str | None, run_job=None) -> FastAPI:
         ratings = recipes.ratings()
         facts = work_out_facts(everything, pantry.get_ingredient_names(),
                                context.price_store)
-        return {"recipes": sorted((
+        return {"archived_count": recipes.archived_count(), "recipes": sorted((
             {"name": recipe.name,
              "favourite": recipe.name.lower() in favourite_names,
              "own": recipe.name.lower() in own,
@@ -345,6 +345,7 @@ def create_app(context, *, token: str | None, run_job=None) -> FastAPI:
                 "favourite": recipes.is_saved(recipe.name),
                 "own": recipes.is_own(recipe.name),
                 "rating": recipes.rating_for(recipe.name),
+                "notes": recipes.notes_for(recipe.name),
                 "preferred_servings": recipes.servings_for(recipe.name),
                 "warnings": service.warnings_for(recipe)}
 

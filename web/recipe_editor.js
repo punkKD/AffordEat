@@ -38,6 +38,7 @@ async function showRecipeEditor(name) {
       row.querySelectorAll("[data-key]").forEach((box) => { item[box.dataset.key] = box.value; });
     });
     root.querySelectorAll("[data-step]").forEach((box) => { ed.steps[Number(box.dataset.step)] = box.value; });
+    ed.notes = $("#rNotes", root).value;
   };
 
   const pills = (list) => list.map((p) =>
@@ -113,6 +114,11 @@ async function showRecipeEditor(name) {
             </div>
           </div>`).join("")}
         <button class="chip add" data-action="addStep">+ Add step</button>
+      </section>
+
+      <section class="card editor">
+        <h2>Notes <span class="muted small">(optional)</span></h2>
+        <textarea id="rNotes" rows="3" maxlength="1000" placeholder="Anything to remember, e.g. less salt next time, Mum adds a dash of sesame oil">${esc(ed.notes || "")}</textarea>
       </section>
 
       <p class="error-text" id="editError" hidden></p>
@@ -212,7 +218,7 @@ async function showRecipeEditor(name) {
           original: data.original, name: ed.name, servings: ed.servings,
           total_minutes: ed.total_minutes, spice_level: ed.spice_level, difficulty: ed.difficulty,
           ingredients: ed.ingredients, steps: ed.steps, ticked: [...ed.ticked],
-          others: ed.others, words: ed.words, save_anyway: saveAnyway,
+          others: ed.others, words: ed.words, notes: ed.notes || "", save_anyway: saveAnyway,
         },
       });
     } catch (problem) {
@@ -245,4 +251,40 @@ async function showRecipeEditor(name) {
 
 function blankIngredient() {
   return { name: "", amount: "", unit: "pcs", product: "", price: "", agar_agar: false };
+}
+
+// #/archived: own recipes the user deleted. Restore one, or delete it for good
+async function showArchived() {
+  const { recipes } = await api("/archived-recipes");
+  const root = view(`
+    <a class="button quiet back" href="#/recipes">‹ My Recipes</a>
+    <h1>Archived</h1>
+    <p class="muted">Recipes you deleted wait here. Plans don't use them. Restore one to bring it back with its notes and rating.</p>
+    ${recipes.length ? recipes.map((r) => `
+      <article class="card">
+        <h3>${esc(titleCase(r.name))}</h3>
+        <p class="muted small" style="margin:0">Deleted ${esc(shortDate(r.archived_at))} · ${esc(r.ingredient_names.map(titleCase).join(", "))}</p>
+        <div class="actions">
+          <button class="button danger" data-action="forever" data-name="${esc(r.name)}">Delete forever</button>
+          <button class="button" data-action="restore" data-name="${esc(r.name)}">Restore</button>
+        </div>
+      </article>`).join("")
+    : `<p class="muted center" style="padding:30px 0">Nothing archived.</p>`}
+  `);
+  const path = (button) => `/archived-recipes/${encodeURIComponent(button.dataset.name)}`;
+  bind(root, {
+    restore: (button) => busy(button, async () => {
+      await api(path(button) + "/restore", { method: "POST" });
+      toast("Restored to My Recipes");
+      showArchived();
+    }),
+    forever: (button) => {
+      if (!confirm(`Delete ${titleCase(button.dataset.name)} for good? This can't be undone.`)) return;
+      busy(button, async () => {
+        await api(path(button), { method: "DELETE" });
+        toast("Deleted for good");
+        showArchived();
+      });
+    },
+  });
 }

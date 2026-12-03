@@ -163,6 +163,9 @@ class RecipeView(QWidget):
 
         if meal.advance_prep_minutes >= 180:
             layout.addWidget(self._prep_banner(meal))
+        notes = self._notes(meal)
+        if notes:
+            layout.addWidget(self._notes_card(notes))
 
         layout.addWidget(self._ingredients_card(meal))
         found = nutrition.estimate(meal)
@@ -177,6 +180,24 @@ class RecipeView(QWidget):
         self._scroll.verticalScrollBar().setValue(0)
 
     # ---------- sections ----------
+
+    def _notes(self, meal):
+        if self._store is None:
+            return ""
+        try:
+            return self._store.notes_for(meal.name)
+        except sqlite3.Error:
+            return ""
+
+    def _notes_card(self, notes):
+        card, card_layout = self._section("Your notes")
+        text = QLabel(notes)
+        text.setObjectName("notesText")
+        text.setWordWrap(True)
+        text.setTextFormat(Qt.TextFormat.PlainText)
+        text.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        card_layout.addWidget(text)
+        return card
 
     @staticmethod
     def _section(title):

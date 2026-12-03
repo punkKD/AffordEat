@@ -62,13 +62,45 @@ class OwnRecipeStoreTests(unittest.TestCase):
         self.assertEqual(self.store.library()[0].spice_level, 1)
         self.assertTrue(self.store.is_own("Chicken Rice"))
 
-    def test_only_my_recipes_can_be_deleted(self):
+    def test_deleting_my_recipe_archives_it(self):
         self.store.record([Meal.from_dict(recipe("Egg Rice"))])
-        self.store.save_own(Meal.from_dict(recipe("Tofu Stew")))
-        self.assertFalse(self.store.delete_own("Egg Rice"))
-        self.assertTrue(self.store.delete_own("Tofu Stew"))
+        self.store.save_own(Meal.from_dict(recipe("Tofu Stew")), notes="  less salt  ")
+        self.store.set_rating("Tofu Stew", 1)
+        self.assertFalse(self.store.archive_own("Egg Rice"))     # only my own
+        self.assertTrue(self.store.archive_own("Tofu Stew"))
         self.assertEqual([r.name for r in self.store.library()], ["Egg Rice"])
-        self.assertEqual(self.store.count(), 0)          # its favourite went with it
+        self.assertEqual((self.store.count(), self.store.list()), (0, []))
+        self.assertFalse(self.store.is_own("Tofu Stew"))
+        self.assertEqual(self.store.ratings(), {})                # plans and the AI skip it
+        self.assertEqual([m.name for m, _when in self.store.archived()], ["Tofu Stew"])
+        with self.assertRaisesRegex(ValueError, "Archived"):
+            self.store.save_own(Meal.from_dict(recipe("Tofu Stew")))
+        # restored: favourite, notes and rating as they were
+        self.assertTrue(self.store.restore("Tofu Stew"))
+        self.assertEqual(self.store.count(), 1)
+        self.assertEqual(self.store.notes_for("Tofu Stew"), "less salt")
+        self.assertEqual(self.store.rating_for("Tofu Stew"), 1)
+        # deleting for good only works from the archive
+        self.assertFalse(self.store.delete_forever("Tofu Stew"))
+        self.store.archive_own("Tofu Stew")
+        self.assertTrue(self.store.delete_forever("Tofu Stew"))
+        self.assertEqual((self.store.archived(), self.store.archived_count()), ([], 0))
+
+    def test_notes_only_on_my_recipes(self):
+        self.store.record([Meal.from_dict(recipe("Egg Rice"))])
+        self.assertEqual(self.store.notes_for("Egg Rice"), "")
+        self.store.save_own(Meal.from_dict(recipe("Egg Rice (my version)")),
+                            based_on="Egg Rice", notes="Mum's way")
+        self.assertEqual(self.store.notes_for("Egg Rice (my version)"), "Mum's way")
+        # an edit without notes keeps them; "" clears them
+        self.store.save_own(Meal.from_dict(recipe("Egg Rice (my version)")),
+                            replacing="Egg Rice (my version)")
+        self.assertEqual(self.store.notes_for("Egg Rice (my version)"), "Mum's way")
+        self.store.save_own(Meal.from_dict(recipe("Egg Rice (my version)")),
+                            replacing="Egg Rice (my version)", notes="")
+        self.assertEqual(self.store.notes_for("Egg Rice (my version)"), "")
+        with self.assertRaises(ValueError):
+            self.store.save_own(Meal.from_dict(recipe("Long")), notes="x" * 1001)
 
 
 class WarningsTests(unittest.TestCase):

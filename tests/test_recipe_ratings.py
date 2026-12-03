@@ -45,7 +45,7 @@ class StoreTests(unittest.TestCase):
         self.store.set_rating("My Curry", 1)
         self.store.save_own(meal("My Best Curry"), replacing="My Curry")
         self.assertEqual(self.store.rating_for("My Best Curry"), 1)
-        self.store.delete_own("My Best Curry")
+        self.store.archive_own("My Best Curry")
         self.assertEqual(self.store.rated(), [])
 
 

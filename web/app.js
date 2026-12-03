@@ -1,7 +1,7 @@
 "use strict";
 // AffordEat on a phone: one page, the screens are drawn from the server's JSON API
 // (server/app.py). The address after # says which screen: #/home, #/plan,
-// #/welcome (first run), #/plan/new, #/plan/current, #/recipes, #/recipe/<name>, #/recipe-edit/<name>, #/pantry
+// #/welcome (first run), #/plan/new, #/plan/current, #/recipes, #/recipe/<name>, #/recipe-edit/<name>, #/archived, #/pantry
 
 const NAV = ["home", "plan", "recipes", "pantry"];
 // the same loading messages as the desktop app (GUI/components/loading_panel.py)
@@ -568,6 +568,7 @@ async function showRecipes() {
         `<option value="${key}" ${key === state.sort ? "selected" : ""}>${label}</option>`).join("")}</select>
     </div>
     <div id="recipeList"></div>
+    ${data.archived_count ? `<p class="center"><a class="button quiet small" href="#/archived">Archived (${data.archived_count})</a></p>` : ""}
   `);
   renderRecipeList();
   $("#search").addEventListener("input", (event) => { state.query = event.target.value; renderRecipeList(); });
@@ -663,6 +664,7 @@ async function showRecipe(name) {
       ${(recipe.warnings || []).map((w) => `<p class="warning">Plans skip it: ${esc(w)}
         <a href="${/kitchen/i.test(w) ? "#/kitchen" : "#/diet"}">${/kitchen/i.test(w) ? "Open My Kitchen" : "Open Diet &amp; Allergies"}</a></p>`).join("")}
       ${recipe.advance_prep_minutes ? `<p class="warning">Prep ahead: ${esc(recipe.advance_prep_note || `${recipe.advance_prep_minutes} min before cooking`)}</p>` : ""}
+      ${recipe.notes ? `<section class="card"><h2>Your notes</h2><p class="notes">${esc(recipe.notes)}</p></section>` : ""}
       <section class="card">
         <div class="row between"><h2 style="margin:0">Ingredients</h2>
           <div class="stepper"><button data-action="serv" data-d="-1" aria-label="Fewer servings">−</button>
@@ -706,10 +708,10 @@ async function showRecipe(name) {
         draw();
       }),
       delete: (button) => {
-        if (!confirm(`Delete ${titleCase(recipe.name)} for good?`)) return;
+        if (!confirm(`Delete ${titleCase(recipe.name)}? It moves to Archived, so you can restore it any time.`)) return;
         busy(button, async () => {
           await api(`/recipes/${encodeURIComponent(recipe.name)}/own`, { method: "DELETE" });
-          toast("Recipe deleted");
+          toast("Moved to Archived");
           location.replace("#/recipes");
         });
       },
@@ -823,7 +825,7 @@ async function route() {
   stopTimers();
   document.querySelectorAll(".backdrop").forEach((b) => b.remove());
   const [name = "home", ...rest] = location.hash.replace(/^#\/?/, "").split("/");
-  const tab = { welcome: "home", recipe: "recipes", "recipe-edit": "recipes", scan: "pantry", history: "plan" }[name] || (NAV.includes(name) ? name : "home");
+  const tab = { welcome: "home", recipe: "recipes", "recipe-edit": "recipes", archived: "recipes", scan: "pantry", history: "plan" }[name] || (NAV.includes(name) ? name : "home");
   document.querySelectorAll("#nav a").forEach((link) => {
     if (link.dataset.tab === tab) link.setAttribute("aria-current", "page");
     else link.removeAttribute("aria-current");
@@ -836,6 +838,7 @@ async function route() {
     else if (name === "recipes") await showRecipes();
     else if (name === "recipe") await showRecipe(decodeURIComponent(rest.join("/")));
     else if (name === "recipe-edit") await showRecipeEditor(rest.length ? decodeURIComponent(rest.join("/")) : null);
+    else if (name === "archived") await showArchived();
     else if (name === "pantry") await showPantry();
     else if (name === "kitchen") await showKitchen();
     else if (name === "diet") await showDiet();

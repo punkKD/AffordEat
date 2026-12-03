@@ -47,6 +47,7 @@ class RecipeBody(BaseModel):
     ticked: list[str] = []             # pills, e.g. "appliance:stovetop"
     others: list[str] = Field([], max_length=30)
     words: list[EquipmentWord] = []    # the recipe's own words, from GET /api/recipe-editor
+    notes: str = Field("", max_length=1000)   # optional, just for the user
     save_anyway: bool = False          # save even if plans would skip it
 
 
@@ -75,7 +76,7 @@ def add_recipe_routes(app, context, locked, find_recipe):
             return {"mode": "new", "original": None, "options": options(),
                     "recipe": {"name": "", "servings": 1, "total_minutes": 0,
                                "spice_level": 0, "difficulty": 0,
-                               "ingredients": [], "steps": []},
+                               "ingredients": [], "steps": [], "notes": ""},
                     "equipment": {"ticked": [], "others": [], "words": []}}
         meal = find_recipe(name)
         own = recipes.is_own(meal.name)
@@ -90,7 +91,8 @@ def add_recipe_routes(app, context, locked, find_recipe):
                        "spice_level": max(0, min(3, meal.spice_level or 0)),
                        "difficulty": meal.difficulty or 0,
                        "ingredients": [ingredient_fields(i) for i in meal.ingredients],
-                       "steps": list(meal.steps)},
+                       "steps": list(meal.steps),
+                       "notes": recipes.notes_for(meal.name) if own else ""},
             "equipment": {"ticked": sorted(_pill(*need) for need in ticked),
                           "others": others,
                           "words": [{"word": word, "needs": sorted(_pill(*n) for n in needs)}
@@ -119,12 +121,33 @@ def add_recipe_routes(app, context, locked, find_recipe):
             return {"saved": False, "warnings": warnings}
         recipes.save_own(meal,
                          replacing=original.name if own else None,
-                         based_on=original.name if original is not None and not own else None)
+                         based_on=original.name if original is not None and not own else None,
+                         notes=body.notes)
         return {"saved": True, "name": meal.name, "warnings": warnings}
 
-    # deletes one of the user's own recipes; other recipes can only be unfavourited
+    # "deletes" one of the user's own recipes: it moves to Archived, where it can be
+    # restored or deleted for good. Other recipes can only be unfavourited
     @app.delete("/api/recipes/{name}/own", status_code=204)
     @locked
     def delete_recipe(name: str):
-        if not recipes.delete_own(name):
+        if not recipes.archive_own(name):
             raise LookupError(f"{name} isn't one of your own recipes.")
+
+    @app.get("/api/archived-recipes")
+    @locked
+    def archived_recipes():
+        return {"recipes": [{"name": meal.name, "archived_at": archived_at,
+                             "ingredient_names": meal.ingredient_names()}
+                            for meal, archived_at in recipes.archived()]}
+
+    @app.post("/api/archived-recipes/{name}/restore", status_code=204)
+    @locked
+    def restore_recipe(name: str):
+        if not recipes.restore(name):
+            raise LookupError(f"{name} isn't in your Archived recipes.")
+
+    @app.delete("/api/archived-recipes/{name}", status_code=204)
+    @locked
+    def delete_forever(name: str):
+        if not recipes.delete_forever(name):
+            raise LookupError(f"{name} isn't in your Archived recipes.")

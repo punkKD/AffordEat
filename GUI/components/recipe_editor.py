@@ -381,6 +381,17 @@ class RecipeEditor(QWidget):
         add.clicked.connect(lambda: self._add_step(focus=True))
         layout.addWidget(add, alignment=Qt.AlignmentFlag.AlignLeft)
         body.addWidget(card)
+
+        # notes: optional, just for the user (the AI never sees them)
+        card, layout = self._card("Notes (optional)")
+        self.notes_input = QPlainTextEdit()
+        self.notes_input.setObjectName("notesInput")
+        self.notes_input.setPlaceholderText(
+            "Anything to remember, e.g. less salt next time, Mum adds a dash of sesame oil, "
+            "doubles well for lunch boxes")
+        self.notes_input.setFixedHeight(96)
+        layout.addWidget(self.notes_input)
+        body.addWidget(card)
         body.addStretch()
 
         self.error_label = QLabel()
@@ -434,6 +445,7 @@ class RecipeEditor(QWidget):
                 self._add_ingredient()
             for _ in range(2):
                 self._add_step()
+            self.notes_input.clear()
         else:
             if self._own:
                 self.title.setText(f"Edit {title_case(meal.name)}")
@@ -453,6 +465,11 @@ class RecipeEditor(QWidget):
                 self._add_ingredient(ingredient)
             for step in meal.steps or [""]:
                 self._add_step(step)
+            try:
+                notes = self._store.notes_for(meal.name) if self._own else ""
+            except sqlite3.Error:
+                notes = ""
+            self.notes_input.setPlainText(notes)
         for widget in (self.name_input,):
             _mark(widget, False)
         self._scroll.verticalScrollBar().setValue(0)
@@ -554,7 +571,8 @@ class RecipeEditor(QWidget):
             self._store.save_own(
                 meal,
                 replacing=self._original.name if self._own else None,
-                based_on=self._original.name if self._original and not self._own else None)
+                based_on=self._original.name if self._original and not self._own else None,
+                notes=self.notes_input.toPlainText())
         except (ValueError, sqlite3.Error) as error:
             _mark(self.name_input, "name" in str(error))
             self.error_label.setText(html.escape(str(error)))

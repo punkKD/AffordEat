@@ -75,6 +75,30 @@ class GuiTests(unittest.TestCase):
         page.search_input.setText("tofu")
         self.assertEqual(names(), ["Tofu Stew"])
 
+    def test_archived_tab_and_notes(self):
+        from unittest import mock
+        from GUI.pages.my_recipes_page import MyRecipesPage
+        from PySide6.QtWidgets import QLabel, QMessageBox
+        store = RecipeStore(self.db)
+        store.save_own(Meal.from_dict(recipe("Mum's Soup")), notes="Add more ginger")
+        page = MyRecipesPage(store)
+        self.assertFalse(page.archived_tab.isVisibleTo(page))   # nothing archived yet
+        page.open_editor(store.list()[0])
+        self.assertEqual(page.editor.notes_input.toPlainText(), "Add more ginger")
+        page.open_recipe(store.list()[0])
+        texts = [label.text() for label in page.recipe_view.findChildren(QLabel)]
+        self.assertIn("Add more ginger", texts)
+        with mock.patch.object(QMessageBox, "question",
+                               return_value=QMessageBox.StandardButton.Yes):
+            page._delete_own(store.list()[0])
+        self.assertTrue(page.archived_tab.isVisibleTo(page))
+        self.assertIn("(1)", page.archived_tab.text())
+        page.archived_tab.click()
+        self.assertTrue(page._show_archived)
+        page._restore(Meal.from_dict(recipe("Mum's Soup")))
+        self.assertEqual([r.name for r in store.list()], ["Mum's Soup"])
+        self.assertFalse(page._show_archived)                 # archive empty again
+
     def test_my_recipes_filters_and_sorting(self):
         from GUI.pages.my_recipes_page import MyRecipesPage
 

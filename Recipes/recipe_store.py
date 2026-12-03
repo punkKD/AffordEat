@@ -8,6 +8,7 @@ from Meals.meal import Meal
 
 DEFAULT_USER = 1   # single-user for now, like Kitchen/appliance_store.py
 LIKED, DISLIKED = 1, -1   # a thumbs up or down after cooking; 0 means not rated
+MAX_NOTES = 1000          # characters in the notes on one of the user's own recipes
 
 
 def _now():
@@ -17,7 +18,9 @@ def _now():
 # the recipe library, in the same SQLite database as the pantry:
 #   recipes            every recipe the AI has generated, planned or spare, once per name,
 #                      and the user's own (source 'mine', based_on = the recipe they
-#                      edited a copy of). The AI never overwrites the user's own recipes
+#                      edited a copy of). The AI never overwrites the user's own recipes.
+#                      Own recipes can have notes, and deleting one archives it
+#                      (archived_at): hidden from lists and plans until restored
 #   saved_recipes      the ones the user saved ("My Recipes"), joined to recipes
 #   meal_plan_recipes  which recipes each saved meal plan used, joined to meal_plans.id
 #   recipe_servings    how many servings each user cooks a recipe for; the recipe
@@ -82,6 +85,11 @@ class RecipeStore:
             if "based_on" not in columns:
                 connection.execute(f"ALTER TABLE {self.RECIPES} ADD COLUMN based_on INTEGER "
                                    f"REFERENCES {self.RECIPES}(id) ON DELETE SET NULL")
+            if "archived_at" not in columns:
+                connection.execute(f"ALTER TABLE {self.RECIPES} ADD COLUMN archived_at TEXT")
+            if "notes" not in columns:
+                connection.execute(f"ALTER TABLE {self.RECIPES} ADD COLUMN notes TEXT "
+                                   "NOT NULL DEFAULT ''")
             if "recipe_json" in old_saved:
                 self.__move_old_saved(connection)
 
@@ -142,12 +150,14 @@ class RecipeStore:
     def library(self) -> list[Meal]:
         with self.__connect() as connection:
             rows = connection.execute(f"SELECT recipe_json FROM {self.RECIPES} "
+                                      "WHERE archived_at IS NULL "
                                       "ORDER BY updated_at DESC, id DESC").fetchall()
         return self.__meals(rows)
 
     def library_count(self) -> int:
         with self.__connect() as connection:
-            return connection.execute(f"SELECT COUNT(*) FROM {self.RECIPES}").fetchone()[0]
+            return connection.execute(f"SELECT COUNT(*) FROM {self.RECIPES} "
+                                      "WHERE archived_at IS NULL").fetchone()[0]
 
     # links a saved meal plan (meal_plans.id) to its planned and spare recipes
     def link_plan(self, plan_id: int, meal_plan) -> None:
@@ -184,6 +194,7 @@ class RecipeStore:
             rows = connection.execute(
                 f"""SELECT r.recipe_json FROM {self.SAVED} s
                     JOIN {self.RECIPES} r ON r.id = s.recipe_id
+                    WHERE r.archived_at IS NULL
                     ORDER BY s.saved_at DESC, r.id DESC""").fetchall()
         return self.__meals(rows)
 
@@ -199,19 +210,22 @@ class RecipeStore:
         with self.__connect() as connection:
             row = connection.execute(
                 f"""SELECT 1 FROM {self.SAVED} s JOIN {self.RECIPES} r ON r.id = s.recipe_id
-                    WHERE r.name = ?""", (name.strip(),)).fetchone()
+                    WHERE r.name = ? AND r.archived_at IS NULL""", (name.strip(),)).fetchone()
         return row is not None
 
     def count(self) -> int:
         with self.__connect() as connection:
-            return connection.execute(f"SELECT COUNT(*) FROM {self.SAVED}").fetchone()[0]
+            return connection.execute(
+                f"SELECT COUNT(*) FROM {self.SAVED} s JOIN {self.RECIPES} r "
+                "ON r.id = s.recipe_id WHERE r.archived_at IS NULL").fetchone()[0]
 
     # ---------- the user's own recipes ----------
 
     def own_names(self) -> set[str]:
         with self.__connect() as connection:
             rows = connection.execute(
-                f"SELECT name FROM {self.RECIPES} WHERE source = 'mine'").fetchall()
+                f"SELECT name FROM {self.RECIPES} WHERE source = 'mine' "
+                "AND archived_at IS NULL").fetchall()
         return {row[0].lower() for row in rows}
 
     def is_own(self, name: str) -> bool:
@@ -220,12 +234,17 @@ class RecipeStore:
     # saves a recipe the user wrote or edited, and makes it a favourite.
     # replacing: the name of the user's own recipe being edited (it may be renamed);
     # based_on: the name of the recipe they copied, e.g. an AI one, which is unchanged
+    # notes: the user's own notes (None keeps what an edited recipe had)
     def save_own(self, meal: Meal, *, replacing: str | None = None,
-                 based_on: str | None = None) -> None:
+                 based_on: str | None = None, notes: str | None = None) -> None:
         name = " ".join(meal.name.split())
         if not name:
             raise ValueError("Give the recipe a name.")
         meal.name = name
+        if notes is not None:
+            notes = notes.strip()
+            if len(notes) > MAX_NOTES:
+                raise ValueError(f"Notes can be up to {MAX_NOTES} characters.")
         now = _now()
         with self.__connect() as connection, connection:
             def recipe_id(recipe_name, source=None):
@@ -238,6 +257,11 @@ class RecipeStore:
             editing = recipe_id(replacing, "mine")
             taken = recipe_id(name)
             if taken is not None and taken != editing:
+                archived = connection.execute(
+                    f"SELECT archived_at FROM {self.RECIPES} WHERE id = ?", (taken,)).fetchone()[0]
+                if archived:
+                    raise ValueError(f"“{name}” is in your Archived recipes. Restore it "
+                                     "from there, or choose another name.")
                 raise ValueError(f"You already have a recipe called “{name}”. "
                                  "Please choose another name.")
             recipe_json = json.dumps(meal.to_dict())
@@ -245,22 +269,70 @@ class RecipeStore:
                 connection.execute(
                     f"UPDATE {self.RECIPES} SET name = ?, recipe_json = ?, updated_at = ? "
                     "WHERE id = ?", (name, recipe_json, now, editing))
+                if notes is not None:
+                    connection.execute(f"UPDATE {self.RECIPES} SET notes = ? WHERE id = ?",
+                                       (notes, editing))
                 new_id = editing
             else:
                 new_id = connection.execute(
                     f"""INSERT INTO {self.RECIPES}
-                            (name, recipe_json, created_at, updated_at, source, based_on)
-                        VALUES (?, ?, ?, ?, 'mine', ?)""",
-                    (name, recipe_json, now, now, recipe_id(based_on))).lastrowid
+                            (name, recipe_json, created_at, updated_at, source, based_on, notes)
+                        VALUES (?, ?, ?, ?, 'mine', ?, ?)""",
+                    (name, recipe_json, now, now, recipe_id(based_on), notes or "")).lastrowid
             connection.execute(f"INSERT OR IGNORE INTO {self.SAVED} VALUES (?, ?)",
                                (new_id, now))
 
-    # deletes one of the user's own recipes for good; AI recipes can't be deleted
-    def delete_own(self, name: str) -> bool:
+    # the notes on one of the user's own recipes; "" for none or another recipe
+    def notes_for(self, name: str) -> str:
+        with self.__connect() as connection:
+            row = connection.execute(
+                f"SELECT notes FROM {self.RECIPES} WHERE name = ? AND source = 'mine'",
+                (name.strip(),)).fetchone()
+        return row[0] if row else ""
+
+    # ---------- archive ----------
+
+    # "deleting" one of the user's own recipes: it is hidden from My Recipes and plans,
+    # and can be restored. AI recipes can't be deleted, only unfavourited
+    def archive_own(self, name: str) -> bool:
         with self.__connect() as connection, connection:
             cursor = connection.execute(
-                f"DELETE FROM {self.RECIPES} WHERE name = ? AND source = 'mine'",
-                (name.strip(),))
+                f"UPDATE {self.RECIPES} SET archived_at = ? "
+                "WHERE name = ? AND source = 'mine' AND archived_at IS NULL", (_now(), name.strip()))
+        return cursor.rowcount > 0
+
+    # archived recipes, newest first: [(meal, archived_at), ...]
+    def archived(self) -> "list[tuple[Meal, str]]":
+        with self.__connect() as connection:
+            rows = connection.execute(
+                f"SELECT recipe_json, archived_at FROM {self.RECIPES} "
+                "WHERE archived_at IS NOT NULL ORDER BY archived_at DESC, id DESC").fetchall()
+        found = []
+        for recipe_json, archived_at in rows:
+            meals = self.__meals([(recipe_json,)])
+            if meals:
+                found.append((meals[0], archived_at))
+        return found
+
+    def archived_count(self) -> int:
+        with self.__connect() as connection:
+            return connection.execute(f"SELECT COUNT(*) FROM {self.RECIPES} "
+                                      "WHERE archived_at IS NOT NULL").fetchone()[0]
+
+    # back into My Recipes, with its favourite, notes, rating and servings as they were
+    def restore(self, name: str) -> bool:
+        with self.__connect() as connection, connection:
+            cursor = connection.execute(
+                f"UPDATE {self.RECIPES} SET archived_at = NULL "
+                "WHERE name = ? AND archived_at IS NOT NULL", (name.strip(),))
+        return cursor.rowcount > 0
+
+    # gone for good; only archived recipes can be deleted
+    def delete_forever(self, name: str) -> bool:
+        with self.__connect() as connection, connection:
+            cursor = connection.execute(
+                f"DELETE FROM {self.RECIPES} WHERE name = ? AND source = 'mine' "
+                "AND archived_at IS NOT NULL", (name.strip(),))
         return cursor.rowcount > 0
 
     # ---------- servings ----------
@@ -332,7 +404,8 @@ class RecipeStore:
             rows = connection.execute(
                 f"""SELECT r.name, g.rating FROM {self.RATINGS} g
                     JOIN {self.RECIPES} r ON r.id = g.recipe_id
-                    WHERE g.user_id = ? ORDER BY g.rated_at DESC, r.id DESC""",
+                    WHERE g.user_id = ? AND r.archived_at IS NULL
+                    ORDER BY g.rated_at DESC, r.id DESC""",
                 (user_id,)).fetchall()
         return [(name, rating) for name, rating in rows]
 
