@@ -11,7 +11,7 @@ from Prices.price_estimate import PriceEstimator
 from Prices.price_store import PriceStore
 from Recipes.recipe_import import (RecipeImporter, combine_images, fetch_page,
                                    find_recipe_data, iso_minutes, read_ingredient_line,
-                                   split_text)
+                                   split_text, youtube_url)
 from Recipes.recipe_store import RecipeStore
 
 PAGE = """<html><head><title>x</title>
@@ -113,7 +113,7 @@ class ReadingTests(unittest.TestCase):
 
     def test_links_that_are_refused(self):
         for url, words in (("ftp://example.com", "web link"),
-                           ("https://www.youtube.com/watch?v=x", "caption"),
+                           ("https://www.youtube.com/watch?v=dQw4w9WgXcQ", "Watch the video"),
                            ("https://vm.tiktok.com/abc", "caption"),
                            ("http://localhost:8000/", "public"),
                            ("http://192.168.1.234:3000/", "public")):
@@ -267,6 +267,94 @@ class ScreenshotTests(unittest.TestCase):
         self.assertFalse(unavailable.choose_button.isEnabled())
 
 
+class FakeVideo:
+    def __init__(self, reply):
+        self.reply, self.calls = reply, []
+
+    def read(self, url, prompt):
+        self.calls.append((url, prompt))
+        return self.reply
+
+
+class VideoTests(unittest.TestCase):
+    def test_youtube_links(self):
+        plain = "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
+        for link in ("https://youtu.be/dQw4w9WgXcQ?si=abc", "youtube.com/shorts/dQw4w9WgXcQ",
+                     "https://m.youtube.com/watch?v=dQw4w9WgXcQ&t=42", plain):
+            self.assertEqual(youtube_url(link), plain)
+        for link in ("https://www.youtube.com/@chef", "https://example.com/watch?v=dQw4w9WgXcQ",
+                     "https://youtu.be/short", ""):
+            self.assertIsNone(youtube_url(link))
+
+    def test_gemini_watches_the_video(self):
+        video = FakeVideo(json.dumps({
+            "name": "Hainanese Chicken Rice", "servings": 2,
+            "ingredients": [{"line": "a whole chicken", "name": "whole chicken",
+                             "quantity": 1, "unit": "pcs"},
+                            {"line": "some pandan leaves", "name": "pandan leaves",
+                             "quantity": None, "unit": ""}],
+            "steps": ["Poach the chicken.", "Cook the rice in the rice cooker."]}))
+        importer = RecipeImporter(video=video)
+        self.assertTrue(importer.video_available)
+        draft = importer.read_video("https://youtu.be/dQw4w9WgXcQ").draft
+        url, prompt = video.calls[0]
+        self.assertEqual(url, "https://www.youtube.com/watch?v=dQw4w9WgXcQ")
+        self.assertIn("cooking video", prompt)
+        self.assertNotIn("The recipe:", prompt)
+        self.assertEqual(draft["name"], "Hainanese Chicken Rice")
+        self.assertEqual(draft["notes"], f"Source: {url}")
+        self.assertEqual(draft["ingredients"][1]["amount"], "")
+        self.assertIn("video", draft["checks"][0])
+        with self.assertRaisesRegex(ValueError, "YouTube"):
+            importer.read_video("https://example.com")
+        with self.assertRaisesRegex(ValueError, "Gemini key"):
+            RecipeImporter().read_video("https://youtu.be/dQw4w9WgXcQ")
+
+    def test_the_backup_key_is_tried_when_busy(self):
+        from unittest import mock
+        from AI.ai_provider_error import AIProviderError
+        from AI.gemini_video_reader import GeminiVideoReader
+
+        class Busy(Exception):
+            code = 429
+
+        used = []
+
+        def client(api_key, http_options=None):
+            used.append(api_key)
+            models = mock.Mock()
+            if api_key == "first":
+                models.generate_content.side_effect = Busy("rate limit")
+            else:
+                models.generate_content.return_value = mock.Mock(text='{"name": "x"}')
+            return mock.Mock(models=models)
+
+        with mock.patch("AI.gemini_video_reader.genai.Client", side_effect=client):
+            reader = GeminiVideoReader(["first", "second"], model_name="m")
+            self.assertEqual(reader.read("https://www.youtube.com/watch?v=x", "p"), '{"name": "x"}')
+            self.assertEqual(used, ["first", "second"])
+            with self.assertRaisesRegex(AIProviderError, "rate limit"):
+                GeminiVideoReader(["first"], model_name="m").read("u", "p")
+        with self.assertRaises(RuntimeError):
+            GeminiVideoReader([None, ""])
+
+    def test_the_desktop_link_tab(self):
+        os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+        from PySide6.QtWidgets import QApplication
+        from GUI.dialogs.import_recipe_dialog import ImportRecipeDialog
+        QApplication.instance() or QApplication([])
+        dialog = ImportRecipeDialog(RecipeImporter(video=FakeVideo("{}")))
+        dialog.url_input.setText("https://youtu.be/dQw4w9WgXcQ")
+        self.assertEqual(dialog.read_button.text(), "Watch the video with AI · 1 AI call")
+        self.assertTrue(dialog.read_button.isEnabled())
+        dialog.url_input.setText("https://example.com/recipe")
+        self.assertEqual(dialog.read_button.text(), "Read recipe · no AI")
+        without = ImportRecipeDialog(RecipeImporter())
+        without.url_input.setText("https://youtu.be/dQw4w9WgXcQ")
+        self.assertFalse(without.read_button.isEnabled())
+        self.assertIn("Gemini key", without.link_hint.text())
+
+
 class PhoneAndDesktopTests(unittest.TestCase):
     def test_the_phone_routes(self):
         from tests.test_server import ServerTestCase
@@ -287,6 +375,11 @@ class PhoneAndDesktopTests(unittest.TestCase):
             self.assertEqual(client.post("/api/recipes/import", json={
                 "url": "https://youtu.be/x"}).status_code, 400)
             self.assertEqual(client.get("/api/recipe-import").json()["max_images"], 6)
+            if not client.get("/api/recipe-import").json()["video"]:
+                refused = client.post("/api/recipes/import", json={
+                    "url": "https://youtu.be/dQw4w9WgXcQ", "video": True})
+                self.assertEqual(refused.status_code, 400)
+                self.assertIn("Gemini key", refused.json()["detail"])
             if not client.get("/api/recipe-import").json()["images"]:
                 self.assertEqual(client.post("/api/recipes/import/images", content=picture(9, 9),
                                              headers={"Content-Type": "image/png"}).status_code, 400)

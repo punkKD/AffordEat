@@ -8,7 +8,7 @@ import unicodedata
 import urllib.error
 import urllib.request
 from dataclasses import dataclass, field
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 
 from AI.ai_manager import _strip_code_fence
 from AI.ai_provider_error import AIProviderError
@@ -24,9 +24,10 @@ from Recipes.recipe_edit import UNITS
 #   - pasted text: "Ingredients" and "Method" sections, or lines that look like them
 #   - read_with_ai: 1 AI call, when the text has no recognisable recipe
 #   - read_images: screenshots, combined into one picture: 1 vision AI call
+#   - read_video: a public YouTube video, watched by Gemini: 1 (big) AI call, opt-in
 #   - ai_prices: 1 AI call for FairPrice prices; otherwise prices are rough local
 #     estimates from similar ingredients (Prices/price_estimate.py)
-# Video sites (YouTube, TikTok, Instagram) aren't read here; paste their caption instead.
+# TikTok and Instagram can't be read: paste their caption, or use screenshots.
 
 MAX_PAGE_BYTES = 3_000_000
 MAX_TEXT = 20_000              # characters of text read (and sent to the AI)
@@ -35,6 +36,7 @@ MAX_IMAGES = 6                 # screenshots read together in one AI call
 MAX_IMAGE_MB = 20
 USER_AGENT = "Mozilla/5.0 (compatible; AffordEat recipe import)"
 VIDEO_SITES = ("youtube.com", "youtu.be", "tiktok.com", "instagram.com")
+_YOUTUBE_ID = re.compile(r"^[A-Za-z0-9_-]{11}$")
 
 _FRACTIONS = {"½": 0.5, "¼": 0.25, "¾": 0.75, "⅓": 1 / 3, "⅔": 2 / 3, "⅛": 0.125}
 _FRACTION_CHARS = "".join(_FRACTIONS)
@@ -98,9 +100,12 @@ def fetch_page(url: str) -> str:
     host = (parts.hostname or "").lower()
     if parts.scheme not in ("http", "https") or not host:
         raise ValueError("That doesn't look like a web link. It should start with https://")
+    if youtube_url(url):
+        raise ValueError("That's a YouTube video: use “Watch the video with AI” (1 AI call), "
+                         "or paste its description as text.")
     if any(host == site or host.endswith("." + site) for site in VIDEO_SITES):
-        raise ValueError("Video links can't be read yet. Copy the recipe from the video's "
-                         "caption or description and paste it as text instead.")
+        raise ValueError("TikTok and Instagram can't be read. Copy the recipe from the "
+                         "caption and paste it as text, or use screenshots.")
     try:
         addresses = {info[4][0] for info in socket.getaddrinfo(host, None)}
     except (socket.gaierror, UnicodeError):
@@ -124,6 +129,29 @@ def fetch_page(url: str) -> str:
         raise ValueError("Couldn't open that page. Check the link, or paste the recipe "
                          "as text instead.") from None
     return body.decode(charset, errors="replace")
+
+
+# a YouTube video's plain link (https://www.youtube.com/watch?v=ID), or None for any
+# other link. Takes watch links, youtu.be, Shorts and live links, with or without https
+def youtube_url(url):
+    url = (url or "").strip()
+    if url and "://" not in url:
+        url = "https://" + url
+    parts = urlparse(url)
+    host = (parts.hostname or "").lower().removeprefix("www.").removeprefix("m.")
+    video = None
+    if host == "youtu.be":
+        video = parts.path.strip("/").split("/")[0]
+    elif host in ("youtube.com", "music.youtube.com"):
+        if parts.path == "/watch":
+            video = (parse_qs(parts.query).get("v") or [""])[0]
+        else:
+            pieces = parts.path.strip("/").split("/")
+            if len(pieces) >= 2 and pieces[0] in ("shorts", "live", "embed"):
+                video = pieces[1]
+    if video and _YOUTUBE_ID.match(video):
+        return f"https://www.youtube.com/watch?v={video}"
+    return None
 
 
 # ---------- reading the page ----------
@@ -421,13 +449,31 @@ def combine_images(images) -> bytes:
 # ---------- the importer ----------
 
 class RecipeImporter:
-    # vision: the image AI providers (as for Scan Items), tried in order
+    # vision: the image AI providers (as for Scan Items), tried in order.
+    # video: something with read(youtube_url, prompt), e.g. AI/gemini_video_reader.py
     def __init__(self, recipe_store=None, price_store=None, ask_ai=None, fetch=fetch_page,
-                 vision=None):
+                 vision=None, video=None):
         self.__estimator = PriceEstimator(recipe_store, price_store)
         self.__ask_ai = ask_ai
         self.__fetch = fetch
         self.__vision = list(vision or [])
+        self.__video = video
+
+    @property
+    def video_available(self) -> bool:
+        return self.__video is not None
+
+    # 1 big AI call: Gemini watches a public YouTube video
+    def read_video(self, url) -> ImportResult:
+        link = youtube_url(url)
+        if link is None:
+            raise ValueError("That isn't a YouTube video link.")
+        if self.__video is None:
+            raise ValueError("Watching videos needs a Gemini key (GEMINI_API_KEY in .env).")
+        prompt = AI_READ_PROMPT.format(units=", ".join(UNITS)).replace(
+            "The recipe:\n", AI_VIDEO_NOTE)
+        return self.__from_ai(self.__video.read(link, prompt), link,
+                              "Read by AI from the video")
 
     @property
     def ai_available(self) -> bool:
@@ -618,6 +664,12 @@ spice_level: 0 not spicy, 1 mild, 2 medium, 3 hot.
 If the text has no recipe, reply {{"error": "no recipe"}}.
 
 The recipe:
+"""
+
+AI_VIDEO_NOTE = """The recipe is in this cooking video. Use what is said, what is shown and any
+text on screen. "line" is how the video gives that ingredient, e.g. "two eggs" or
+"a splash of soy sauce". When the video gives no amount, use null: don't guess one.
+If it isn't a cooking video, reply {"error": "no recipe"}.
 """
 
 AI_PRICE_PROMPT = """Estimate current FairPrice (Singapore) prices. For each ingredient give the

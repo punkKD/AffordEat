@@ -64,6 +64,7 @@ class ImportBody(BaseModel):
     url: str = Field("", max_length=2000)       # a recipe web page
     text: str = Field("", max_length=20000)     # or the recipe's text, pasted
     use_ai: bool = False                        # 1 AI call, after reading it without AI failed
+    video: bool = False                         # a YouTube link, watched by Gemini: 1 big AI call
 
 
 class ImportPricesBody(BaseModel):
@@ -131,7 +132,8 @@ def add_recipe_routes(app, context, locked, find_recipe):
 
     @app.get("/api/recipe-import")
     def import_options():
-        return {"images": importer.images_available, "max_images": MAX_IMAGES}
+        return {"images": importer.images_available, "max_images": MAX_IMAGES,
+                "video": importer.video_available}
 
     # a web page or pasted text. No AI unless use_ai (1 AI call)
     # not under the lock: pages and the AI are slow, and importing only reads the database
@@ -141,8 +143,12 @@ def add_recipe_routes(app, context, locked, find_recipe):
         if not url and not text:
             raise ValueError("Paste a link or the recipe's text first.")
         try:
-            result = (importer.read_with_ai(url=url, text=text) if body.use_ai
-                      else importer.read(url=url, text=text))
+            if body.video:
+                result = importer.read_video(url)
+            elif body.use_ai:
+                result = importer.read_with_ai(url=url, text=text)
+            else:
+                result = importer.read(url=url, text=text)
         except AIProviderError as error:
             raise RuntimeError(f"The AI couldn't read it: {error}") from None
         if result.draft is None:

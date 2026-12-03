@@ -316,6 +316,8 @@ async function showArchived() {
   });
 }
 
+const YOUTUBE = /(^|\/\/|\.)(youtube\.com|youtu\.be)\//i;
+
 // #/import: a recipe website's link, pasted text (e.g. a video's caption) or screenshots
 // -> a draft in the editor to check. Links and text: no AI unless the user taps "Read it
 // with AI" (1 AI call). Screenshots: always 1 AI call, for all of them together
@@ -339,8 +341,7 @@ async function showImport() {
     <section class="card">
       ${mode === "link" ? `<label class="field"><span>Recipe page link</span>
           <input id="impUrl" type="url" inputmode="url" maxlength="2000" placeholder="https://..." value="${esc(state.importUrl || "")}"></label>
-        <p class="muted small">Recipe websites work best. Video links (YouTube, TikTok, Instagram) can't be read yet: paste the caption as text, or use screenshots.</p>
-        <button class="button wide" data-action="read">Read recipe · no AI</button>`
+        <div id="linkAction"></div>`
       : mode === "text" ? `<label class="field"><span>The recipe</span>
           <textarea id="impText" rows="12" maxlength="20000" placeholder="Paste the name, ingredients and steps">${esc(state.importText || "")}</textarea></label>
         <button class="button wide" data-action="read">Read recipe · no AI</button>`
@@ -353,6 +354,20 @@ async function showImport() {
     </section>
     <div id="impResult"></div>
   `);
+  // a YouTube link is watched by Gemini (opt-in, 1 big AI call); other links read free
+  const linkAction = () => {
+    const box = $("#linkAction");
+    if (!box) return;
+    const url = $("#impUrl").value.trim();
+    box.innerHTML = YOUTUBE.test(url) ? (options.video
+      ? `<p class="muted small">Gemini watches the video: what's said, shown and written on screen. It's <b>1 AI call</b>, but a big one, and takes a minute or two (longer videos take longer). Only public videos work.</p>
+        <button class="button wide" data-action="video">Watch the video with AI · 1 AI call</button>`
+      : `<p class="muted small">Watching YouTube videos needs a Gemini key (GEMINI_API_KEY in .env). You can paste the video's description as text instead.</p>`)
+      : `<p class="muted small">Recipe websites work best. TikTok and Instagram can't be read: paste the caption as text, or use screenshots.</p>
+        <button class="button wide" data-action="read">Read recipe · no AI</button>`;
+  };
+  linkAction();
+  if ($("#impUrl")) $("#impUrl").addEventListener("input", linkAction);
   const keep = () => {
     if ($("#impUrl")) state.importUrl = $("#impUrl").value.trim();
     if ($("#impText")) state.importText = $("#impText").value;
@@ -381,6 +396,17 @@ async function showImport() {
     mode: (button) => { keep(); state.importMode = button.dataset.mode; showImport(); },
     read: (button) => read(button, false),
     ai: (button) => read(button, true),
+    video: (button) => {
+      keep();
+      busy(button, async () => {
+        button.textContent = "Watching the video… this takes a minute or two";
+        try {
+          show(await api("/recipes/import", { method: "POST", body: { url: state.importUrl, video: true } }));
+        } finally {
+          if (button.isConnected) button.textContent = "Watch the video with AI · 1 AI call";
+        }
+      });
+    },
     dropShot: (button) => { shots.splice(Number(button.dataset.i), 1); showImport(); },
     readShots: (button) => busy(button, async () => {
       button.textContent = "Reading… this takes a moment";

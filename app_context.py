@@ -25,6 +25,7 @@ from Logic.logic_manager import LogicManager
 from Logic.meal_swapper import MealSwapper
 from Logic.rank_by_cost_rule import RankByCostRule
 from Logic.rating_rule import RatingRule
+from AI.gemini_video_reader import GeminiVideoReader
 from Recipes.recipe_import import RecipeImporter
 from Logic.remove_home_rule import RemoveHomeRule
 from Logic.spice_rule import SpiceRule
@@ -106,6 +107,18 @@ def build_logic_manager() -> LogicManager:
     )
 
 
+# Gemini watching YouTube videos (recipe import), when a Gemini key is set; None otherwise
+def _video_reader(env=None):
+    env = os.environ if env is None else env
+    keys = [env.get("GEMINI_API_KEY"), env.get("GEMINI_API_KEY_2")]
+    if not any(keys):
+        return None
+    try:
+        return GeminiVideoReader(keys)
+    except RuntimeError:
+        return None
+
+
 # the app was first called Smart-Grocer: keep the data saved under the old name
 def _move_old_database(data_dir: Path) -> None:
     old, new = data_dir / "smart_grocer.db", data_dir / "affordeat.db"
@@ -160,7 +173,7 @@ def build_app_context(paths: AppPaths | None = None, env=None) -> AppContext:
                                           price_store),
         prompt_parser=prompt_parser,
         recipe_importer=RecipeImporter(recipe_store, price_store, read_with_ai,
-                                       vision=vision),
+                                       vision=vision, video=_video_reader(env)),
         scanner=IngredientImageScanner(vision) if vision else None,
         annotator=ImageAnnotator(str(paths.scan_dir / "detected")),
     )

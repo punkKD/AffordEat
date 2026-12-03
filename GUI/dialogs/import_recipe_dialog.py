@@ -10,7 +10,7 @@ from PySide6.QtWidgets import (QDialog, QFileDialog, QHBoxLayout, QLabel, QLineE
 from GUI.components.background_task import BackgroundTask
 from GUI.components.flow_layout import FlowLayout
 from GUI.components.recipe_view import clear_layout
-from Recipes.recipe_import import MAX_IMAGES
+from Recipes.recipe_import import MAX_IMAGES, youtube_url
 from GUI.styles.apply_theme import apply_theme
 
 
@@ -55,11 +55,11 @@ class ImportRecipeDialog(QDialog):
         self._pages = QStackedWidget()
         self.url_input = QLineEdit()
         self.url_input.setPlaceholderText("https://... a recipe page")
-        link_hint = QLabel("Recipe websites work best. Video links (YouTube, TikTok, "
-                           "Instagram) can't be read yet: copy the caption or description "
-                           "and paste it as text.")
+        self.link_hint = link_hint = QLabel()
         link_hint.setObjectName("questionDescription")
         link_hint.setWordWrap(True)
+        link_hint.setTextFormat(Qt.TextFormat.RichText)
+        self.url_input.textChanged.connect(lambda _text: self._finish())
         page = QWidget()
         link_page = QVBoxLayout(page)
         link_page.setContentsMargins(0, 0, 0, 0)
@@ -167,9 +167,15 @@ class ImportRecipeDialog(QDialog):
             return {"url": self.url_input.text().strip()}
         return {"text": self.text_input.toPlainText()}
 
+    def _is_video(self):
+        return self._pages.currentIndex() == 0 and youtube_url(self.url_input.text())
+
     def _read(self, use_ai):
         if self._pages.currentIndex() == 2:
             self._read_shots()
+            return
+        if self._is_video():
+            self._read_video()
             return
         source = self._source()
         if not any(str(value).strip() for value in source.values()):
@@ -181,6 +187,17 @@ class ImportRecipeDialog(QDialog):
         self.read_button.setText("Reading…")
         self.message.hide()
         self._task = BackgroundTask(lambda: work(**source), self)
+        self._task.done.connect(self._read_done)
+        self._task.failed.connect(self._failed)
+        self._task.start()
+
+    # Gemini watches a YouTube video: 1 big AI call, only when the user taps the button
+    def _read_video(self):
+        url = self.url_input.text()
+        self.read_button.setEnabled(False)
+        self.read_button.setText("Watching the video… a minute or two")
+        self.message.hide()
+        self._task = BackgroundTask(lambda: self._importer.read_video(url), self)
         self._task.done.connect(self._read_done)
         self._task.failed.connect(self._failed)
         self._task.start()
@@ -204,7 +221,19 @@ class ImportRecipeDialog(QDialog):
                                      if count > 1 else "Read screenshot with AI · 1 AI call")
             self.read_button.setEnabled(bool(count) and self._importer.images_available)
             self.clear_shots_button.setVisible(bool(count))
+        elif self._is_video():
+            video = self._importer.video_available
+            self.link_hint.setText(
+                "Gemini watches the video: what's said, shown and written on screen. It's "
+                "<b>1 AI call</b>, but a big one, and takes a minute or two (longer videos "
+                "take longer). Only public videos work." if video else
+                "Watching YouTube videos needs a Gemini key (GEMINI_API_KEY in .env). You "
+                "can paste the video's description as text instead.")
+            self.read_button.setText("Watch the video with AI · 1 AI call")
+            self.read_button.setEnabled(video)
         else:
+            self.link_hint.setText("Recipe websites work best. TikTok and Instagram can't be "
+                                   "read: paste the caption as text, or use screenshots.")
             self.read_button.setEnabled(True)
             self.read_button.setText("Read recipe · no AI")
 

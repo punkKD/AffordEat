@@ -131,7 +131,7 @@ body.locked .bottom-nav { display: none; }
 /* ---------- forms ---------- */
 .field { display: block; margin-bottom: 14px; }
 label.field > span { display: block; font-weight: 600; margin-bottom: 6px; }
-input[type=text], input[type=number], input[type=date], input[type=search], select, textarea {
+input[type=text], input[type=number], input[type=date], input[type=search], input[type=url], select, textarea {
   width: 100%; min-height: 46px; padding: 0 12px; border-radius: 12px;
   border: 1px solid var(--line); background: white; font-size: 16px; /* no zoom on iOS */
 }
