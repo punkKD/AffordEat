@@ -6,7 +6,7 @@
 --   catalogue_recipes      recipes the AI wrote, so other copies can plan without the AI
 --   catalogue_appliances   appliance models looked up online, so none is looked up twice
 --   catalogue_prices       each copy's published shared prices (already the middle of
---                          3+ people's), combined below into catalogue_price_figures
+--                          3+ people's), combined below by price_figures()
 -- Each copy of AffordEat is a random id ("install"), not a person.
 --
 -- The publishable (anon) key can only read, and add through the functions at the
@@ -51,24 +51,33 @@ create table if not exists public.catalogue_prices (
     primary key (install, ingredient_key, store, channel)
 );
 
--- one figure per item and shop: the middle of every copy's figure from the last 60 days
-create or replace view public.catalogue_price_figures as
+-- one figure per item and shop: the middle of every copy's figure from the last 60 days.
+-- A function, not a view: Supabase runs views with the reader's rights, and readers
+-- can't see catalogue_prices itself (each copy's own rows stay hidden)
+drop view if exists public.catalogue_price_figures;
+create or replace function public.price_figures()
+returns table (ingredient_key text, ingredient text, product text, store text,
+               channel text, price numeric, low numeric, high numeric, people integer,
+               copies integer, latest timestamptz)
+language sql stable security definer set search_path = public as $$
     select ingredient_key,
-           min(ingredient) as ingredient,
-           coalesce(max(nullif(product, '')), '') as product,
-           min(store) as store,
+           min(ingredient),
+           coalesce(max(nullif(product, '')), ''),
+           min(store),
            channel,
-           round(percentile_cont(0.5) within group (order by price)::numeric, 2) as price,
-           min(price) as low,
-           max(price) as high,
-           sum(people)::integer as people,
-           count(*)::integer as copies,
-           max(updated_at) as latest
-    from public.catalogue_prices
+           round(percentile_cont(0.5) within group (order by price)::numeric, 2),
+           min(price)::numeric,
+           max(price)::numeric,
+           sum(people)::integer,
+           count(*)::integer,
+           max(updated_at)
+    from catalogue_prices
     where updated_at > now() - interval '60 days'
-    group by ingredient_key, lower(store), channel;
+    group by ingredient_key, lower(store), channel
+    limit 5000;
+$$;
 
--- reading: recipes, appliances and the combined price figures only
+-- reading: recipes, appliances and (through price_figures) the combined prices only
 alter table public.catalogue_recipes enable row level security;
 alter table public.catalogue_appliances enable row level security;
 alter table public.catalogue_prices enable row level security;
@@ -78,12 +87,11 @@ create policy "anyone can read recipes" on public.catalogue_recipes
 drop policy if exists "anyone can read appliances" on public.catalogue_appliances;
 create policy "anyone can read appliances" on public.catalogue_appliances
     for select to anon, authenticated using (true);
--- no policy on catalogue_prices: each copy's own rows aren't readable, only the view
+-- no policy on catalogue_prices: each copy's own rows aren't readable, only the figures
 revoke insert, update, delete on public.catalogue_recipes, public.catalogue_appliances,
     public.catalogue_prices from anon, authenticated;
 revoke select on public.catalogue_prices from anon, authenticated;
 grant select on public.catalogue_recipes, public.catalogue_appliances to anon, authenticated;
-grant select on public.catalogue_price_figures to anon, authenticated;
 
 -- adding: new recipes (a name already there is kept as it was)
 create or replace function public.add_recipes(p_install uuid, p_recipes jsonb)
@@ -183,6 +191,8 @@ end $$;
 revoke all on function public.add_recipes(uuid, jsonb) from public;
 revoke all on function public.add_appliances(uuid, jsonb) from public;
 revoke all on function public.set_prices(uuid, jsonb) from public;
+revoke all on function public.price_figures() from public;
 grant execute on function public.add_recipes(uuid, jsonb) to anon, authenticated;
 grant execute on function public.add_appliances(uuid, jsonb) to anon, authenticated;
 grant execute on function public.set_prices(uuid, jsonb) to anon, authenticated;
+grant execute on function public.price_figures() to anon, authenticated;

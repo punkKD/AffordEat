@@ -232,7 +232,7 @@ class PriceStore:
                        if (figure.store.lower(), figure.channel) not in shops]
 
     # the shared catalogue's figures (Catalogue/cloud_catalogue.py), replacing the last
-    # ones; rows as Supabase's catalogue_price_figures gives them. Bad rows are skipped
+    # ones; rows as Supabase's price_figures() gives them. Bad rows are skipped
     def set_catalogue_prices(self, rows) -> int:
         kept = []
         for row in rows or []:

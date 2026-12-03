@@ -89,6 +89,9 @@ class SupabaseClient:
                 detail = json.loads(error.read().decode("utf-8")).get("message", "")
             except (ValueError, AttributeError, OSError):
                 pass
+            if error.code in (401, 403) and "permission denied" in detail:
+                raise CatalogueError("Supabase said: " + detail + ". Run the latest "
+                                     "Catalogue/supabase.sql in Supabase's SQL editor.")                     from None
             if error.code in (401, 403):
                 raise CatalogueError("Supabase refused the key. Check SUPABASE_KEY in .env "
                                      "(the publishable key) and that supabase.sql was run.") \
@@ -356,6 +359,6 @@ class CatalogueSync:
         return len(rows)
 
     def __fetch_prices(self):
-        rows = self.__client.select("catalogue_price_figures", select="*", limit="5000")
+        rows = self.__client.call("price_figures") or []
         self.__prices.set_catalogue_prices(rows)
         return len(rows)

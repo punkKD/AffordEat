@@ -56,7 +56,7 @@ class FakeSupabase:
         query = dict(urllib.parse.parse_qsl(parts.query))
         if request.get_method() == "POST":
             body = json.loads(request.data)
-            answer = getattr(self, path.replace("rpc/", "rpc_"))(**body)
+            answer = getattr(self, path.replace("rpc/", "rpc_"))(**(body or {}))
         else:
             answer = self.select(path, query)
         return Reply(json.dumps(answer).encode())
@@ -81,16 +81,17 @@ class FakeSupabase:
             self.prices[(p_install, row["ingredient_key"], row["store"], row["channel"])] = row
         return len(p_prices)
 
+    def rpc_price_figures(self):
+        groups = {}
+        for row in self.prices.values():
+            groups.setdefault((row["ingredient_key"], row["store"].lower(), row["channel"]),
+                              []).append(row)
+        return [{**rows[0], "price": statistics.median(r["price"] for r in rows),
+                 "low": min(r["price"] for r in rows), "high": max(r["price"] for r in rows),
+                 "people": sum(r["people"] for r in rows), "copies": len(rows),
+                 "latest": "2026-12-03"} for rows in groups.values()]
+
     def select(self, table, query):
-        if table == "catalogue_price_figures":
-            groups = {}
-            for row in self.prices.values():
-                groups.setdefault((row["ingredient_key"], row["store"].lower(), row["channel"]),
-                                  []).append(row)
-            return [{**rows[0], "price": statistics.median(r["price"] for r in rows),
-                     "low": min(r["price"] for r in rows), "high": max(r["price"] for r in rows),
-                     "people": sum(r["people"] for r in rows), "copies": len(rows),
-                     "latest": "2026-12-03"} for rows in groups.values()]
         rows = {"catalogue_recipes": self.recipes,
                 "catalogue_appliances": self.appliances}[table].values()
         since = query["added_at"].removeprefix("gt.")
@@ -208,6 +209,13 @@ class CatalogueTests(unittest.TestCase):
         with self.assertRaises(CatalogueError) as caught:
             self.mine.sync.sync()
         self.assertIn("SUPABASE_KEY", str(caught.exception))
+        # a table the key may not read is not a key problem: say what Supabase said
+        denied = b'{"code":"42501","message":"permission denied for table catalogue_prices"}'
+        self.supabase.fail = urllib.error.HTTPError(URL, 401, "no", {}, io.BytesIO(denied))
+        with self.assertRaises(CatalogueError) as caught:
+            self.mine.sync.sync()
+        self.assertIn("permission denied for table catalogue_prices", str(caught.exception))
+        self.assertIn("latest Catalogue/supabase.sql", str(caught.exception))
         self.supabase.fail = None
         self.mine.sync.sync()
         self.assertIsNone(self.mine.sync.status()["last_error"])
