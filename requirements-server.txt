@@ -1,0 +1,8 @@
+# what the web server needs (python -m server), without the desktop app's PySide6,
+# so the NAS image stays small. requirements.txt has everything
+google-genai
+openai
+python-dotenv
+pillow
+fastapi
+uvicorn[standard]

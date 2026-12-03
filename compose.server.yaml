@@ -1,0 +1,43 @@
+# AffordEat for your phone, anywhere, from a NAS (or any always-on machine with Docker).
+# The Tailscale container gives AffordEat its own private address with HTTPS,
+#   https://affordeat.<your-tailnet>.ts.net
+# reachable only from your own devices that are logged in to Tailscale. Nothing is opened
+# on your router. See README "Run the phone version on a NAS".
+#
+#   docker compose -f compose.server.yaml up -d --build
+#   docker compose -f compose.server.yaml logs affordeat     (shows the link to open)
+
+services:
+  tailscale:
+    image: tailscale/tailscale:latest
+    hostname: affordeat                    # the name in https://affordeat.<tailnet>.ts.net
+    environment:
+      TS_AUTHKEY: ${TS_AUTHKEY:?Set TS_AUTHKEY in .env (Tailscale admin console > Settings > Keys)}
+      TS_STATE_DIR: /var/lib/tailscale
+      TS_SERVE_CONFIG: /config/serve.json  # HTTPS on 443, passed on to AffordEat
+      TS_USERSPACE: "true"                 # no extra privileges needed on the NAS
+    volumes:
+      - ./tailscale-state:/var/lib/tailscale
+      - ./docker/tailscale-serve.json:/config/serve.json:ro
+    restart: unless-stopped
+
+  affordeat:
+    build:
+      context: .
+      dockerfile: Dockerfile.server
+    image: affordeat-server:latest
+    network_mode: service:tailscale        # shares the Tailscale container's address
+    depends_on:
+      - tailscale
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      AFFORDEAT_DATA_DIR: /data
+      AFFORDEAT_SCAN_DIR: /app/scans
+      # the link printed in the logs; set AFFORDEAT_PUBLIC_URL in .env, e.g.
+      # https://affordeat.tail1234.ts.net (your tailnet name is in the admin console)
+      AFFORDEAT_PUBLIC_URL: ${AFFORDEAT_PUBLIC_URL:-}
+    volumes:
+      - ./data:/data                       # affordeat.db and server_token.txt
+    restart: unless-stopped

@@ -28,3 +28,7 @@ scans/*
 
 # the web server's access token (python -m server)
 server_token.txt
+
+# the NAS setup (compose.server.yaml): Tailscale login keys and the app's data
+tailscale-state/
+data/

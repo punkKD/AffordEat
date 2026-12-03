@@ -341,3 +341,35 @@ After setting up the virtual environment and installing the dependencies in [Run
 ```powershell
 .\.venv\Scripts\python.exe main_gui.py
 ```
+
+## Phone Version
+
+AffordEat also runs as a web app that a phone opens in its browser: plans, the shopping list (with price corrections), recipes, pantry, My Kitchen and Diet & Allergies. The server (`server/`) uses the same services as the desktop app, and the phone screens are in `web/`.
+
+### On the Same Wi-Fi
+
+```powershell
+.\.venv\Scripts\python.exe -m server
+```
+
+Open the link it prints on your phone. The link carries an access token (kept in `server_token.txt`), so only people with the link can use the app and its AI credits. The desktop app and the server share the same `affordeat.db`.
+
+If Tailscale is installed and logged in on the same computer, the server also prints its Tailscale link, which works from anywhere. Run `tailscale serve --bg 8000` once to get an HTTPS link.
+
+### Run the Phone Version on a NAS (Anywhere, with Tailscale)
+
+`compose.server.yaml` runs the server on a NAS, or any always-on machine with Docker, next to a Tailscale container. AffordEat gets its own private address, `https://affordeat.<your-tailnet>.ts.net`, that only your own devices logged in to Tailscale can reach. Nothing is opened on the router.
+
+1. Create a free Tailscale account and install Tailscale on your phone.
+2. In the [Tailscale admin console](https://login.tailscale.com/admin/dns), turn on **MagicDNS** and **HTTPS certificates**.
+3. Under **Settings > Keys**, generate a **reusable** auth key.
+4. Copy the project folder to the NAS. In its `.env` (start from `.env.example`), set `TS_AUTHKEY` to the key and your AI keys. Set `AFFORDEAT_PUBLIC_URL` to `https://affordeat.<your-tailnet>.ts.net`; the tailnet name is shown on the DNS page of the admin console.
+5. To keep your data, copy `affordeat.db` into a `data` folder next to `compose.server.yaml`.
+6. Start it, then read the link from the logs:
+
+```bash
+docker compose -f compose.server.yaml up -d --build
+docker compose -f compose.server.yaml logs affordeat
+```
+
+The NAS keeps its own copy of the database in `data/`. From then on, use the phone, or the same link in a browser on your PC; the desktop app keeps its separate copy. The `tailscale-state` folder holds the NAS's Tailscale login and stays out of git.

@@ -1,14 +1,15 @@
 import argparse
 import os
 import secrets
-import socket
 
 import uvicorn
 
 from app_context import build_app_context
+from server import links
 from server.app import create_app
 
-# python -m server            starts AffordEat for phones on the same Wi-Fi
+# python -m server            starts AffordEat for your phone: on the same Wi-Fi, or
+#                             anywhere with Tailscale (see server/links.py)
 # python -m server --port 8080
 
 
@@ -27,17 +28,6 @@ def load_token(data_dir) -> str:
     return token
 
 
-# this PC's address on the Wi-Fi. Connecting a UDP socket sends nothing; it only
-# makes the PC choose the network card it would use
-def lan_address() -> str:
-    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
-        try:
-            probe.connect(("10.255.255.255", 1))
-            return probe.getsockname()[0]
-        except OSError:
-            return "127.0.0.1"
-
-
 def main():
     parser = argparse.ArgumentParser(description="Run AffordEat for your phone.")
     parser.add_argument("--host", default="0.0.0.0",
@@ -48,13 +38,15 @@ def main():
     context = build_app_context()
     token = load_token(context.paths.data_dir)
     app = create_app(context, token=token)
-    address = lan_address() if args.host == "0.0.0.0" else args.host
-    print("\nAffordEat server")
-    print(f"  On your phone (same Wi-Fi), open:  http://{address}:{args.port}/login?token={token}")
-    print(f"  On this PC:                        http://127.0.0.1:{args.port}/login?token={token}")
-    print("  Keep the link to yourself: anyone with it can use your AI credits.")
-    print("  If the phone can't connect, allow Python through Windows Firewall "
-          "(Private networks).\n", flush=True)
+    print()
+    print("AffordEat server")
+    for where, address in links.addresses(args.host, args.port):
+        print(f"  {where + ':':<40} {address}/login?token={token}")
+    print("  Keep the links to yourself: anyone with one can use your AI credits.")
+    if args.host == "0.0.0.0" and os.name == "nt":
+        print("  If the phone can't connect, allow Python through Windows Firewall "
+              "(Private networks).")
+    print(flush=True)
     try:
         uvicorn.run(app, host=args.host, port=args.port, log_level="warning")
     finally:
