@@ -146,6 +146,13 @@ class PlanState:
                     pass
             return held
 
+    # after the user corrects a price: the open plans use it straight away
+    def reprice(self):
+        with self.lock:
+            for held in (self.draft, self.current):
+                if held is not None:
+                    held.plan = self._service.reprice(held.plan)
+
     def finish_current(self):
         with self.lock:
             held = self.held("current")

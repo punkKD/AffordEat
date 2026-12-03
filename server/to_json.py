@@ -1,6 +1,7 @@
 from datetime import date
 
 from Meals.cooking_difficulty import LEVEL_NAMES
+from Prices.price_store import ingredient_key
 
 # turns the app's objects into plain dictionaries the phone can read as JSON
 
@@ -18,8 +19,9 @@ def meal_json(meal) -> dict:
 
 
 # a plan with its shopping list ticks: bought is {item name: pantry expiry date or None}
-def plan_json(plan, bought=None, *, plan_id=None, saved_on=None) -> dict:
+def plan_json(plan, bought=None, *, plan_id=None, saved_on=None, my_prices=None) -> dict:
     bought = bought or {}
+    my_prices = my_prices or {}
     request = plan.request
     items = plan.shopping_list
     ticked = [item for item in items if item.name in bought]
@@ -32,7 +34,9 @@ def plan_json(plan, bought=None, *, plan_id=None, saved_on=None) -> dict:
         "meals_asked": request.number_of_meals,
         "spare_count": len(plan.spare_meals),
         "shopping_list": [{**item.to_dict(), "bought": item.name in bought,
-                           "pantry_expiry": _iso(bought.get(item.name))} for item in items],
+                           "pantry_expiry": _iso(bought.get(item.name)),
+                           "my_price": price_json(my_prices.get(ingredient_key(item.name)))}
+                          for item in items],
         "budget": request.budget,
         "budget_mode": request.budget_mode,
         "spending_limit": request.spending_limit,
@@ -44,6 +48,16 @@ def plan_json(plan, bought=None, *, plan_id=None, saved_on=None) -> dict:
         "bought_count": len(ticked),
         "item_count": len(items),
     }
+
+
+# a price the user entered (PriceReport), or None when the AI's estimate is used
+def price_json(report) -> dict | None:
+    if report is None:
+        return None
+    return {"ingredient": report.ingredient, "product": report.product, "price": report.price,
+            "store": report.store, "channel": report.channel, "pack_size": report.pack_size,
+            "on_promotion": report.on_promotion, "reported_at": report.reported_at,
+            "where": report.where}
 
 
 def pantry_item_json(item, today=None) -> dict:

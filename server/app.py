@@ -14,10 +14,11 @@ from Meals.meal_plan_validator import MealPlanValidator
 from Pantry.ingredient_name_matcher import IngredientNameMatcher
 from Pantry.pantry_item import PantryItem
 from Pantry.shelf_life import estimate_expiry
+from Prices.price_store import CHANNELS
 from Recipes.recipe_facts import work_out_facts
 from server.plan_state import Busy, PlanState
 from server.profile_routes import add_profile_routes
-from server.to_json import meal_json, pantry_item_json, plan_json, profile_json
+from server.to_json import meal_json, pantry_item_json, plan_json, price_json, profile_json
 
 # The JSON API the phone uses. Every route is under /api and needs the server's access
 # token, so others on the same Wi-Fi can't use the app (or its AI credits). The phone
@@ -47,6 +48,16 @@ class TickBody(BaseModel):
 
 class SwapBody(BaseModel):
     meal_index: int
+
+
+class PriceBody(BaseModel):
+    ingredient: str
+    price: float
+    store: str
+    channel: str = "in_store"
+    product: str = ""
+    pack_size: str = ""
+    on_promotion: bool = False
 
 
 class PantryBody(BaseModel):
@@ -152,7 +163,8 @@ def create_app(context, *, token: str | None, run_job=None) -> FastAPI:
     def held_json(held):
         return None if held is None else plan_json(held.plan, held.bought,
                                                    plan_id=held.plan_id,
-                                                   saved_on=held.saved_on)
+                                                   saved_on=held.saved_on,
+                                                   my_prices=context.price_store.my_prices())
 
     # favourites first, then every other recipe ever generated or written
     def all_recipes():
@@ -299,6 +311,32 @@ def create_app(context, *, token: str | None, run_job=None) -> FastAPI:
     @locked
     def remove_favourite(name: str):
         recipes.delete(find_recipe(name).name)
+
+    # ---------- prices the user corrected ----------
+
+    @app.get("/api/prices/{ingredient}")
+    @locked
+    def get_price(ingredient: str):
+        return {"mine": price_json(context.price_store.my_price(ingredient)),
+                "stores": context.price_store.stores(), "channels": CHANNELS}
+
+    # the user's price is used for this ingredient in every plan from now on,
+    # and in the open plans straight away
+    @app.post("/api/prices")
+    @locked
+    def save_price(body: PriceBody):
+        report = context.price_store.report(
+            body.ingredient, body.product, body.price, body.store, body.channel,
+            pack_size=body.pack_size, on_promotion=body.on_promotion)
+        state.reprice()
+        return {"mine": price_json(report)}
+
+    # back to the AI's estimate from the next plan (the open plans keep this price)
+    @app.delete("/api/prices/{ingredient}", status_code=204)
+    @locked
+    def reset_price(ingredient: str):
+        if not context.price_store.reset(ingredient):
+            raise LookupError(f"You haven't set a price for {ingredient}.")
 
     # ---------- pantry ----------
 

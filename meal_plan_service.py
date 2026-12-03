@@ -3,6 +3,7 @@ import sqlite3
 from Data.DataManager import DataManager
 from Logic.logic_manager import LogicManager
 from Meals.grocery_item import GroceryItem
+from Meals.meal import Meal
 from Meals.meal_plan import MealPlan
 from Meals.meal_plan_request import MealPlanRequest
 from Profile import allergen_catalog
@@ -127,6 +128,25 @@ class MealPlanService:
         if self.__price_store is not None:
             self.__price_store.apply_to_meals(meals)
 
+    # the plan with the user's latest prices put in, so totals and the budget are
+    # up to date after they correct a price (the plan itself is not changed)
+    def reprice(self, meal_plan: MealPlan) -> MealPlan:
+        if self.__price_store is None:
+            return meal_plan
+
+        def repriced(meals):
+            dicts = [meal.to_dict() for meal in meals]
+            self.__use_my_prices(dicts)
+            return [Meal.from_dict(meal) for meal in dicts]
+
+        shopping = [{"ingredients": [item.to_dict() for item in meal_plan.shopping_list]}]
+        self.__use_my_prices(shopping)
+        return MealPlan(repriced(meal_plan.meals),
+                        [GroceryItem(entry["name"], entry["product"],
+                                     entry["estimated_price_sgd"])
+                         for entry in shopping[0]["ingredients"]],
+                        meal_plan.request, repriced(meal_plan.spare_meals))
+
     # saves to the meal plan history and links the plan to its recipes; it becomes the
     # current plan. bought: the shopping-list items already ticked. Returns the plan id
     def save_plan(self, meal_plan: MealPlan, bought=None) -> int | None:
@@ -157,6 +177,10 @@ class MealPlanService:
                                 float(item["estimated_price_sgd"]))
                     for item in past.get_data("shopping_list")]
         plan = MealPlan(past.get_meals(), shopping, past.to_request(), spares)
+        try:
+            plan = self.reprice(plan)      # prices corrected since it was saved
+        except sqlite3.Error:
+            pass
         return plan_id, plan, bought, past.get_data("date_created")
 
     # the user finished cooking from this plan

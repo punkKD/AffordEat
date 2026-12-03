@@ -395,13 +395,16 @@ function showPlanDetail(plan, hasOther = false) {
         : `${money(-left)} over your ${money(plan.budget)} budget`}</p>
     </div>
     ${plan.shopping_list.map((item) => `
-      <button class="shop-item ${item.bought ? "done" : ""}" data-action="tick" data-name="${esc(item.name)}"
-        aria-pressed="${item.bought}">
-        <span class="box">${item.bought ? "✓" : ""}</span>
-        <span class="info"><span class="name">${esc(titleCase(item.name))}</span><br>
-        <span class="muted small">${esc(item.product)}${item.bought ? " · in your pantry" : ""}</span></span>
-        <span class="price">${money(item.estimated_price_sgd)}</span>
-      </button>`).join("")}`;
+      <div class="shop-item ${item.bought ? "done" : ""}">
+        <button class="tick" data-action="tick" data-name="${esc(item.name)}" aria-pressed="${item.bought}">
+          <span class="box">${item.bought ? "✓" : ""}</span>
+          <span class="info"><span class="name">${esc(titleCase(item.name))}</span><br>
+          <span class="muted small">${esc(item.product)}${item.bought ? " · in your pantry" : ""}</span>
+          ${item.my_price ? `<br><span class="tag">Your price · ${esc(item.my_price.store)}</span>` : ""}</span>
+        </button>
+        <button class="price" data-action="price" data-index="${plan.shopping_list.indexOf(item)}"
+          aria-label="Correct the price of ${esc(item.name)}">${money(item.estimated_price_sgd)}<span class="pen">✎</span></button>
+      </div>`).join("")}`;
 
   const root = view(`
     <div class="row between">
@@ -445,6 +448,10 @@ function showPlanDetail(plan, hasOther = false) {
       const bought = button.getAttribute("aria-pressed") !== "true";
       const updated = await api(`/plan/${which}/bought`, { method: "POST", body: { name: button.dataset.name, bought } });
       showPlanDetail(updated, hasOther);
+    }),
+    price: (button) => priceSheet(plan.shopping_list[Number(button.dataset.index)], async () => {
+      const plans = await api("/plan");
+      showPlanDetail(draft ? plans.draft : plans.current, hasOther);
     }),
     save: (button) => busy(button, async () => {
       const saved = await api("/plan/draft/save", { method: "POST" });

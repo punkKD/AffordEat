@@ -120,6 +120,38 @@ class ServerTests(ServerTestCase):
         self.assertIsNone(self.client.get("/api/plan").json()["current"])
         self.assertEqual(self.client.post("/api/plan/current/finish").status_code, 404)
 
+    def test_correcting_a_price_updates_the_open_plans(self):
+        self.make_plan()
+        draft = self.client.get("/api/plan").json()["draft"]
+        item = draft["shopping_list"][0]
+        self.assertIsNone(item["my_price"])
+        total_before = draft["total"]
+        info = self.client.get(f"/api/prices/{item['name']}").json()
+        self.assertIsNone(info["mine"])
+        self.assertIn("FairPrice", info["stores"])
+
+        saved = self.client.post("/api/prices", json={
+            "ingredient": item["name"], "price": 1.0, "store": "Sheng Siong",
+            "channel": "in_store", "product": "Cheap pack"}).json()
+        self.assertEqual(saved["mine"]["where"], "Sheng Siong, in store")
+        draft = self.client.get("/api/plan").json()["draft"]
+        first = draft["shopping_list"][0]
+        self.assertEqual((first["estimated_price_sgd"], first["product"]), (1.0, "Cheap pack"))
+        self.assertEqual(first["my_price"]["price"], 1.0)
+        self.assertAlmostEqual(draft["total"], total_before - 2.0)   # was 3.00, now 1.00
+
+        self.client.post("/api/plan/draft/save")
+        self.client.post("/api/prices", json={"ingredient": item["name"], "price": 2.5,
+                                              "store": "Giant", "channel": "online"})
+        self.use_ai(self.ai)                                    # a restart keeps the price
+        current = self.client.get("/api/plan").json()["current"]
+        self.assertEqual(current["shopping_list"][0]["estimated_price_sgd"], 2.5)
+
+        self.assertEqual(self.client.post("/api/prices", json={
+            "ingredient": item["name"], "price": 0, "store": "Giant"}).status_code, 400)
+        self.assertEqual(self.client.delete(f"/api/prices/{item['name']}").status_code, 204)
+        self.assertEqual(self.client.delete(f"/api/prices/{item['name']}").status_code, 404)
+
     def test_failed_ai_is_reported(self):
         self.use_ai(FakeAI(error="No AI provider is configured."))
         job = self.make_plan()
