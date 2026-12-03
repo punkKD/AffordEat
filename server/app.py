@@ -15,6 +15,7 @@ from Pantry.ingredient_name_matcher import IngredientNameMatcher
 from Pantry.pantry_item import PantryItem
 from Pantry.shelf_life import estimate_expiry
 from Prices.price_store import CHANNELS
+from Profile.first_run import setup_needed
 from Recipes.recipe_facts import work_out_facts
 from server.plan_state import Busy, PlanState
 from server.profile_routes import add_profile_routes
@@ -206,6 +207,7 @@ def create_app(context, *, token: str | None, run_job=None) -> FastAPI:
                 "recipe_count": len(everything),
                 "favourite_count": len(favourites),
                 "profile": profile_json(context.profile_store.load()),
+                "setup_needed": setup_needed(context.profile_store),   # first run
             }
 
     @app.get("/api/profile")

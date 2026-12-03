@@ -1,7 +1,7 @@
 "use strict";
 // AffordEat on a phone: one page, the screens are drawn from the server's JSON API
 // (server/app.py). The address after # says which screen: #/home, #/plan,
-// #/plan/new, #/plan/current, #/recipes, #/recipe/<name>, #/recipe-edit/<name>, #/pantry
+// #/welcome (first run), #/plan/new, #/plan/current, #/recipes, #/recipe/<name>, #/recipe-edit/<name>, #/pantry
 
 const NAV = ["home", "plan", "recipes", "pantry"];
 // the same loading messages as the desktop app (GUI/components/loading_panel.py)
@@ -156,6 +156,10 @@ function showLocked() {
 
 async function showHome() {
   const s = await api("/summary");
+  if (s.setup_needed) {           // first run: Getting started comes first
+    location.replace("#/welcome");
+    return;
+  }
   let plan;
   if (s.job && s.job.status === "running") {
     plan = ["Your meal plan is being made", esc(s.job.message), "See progress", "#/plan"];
@@ -174,6 +178,10 @@ async function showHome() {
   view(`
     <h1>Hello!</h1>
     <p class="muted">Eat well for less.</p>
+    ${localStorage.getItem(SETUP_OPEN) ? `<section class="card">
+      <h2>Finish getting started</h2>
+      <p class="muted small">A few steps left so plans fit your diet and kitchen.</p>
+      <a class="button secondary wide" href="#/welcome">Back to getting started</a></section>` : ""}
     <section class="card highlight">
       <h2>${plan[0]}</h2><p>${plan[1]}</p>
       <a class="button wide" href="${plan[3]}">${plan[2]}</a>
@@ -731,12 +739,13 @@ async function route() {
   stopTimers();
   document.querySelectorAll(".backdrop").forEach((b) => b.remove());
   const [name = "home", ...rest] = location.hash.replace(/^#\/?/, "").split("/");
-  const tab = { recipe: "recipes", "recipe-edit": "recipes", scan: "pantry", history: "plan" }[name] || (NAV.includes(name) ? name : "home");
+  const tab = { welcome: "home", recipe: "recipes", "recipe-edit": "recipes", scan: "pantry", history: "plan" }[name] || (NAV.includes(name) ? name : "home");
   document.querySelectorAll("#nav a").forEach((link) => {
     if (link.dataset.tab === tab) link.setAttribute("aria-current", "page");
     else link.removeAttribute("aria-current");
   });
   window.scrollTo(0, 0);
+  showSetupBar(name);
   try {
     if (name === "plan" && rest[0] === "new") await showPlanForm();
     else if (name === "plan") await showPlan(rest[0]);
@@ -749,6 +758,7 @@ async function route() {
     else if (name === "scan") await showScan();
     else if (name === "history" && rest[0]) await showPastPlan(Number(rest[0]));
     else if (name === "history") await showHistory();
+    else if (name === "welcome") await showWelcome();
     else await showHome();
     document.body.classList.remove("locked");
   } catch (error) {

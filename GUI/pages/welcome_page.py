@@ -3,19 +3,7 @@ from PySide6.QtWidgets import (QFrame, QHBoxLayout, QLabel, QPushButton, QVBoxLa
                                QWidget)
 
 from GUI.styles.apply_theme import apply_theme
-
-# (page, icon, title, what it's for, button)
-STEPS = [
-    ("profile", "♥", "Diet & Allergies",
-     "Tell us what you can't eat. Every meal plan follows it, so this one matters most.",
-     "Set my diet"),
-    ("kitchen", "⌂", "My Kitchen",
-     "Pick the appliances you have and how confident you are cooking, so recipes only "
-     "use what's in your kitchen.", "Set up my kitchen"),
-    ("my_pantry", "☷", "My Pantry",
-     "Add what's already at home. Plans use it first, so you buy less.",
-     "Add pantry items"),
-]
+from Profile.first_run import STEPS
 
 
 # first run: three cards that walk a new user through setting up the app. Each card

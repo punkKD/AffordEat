@@ -268,6 +268,25 @@ button.list-row.pick b { color: var(--text); }
 .small-stepper output { font-size: 1rem; min-width: 2ch; }
 label.button { position: relative; }
 
+/* ---------- getting started ---------- */
+.setup-bar {
+  position: sticky; z-index: 4; top: calc(46px + env(safe-area-inset-top));
+  display: flex; align-items: center; gap: 10px; padding: 8px 14px;
+  background: var(--brand-soft); color: var(--brand-text); font-size: 0.85rem;
+}
+.setup-bar[hidden] { display: none; }
+.setup-bar span { flex: 1; }
+.setup-bar a { font-weight: 700; white-space: nowrap; }
+.setup-number {
+  width: 30px; height: 30px; border-radius: 999px; background: var(--brand); color: white;
+  display: grid; place-items: center; font-weight: 700;
+}
+.setup-card { margin-bottom: 12px; }
+.setup-card h2 { margin-top: 10px; }
+.setup-card.done { border-color: var(--good-soft); }
+.setup-card.done .setup-number { background: var(--good); }
+body.locked .setup-bar { display: none; }
+
 /* ---------- recipe editor ---------- */
 textarea { padding: 10px 12px; min-height: 0; font: inherit; font-size: 16px; resize: vertical; line-height: 1.4; }
 .group-label { margin: 12px 0 6px; font-weight: 600; font-size: 0.9rem; color: var(--muted); }

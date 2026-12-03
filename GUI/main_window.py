@@ -15,7 +15,7 @@ from GUI.pages.pantry_page import PantryPage
 from GUI.pages.profile_page import ProfilePage
 from GUI.pages.scan_item_page import ScanItemPage
 from GUI.pages.welcome_page import STEPS as SETUP_STEPS, WelcomePage
-from Profile.user_profile import UserProfile
+from Profile.first_run import finish_setup, steps_with_data
 from app_context import build_app_context
 from Meals.servings import format_amount
 from GUI.components.text import title_case
@@ -280,25 +280,15 @@ class MainWindow(QMainWindow):
     # a step is done once its page was opened (no restrictions is a valid answer),
     # or when it already holds something
     def __setup_done(self):
-        try:
-            profile = self.__profile_store.load()
-            has_diet = profile is not None and bool(
-                profile.dietary_requirements or profile.allergies
-                or profile.custom_restrictions)
-            has_kitchen = bool(self.__appliance_store.list()) or (
-                profile is not None and bool(profile.cooking.appliances))
-            has_pantry = bool(self.pantry_manager.get_ingredient_names())
-        except Exception:
-            has_diet = has_kitchen = has_pantry = False
-        has_data = {"profile": has_diet, "kitchen": has_kitchen, "my_pantry": has_pantry}
+        has_data = steps_with_data(self.__profile_store, self.__appliance_store,
+                                   self.pantry_manager)
         return {page: page in self.__visited or has_data[page]
                 for page, *_ in SETUP_STEPS}
 
     # saves a profile (even an empty one), so Getting started isn't shown again
     def __finish_onboarding(self):
         try:
-            if self.__profile_store.load() is None:
-                self.__profile_store.save(UserProfile())
+            finish_setup(self.__profile_store)
         except Exception as error:
             QMessageBox.warning(self, "Setup not saved",
                                 f"Your setup could not be saved: {error}")

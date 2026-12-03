@@ -9,10 +9,14 @@ from Profile import allergen_catalog
 from Profile.cooking_preferences import (APPLIANCES, COOKWARE, SKILL_DESCRIPTIONS,
                                          SPICE_DESCRIPTIONS)
 from Profile.custom_restriction import CustomRestriction
+from Profile.first_run import STEPS, finish_setup, setup_needed, steps_with_data
 from Profile.user_profile import UserProfile
 
 # My Kitchen and Diet & Allergies for the phone: the same profile and kitchen the desktop
-# pages save (ProfileStore, ApplianceStore), so a change on one shows on the other
+# pages save (ProfileStore, ApplianceStore), so a change on one shows on the other.
+# Also Getting started, the first-run steps (Profile/first_run.py)
+
+SETUP_LINKS = {"profile": "#/diet", "kitchen": "#/kitchen", "my_pantry": "#/pantry"}
 
 
 class CookingBody(BaseModel):
@@ -80,6 +84,25 @@ def add_profile_routes(app: FastAPI, context, locked):
 
     def load():
         return profiles.load() or UserProfile()
+
+    # ---------- getting started ----------
+
+    @app.get("/api/setup")
+    @locked
+    def setup():
+        has_data = steps_with_data(profiles, store, context.pantry_manager)
+        return {"needed": setup_needed(profiles),
+                "steps": [{"id": step, "icon": icon, "title": title, "text": text,
+                           "button": button, "link": SETUP_LINKS[step],
+                           "has_data": has_data[step]}
+                          for step, icon, title, text, button in STEPS]}
+
+    # "Start using AffordEat" (or skip): saves an empty profile if there is none
+    @app.post("/api/setup/finish")
+    @locked
+    def finish():
+        finish_setup(profiles)
+        return {"needed": False}
 
     def change_cooking(**changes):
         profile = load()
