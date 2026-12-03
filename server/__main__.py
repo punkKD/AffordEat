@@ -40,8 +40,14 @@ def main():
     app = create_app(context, token=token)
     print()
     print("AffordEat server")
-    for where, address in links.addresses(args.host, args.port):
+    found = links.addresses(args.host, args.port)
+    for where, address in found:
         print(f"  {where + ':':<40} {address}/login?token={token}")
+    if any(address.startswith("https://") for _where, address in found):
+        print("  To install it as an app on the phone, open the https:// link.")
+    else:
+        print("  To install it as an app on the phone, it needs an https:// link: "
+              "run `tailscale serve` (see README).")
     print("  Keep the links to yourself: anyone with one can use your AI credits.")
     if args.host == "0.0.0.0" and os.name == "nt":
         print("  If the phone can't connect, allow Python through Windows Firewall "

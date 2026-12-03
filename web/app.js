@@ -111,11 +111,19 @@ function stopTimers() {
 }
 
 async function api(path, { method = "GET", body } = {}) {
-  const response = await fetch("/api" + path, {
-    method,
-    headers: body ? { "Content-Type": "application/json" } : {},
-    body: body ? JSON.stringify(body) : undefined,
-  });
+  let response;
+  try {
+    response = await fetch("/api" + path, {
+      method,
+      headers: body ? { "Content-Type": "application/json" } : {},
+      body: body ? JSON.stringify(body) : undefined,
+      // reading gives up after 15 s; saving waits (a photo scan can take a while)
+      signal: method === "GET" && window.AbortSignal && AbortSignal.timeout ? AbortSignal.timeout(15000) : undefined,
+    });
+  } catch {
+    throw new Error("Can't reach the AffordEat server. Check it's running and that this phone "
+      + "is on the same Wi-Fi or on Tailscale.");
+  }
   if (response.status === 401) {
     showLocked();
     throw new Error("locked");
@@ -151,7 +159,20 @@ function showLocked() {
   view(`<section class="card center" style="margin-top:40px">
     <h1>Connect this phone</h1>
     <p class="muted">Open the link shown in the AffordEat server window on your PC
-    (it starts with /login?token=). You only need to do this once.</p></section>`);
+    (it starts with /login?token=). You only need to do this once.</p>
+    <p class="muted small">Using the installed app? Paste the link here instead:</p>
+    <form id="loginForm" class="stack">
+      <input id="loginLink" type="text" autocomplete="off" autocapitalize="off" spellcheck="false"
+        placeholder="https://…/login?token=…">
+      <button class="button wide" type="submit">Connect</button>
+    </form></section>`);
+  $("#loginForm").addEventListener("submit", (event) => {
+    event.preventDefault();
+    const text = $("#loginLink").value.trim();
+    const found = text.match(/[?&]token=([^&#\s]+)/);
+    const token = found ? decodeURIComponent(found[1]) : text;
+    if (token) location.href = "/login?token=" + encodeURIComponent(token);
+  });
 }
 
 async function showHome() {
@@ -210,7 +231,9 @@ async function showHome() {
         <a class="button secondary small" href="#/kitchen">My Kitchen</a>
       </div>
     </section>
+    <div id="installSlot"></div>
   `);
+  drawInstallCard($("#installSlot"));
 }
 
 function daysTag(days) {
@@ -763,9 +786,10 @@ async function route() {
     document.body.classList.remove("locked");
   } catch (error) {
     if (error.message === "locked") return;
-    view(`<section class="card" style="margin-top:20px"><h2>Something went wrong</h2>
+    const offline = /reach the AffordEat server/.test(error.message);
+    view(`<section class="card" style="margin-top:20px"><h2>${offline ? "Can't connect" : "Something went wrong"}</h2>
       <p class="error-text">${esc(error.message)}</p>
-      <p class="muted small">Is the AffordEat server still running on your PC?</p>
+      ${offline ? "" : `<p class="muted small">Is the AffordEat server still running?</p>`}
       <button class="button" onclick="route()">Try again</button></section>`);
   }
 }

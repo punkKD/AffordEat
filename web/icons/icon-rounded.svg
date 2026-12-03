@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- AffordEat: a bowl with steam, pastel yellow on orange. Everything sits inside the
+       middle 80% so launchers can crop it to a circle (maskable icon) -->
+  <rect width="512" height="512" rx="112" fill="#C2410C"/>
+  <g fill="none" stroke="#FDE9B8" stroke-width="22" stroke-linecap="round">
+    <path d="M200 222c-18-22 18-40 0-66"/>
+    <path d="M256 222c-18-22 18-40 0-66"/>
+    <path d="M312 222c-18-22 18-40 0-66"/>
+  </g>
+  <path d="M120 262h272a136 128 0 0 1-272 0z" fill="#FDE9B8"/>
+  <rect x="206" y="376" width="100" height="22" rx="11" fill="#FDE9B8"/>
+  <rect x="120" y="262" width="272" height="16" fill="#F59E0B" opacity="0.55"/>
+</svg>

@@ -373,3 +373,12 @@ docker compose -f compose.server.yaml logs affordeat
 ```
 
 The NAS keeps its own copy of the database in `data/`. From then on, use the phone, or the same link in a browser on your PC; the desktop app keeps its separate copy. The `tailscale-state` folder holds the NAS's Tailscale login and stays out of git.
+
+### Install It as an App
+
+On the phone, open the **https://** link (the Tailscale one; a plain Wi-Fi `http://` link only works as a website, because phones only install apps from secure pages). Then:
+
+- **Android (Chrome):** tap **Install** on the AffordEat home screen card, or **⋮ > Install app**.
+- **iPhone (Safari):** tap **Share**, then **Add to Home Screen**. The installed app keeps its own login, so the first time it asks for the link: paste the `/login?token=` link into it.
+
+The app opens full screen with its own icon. Its screens are kept on the phone (`web/sw.js`), so it opens even when the server is off and says it can't reach it; plans, prices and the pantry always come from the server.

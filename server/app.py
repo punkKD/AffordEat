@@ -1,4 +1,5 @@
 import functools
+import mimetypes
 import secrets
 import sqlite3
 from datetime import date
@@ -31,6 +32,7 @@ from server.to_json import meal_json, pantry_item_json, plan_json, price_json, p
 # The phone screens themselves (web/) are served from / once they exist.
 
 WEB_DIR = Path(__file__).resolve().parent.parent / "web"
+mimetypes.add_type("application/manifest+json", ".webmanifest")   # the app manifest
 COOKIE = "affordeat_token"
 TOKEN_HEADER = "x-affordeat-token"
 
@@ -110,7 +112,8 @@ def create_app(context, *, token: str | None, run_job=None) -> FastAPI:
         given = request.query_params.get("token", "")
         if token and not secrets.compare_digest(given.encode(), token.encode()):
             return HTMLResponse("<p>That link is out of date. Use the one shown when the "
-                                "AffordEat server started.</p>", status_code=401)
+                                "AffordEat server started.</p><p><a href='/'>Try again</a></p>",
+                                status_code=401)
         response = RedirectResponse("/", status_code=303)
         response.set_cookie(COOKIE, token or "", max_age=365 * 24 * 3600,
                             httponly=True, samesite="lax")
