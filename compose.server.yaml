@@ -6,6 +6,9 @@
 #
 #   docker compose -f compose.server.yaml up -d --build
 #   docker compose -f compose.server.yaml logs affordeat     (shows the link to open)
+#
+# For a NAS's Docker app (e.g. UGREEN), `python tools/make_nas_bundle.py` makes a ready
+# folder with this file as docker-compose.yml; see the NAS-SETUP.txt in it.
 
 services:
   tailscale:
@@ -30,8 +33,7 @@ services:
     depends_on:
       - tailscale
     env_file:
-      - path: .env
-        required: false
+      - .env                               # your AI keys
     environment:
       AFFORDEAT_DATA_DIR: /data
       AFFORDEAT_SCAN_DIR: /app/scans
@@ -39,5 +41,7 @@ services:
       # https://affordeat.tail1234.ts.net (your tailnet name is in the admin console)
       AFFORDEAT_PUBLIC_URL: ${AFFORDEAT_PUBLIC_URL:-}
     volumes:
-      - ./data:/data                       # affordeat.db and server_token.txt
+      # affordeat.db and server_token.txt. Not "data": Windows would mix it up with the
+      # Data code folder when the project is copied from a PC
+      - ./nas-data:/data
     restart: unless-stopped

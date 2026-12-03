@@ -358,13 +358,15 @@ If Tailscale is installed and logged in on the same computer, the server also pr
 
 ### Run the Phone Version on a NAS (Anywhere, with Tailscale)
 
+**Quickest way (e.g. a UGREEN NAS's Docker app):** run `python tools/make_nas_bundle.py`. It makes `dist/affordeat-nas`, a folder with only what the server needs, `docker-compose.yml`, a copy of your database, a `.env` with your AI keys and the NAS's address, and `NAS-SETUP.txt` with the steps. Add your Tailscale auth key to its `.env`, copy the folder to the NAS, and create a Docker project from it. The steps below are the same thing by hand.
+
 `compose.server.yaml` runs the server on a NAS, or any always-on machine with Docker, next to a Tailscale container. AffordEat gets its own private address, `https://affordeat.<your-tailnet>.ts.net`, that only your own devices logged in to Tailscale can reach. Nothing is opened on the router.
 
 1. Create a free Tailscale account and install Tailscale on your phone.
 2. In the [Tailscale admin console](https://login.tailscale.com/admin/dns), turn on **MagicDNS** and **HTTPS certificates**.
 3. Under **Settings > Keys**, generate a **reusable** auth key.
 4. Copy the project folder to the NAS. In its `.env` (start from `.env.example`), set `TS_AUTHKEY` to the key and your AI keys. Set `AFFORDEAT_PUBLIC_URL` to `https://affordeat.<your-tailnet>.ts.net`; the tailnet name is shown on the DNS page of the admin console.
-5. To keep your data, copy `affordeat.db` into a `data` folder next to `compose.server.yaml`.
+5. To keep your data, copy `affordeat.db` into a `nas-data` folder next to `compose.server.yaml`.
 6. Start it, then read the link from the logs:
 
 ```bash
@@ -372,7 +374,20 @@ docker compose -f compose.server.yaml up -d --build
 docker compose -f compose.server.yaml logs affordeat
 ```
 
-The NAS keeps its own copy of the database in `data/`. From then on, use the phone, or the same link in a browser on your PC; the desktop app keeps its separate copy. The `tailscale-state` folder holds the NAS's Tailscale login and stays out of git.
+The NAS keeps its own copy of the database in `nas-data/`. From then on, use the phone, or the same link in a browser on your PC; the desktop app keeps its separate copy. The `tailscale-state` folder holds the NAS's Tailscale login and stays out of git.
+
+### Keep the NAS Up to Date (with Gitea)
+
+If the NAS runs Gitea, push the project there and keep a clone on the NAS. The NAS then runs AffordEat from the clone, and one command updates it:
+
+```bash
+# on the PC
+git push gitea main
+# on the NAS (SSH), inside the clone
+sudo sh tools/nas_update.sh
+```
+
+`tools/nas_update.sh` pulls the latest code (with the NAS's git, or a small git container if it has none), rebuilds the image and restarts AffordEat as the Docker project `affordeat`. `.env`, `nas-data/` and `tailscale-state/` are not in git, so updates never touch your keys, data or Tailscale login.
 
 ### Install It as an App
 

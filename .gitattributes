@@ -1,0 +1,2 @@
+# shell scripts run on the NAS (Linux): keep their line endings Unix-style
+*.sh text eol=lf

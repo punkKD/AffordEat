@@ -6,6 +6,8 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     AFFORDEAT_DATA_DIR=/data
 
+RUN apt-get update     && apt-get install -y --no-install-recommends fonts-dejavu-core     && rm -rf /var/lib/apt/lists/*
+
 COPY requirements-server.txt .
 RUN python -m pip install --no-cache-dir -r requirements-server.txt
 

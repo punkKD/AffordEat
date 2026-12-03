@@ -29,4 +29,5 @@ scans
 
 # the NAS setup: Tailscale keys and the app data stay on the NAS
 tailscale-state
-data
+nas-data
+dist

@@ -31,4 +31,5 @@ server_token.txt
 
 # the NAS setup (compose.server.yaml): Tailscale login keys and the app's data
 tailscale-state/
-data/
+nas-data/
+dist/
