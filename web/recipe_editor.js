@@ -316,26 +316,40 @@ async function showArchived() {
   });
 }
 
-// #/import: a recipe website's link, or pasted text (e.g. a video's caption) -> a draft
-// in the editor to check. No AI unless the user taps "Read it with AI" (1 AI call)
+// #/import: a recipe website's link, pasted text (e.g. a video's caption) or screenshots
+// -> a draft in the editor to check. Links and text: no AI unless the user taps "Read it
+// with AI" (1 AI call). Screenshots: always 1 AI call, for all of them together
 async function showImport() {
   state.importMode = state.importMode || "link";
-  const link = state.importMode === "link";
+  state.importShots = state.importShots || [];
+  const mode = state.importMode;
+  const options = await api("/recipe-import");
+  const shots = state.importShots;
+  const thumbs = shots.map((file, i) => `<figure><img src="${URL.createObjectURL(file)}" alt="Screenshot ${i + 1}">
+    <button class="icon-button" data-action="dropShot" data-i="${i}" aria-label="Remove screenshot ${i + 1}">✕</button></figure>`).join("");
   const root = view(`
     <a class="button quiet back" href="#/recipes">‹ My Recipes</a>
     <h1>Import a recipe</h1>
-    <p class="muted">From a recipe website, or text you copied, such as a video's caption. You check it before it's saved.</p>
+    <p class="muted">From a recipe website, text you copied (such as a video's caption) or screenshots. You check it before it's saved.</p>
     <div class="segmented">
-      <button data-action="mode" data-mode="link" aria-pressed="${link}">Link</button>
-      <button data-action="mode" data-mode="text" aria-pressed="${!link}">Paste text</button>
+      <button data-action="mode" data-mode="link" aria-pressed="${mode === "link"}">Link</button>
+      <button data-action="mode" data-mode="text" aria-pressed="${mode === "text"}">Text</button>
+      <button data-action="mode" data-mode="shots" aria-pressed="${mode === "shots"}">Screenshots</button>
     </div>
     <section class="card">
-      ${link ? `<label class="field"><span>Recipe page link</span>
+      ${mode === "link" ? `<label class="field"><span>Recipe page link</span>
           <input id="impUrl" type="url" inputmode="url" maxlength="2000" placeholder="https://..." value="${esc(state.importUrl || "")}"></label>
-        <p class="muted small">Recipe websites work best. Video links (YouTube, TikTok, Instagram) can't be read yet: copy the caption or description and paste it as text.</p>`
-      : `<label class="field"><span>The recipe</span>
-          <textarea id="impText" rows="12" maxlength="20000" placeholder="Paste the name, ingredients and steps">${esc(state.importText || "")}</textarea></label>`}
-      <button class="button wide" data-action="read">Read recipe · no AI</button>
+        <p class="muted small">Recipe websites work best. Video links (YouTube, TikTok, Instagram) can't be read yet: paste the caption as text, or use screenshots.</p>
+        <button class="button wide" data-action="read">Read recipe · no AI</button>`
+      : mode === "text" ? `<label class="field"><span>The recipe</span>
+          <textarea id="impText" rows="12" maxlength="20000" placeholder="Paste the name, ingredients and steps">${esc(state.importText || "")}</textarea></label>
+        <button class="button wide" data-action="read">Read recipe · no AI</button>`
+      : options.images ? `<p class="muted small" style="margin-top:0">Screenshots of a recipe, e.g. from a video or an app. Up to ${options.max_images}, read together in <b>1 AI call</b>.</p>
+        <div class="shot-thumbs">${thumbs}</div>
+        ${shots.length < options.max_images ? `<label class="button secondary wide">${shots.length ? "+ Add more" : "Choose screenshots"}
+          <input id="impShots" type="file" accept="image/*" multiple hidden></label>` : ""}
+        <button class="button wide" data-action="readShots" style="margin-top:10px" ${shots.length ? "" : "disabled"}>Read ${shots.length > 1 ? `${shots.length} screenshots` : "screenshot"} with AI · 1 AI call</button>`
+      : `<p class="muted" style="margin:0">Reading screenshots needs an image AI key, the same one Scan Items uses (e.g. GEMINI_API_KEY in .env).</p>`}
     </section>
     <div id="impResult"></div>
   `);
@@ -343,25 +357,76 @@ async function showImport() {
     if ($("#impUrl")) state.importUrl = $("#impUrl").value.trim();
     if ($("#impText")) state.importText = $("#impText").value;
   };
-  const body = () => (link ? { url: state.importUrl || "" } : { text: state.importText || "" });
+  const show = (result) => {
+    if (result.found) return showRecipeEditor(null, result.editor);
+    $("#impResult").innerHTML = `<section class="card">
+      <p class="warning" style="margin-top:0">${esc(result.message)}</p>
+      ${result.can_use_ai ? `<p class="muted small">The AI can try to read it. This uses 1 AI call.</p>
+        <button class="button secondary wide" data-action="ai">Read it with AI · 1 AI call</button>`
+        : `<p class="muted small">Try ${mode === "shots" ? "clearer screenshots" : "pasting just the ingredients and steps"}.</p>`}</section>`;
+  };
   const read = (button, useAi) => {
     keep();
     busy(button, async () => {
-      const result = await api("/recipes/import", { method: "POST", body: { ...body(), use_ai: useAi } });
-      if (result.found) {
-        await showRecipeEditor(null, result.editor);
-        return;
-      }
-      $("#impResult").innerHTML = `<section class="card">
-        <p class="warning" style="margin-top:0">${esc(result.message)}</p>
-        ${result.can_use_ai ? `<p class="muted small">The AI can try to read it. This uses 1 AI call.</p>
-          <button class="button secondary wide" data-action="ai">Read it with AI · 1 AI call</button>`
-          : `<p class="muted small">Try pasting just the ingredients and steps.</p>`}</section>`;
+      const body = mode === "link" ? { url: state.importUrl || "" } : { text: state.importText || "" };
+      show(await api("/recipes/import", { method: "POST", body: { ...body, use_ai: useAi } }));
     });
   };
+  const picker = $("#impShots");
+  if (picker) picker.addEventListener("change", () => {
+    state.importShots = [...shots, ...picker.files].slice(0, options.max_images);
+    showImport();
+  });
   bind(root, {
     mode: (button) => { keep(); state.importMode = button.dataset.mode; showImport(); },
     read: (button) => read(button, false),
     ai: (button) => read(button, true),
+    dropShot: (button) => { shots.splice(Number(button.dataset.i), 1); showImport(); },
+    readShots: (button) => busy(button, async () => {
+      button.textContent = "Reading… this takes a moment";
+      const picture = await combineShots(shots);
+      const response = await fetch("/api/recipes/import/images", { method: "POST", body: picture,
+        headers: { "Content-Type": "image/jpeg" } });
+      const result = await response.json().catch(() => ({}));
+      if (response.status === 401) { showLocked(); return; }
+      if (!response.ok) {
+        button.textContent = "Try again · 1 AI call";
+        throw new Error(result.detail || `Couldn't read them (${response.status}).`);
+      }
+      show(result);
+    }),
   });
+}
+
+// the screenshots side by side, in rows of up to 3, as one JPEG (like
+// Recipes/recipe_import.combine_images), so the AI reads them in one call
+async function combineShots(files) {
+  const pictures = [];
+  for (const file of files) {
+    const bitmap = await createImageBitmap(file, { imageOrientation: "from-image" });
+    const scale = Math.min(1, 1000 / bitmap.width, 2000 / bitmap.height);
+    pictures.push({ bitmap, width: Math.round(bitmap.width * scale), height: Math.round(bitmap.height * scale) });
+  }
+  const gap = 16, columns = Math.min(3, pictures.length);
+  const rows = [];
+  for (let i = 0; i < pictures.length; i += columns) rows.push(pictures.slice(i, i + columns));
+  const width = Math.max(...rows.map((row) => row.reduce((sum, p) => sum + p.width, 0) + gap * (row.length - 1)));
+  const height = rows.reduce((sum, row) => sum + Math.max(...row.map((p) => p.height)), 0) + gap * (rows.length - 1);
+  const fit = Math.min(1, 2400 / Math.max(width, height));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(width * fit);
+  canvas.height = Math.round(height * fit);
+  const draw = canvas.getContext("2d");
+  draw.fillStyle = "#fff";
+  draw.fillRect(0, 0, canvas.width, canvas.height);
+  let top = 0;
+  for (const row of rows) {
+    let left = 0;
+    for (const p of row) {
+      draw.drawImage(p.bitmap, left * fit, top * fit, p.width * fit, p.height * fit);
+      left += p.width + gap;
+    }
+    top += Math.max(...row.map((p) => p.height)) + gap;
+  }
+  return new Promise((done) => canvas.toBlob(done, "image/jpeg", 0.85));
 }

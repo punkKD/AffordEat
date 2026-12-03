@@ -159,7 +159,8 @@ def build_app_context(paths: AppPaths | None = None, env=None) -> AppContext:
                                           profile_store, recipe_store, appliance_store,
                                           price_store),
         prompt_parser=prompt_parser,
-        recipe_importer=RecipeImporter(recipe_store, price_store, read_with_ai),
+        recipe_importer=RecipeImporter(recipe_store, price_store, read_with_ai,
+                                       vision=vision),
         scanner=IngredientImageScanner(vision) if vision else None,
         annotator=ImageAnnotator(str(paths.scan_dir / "detected")),
     )

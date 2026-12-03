@@ -1,4 +1,5 @@
 import html
+import io
 import ipaddress
 import json
 import re
@@ -22,6 +23,7 @@ from Recipes.recipe_edit import UNITS
 #     engines, which is read directly. Otherwise the page's text is read like pasted text
 #   - pasted text: "Ingredients" and "Method" sections, or lines that look like them
 #   - read_with_ai: 1 AI call, when the text has no recognisable recipe
+#   - read_images: screenshots, combined into one picture: 1 vision AI call
 #   - ai_prices: 1 AI call for FairPrice prices; otherwise prices are rough local
 #     estimates from similar ingredients (Prices/price_estimate.py)
 # Video sites (YouTube, TikTok, Instagram) aren't read here; paste their caption instead.
@@ -29,6 +31,8 @@ from Recipes.recipe_edit import UNITS
 MAX_PAGE_BYTES = 3_000_000
 MAX_TEXT = 20_000              # characters of text read (and sent to the AI)
 MAX_AI_TEXT = 12_000
+MAX_IMAGES = 6                 # screenshots read together in one AI call
+MAX_IMAGE_MB = 20
 USER_AGENT = "Mozilla/5.0 (compatible; AffordEat recipe import)"
 VIDEO_SITES = ("youtube.com", "youtu.be", "tiktok.com", "instagram.com")
 
@@ -374,17 +378,84 @@ def equipment_from(steps) -> list[str]:
     return found
 
 
+# ---------- screenshots ----------
+
+# several screenshots -> one JPEG, side by side in rows of up to 3 (phone screenshots
+# are tall), so the AI reads them all in one call. ValueError for anything not an image
+def combine_images(images) -> bytes:
+    from PIL import Image, ImageOps, UnidentifiedImageError
+
+    images = [data for data in images if data][:MAX_IMAGES]
+    if not images:
+        raise ValueError("Choose at least one screenshot.")
+    pictures = []
+    for data in images:
+        if len(data) > MAX_IMAGE_MB * 1024 * 1024:
+            raise ValueError(f"A screenshot is over {MAX_IMAGE_MB} MB.")
+        try:
+            with Image.open(io.BytesIO(data)) as opened:
+                picture = ImageOps.exif_transpose(opened).convert("RGB")
+        except (UnidentifiedImageError, OSError, Image.DecompressionBombError):
+            raise ValueError("One of those files couldn't be opened as a picture.") from None
+        picture.thumbnail((1000, 2000))
+        pictures.append(picture)
+    columns = min(3, len(pictures))
+    rows = [pictures[i:i + columns] for i in range(0, len(pictures), columns)]
+    gap = 16
+    width = max(sum(p.width for p in row) + gap * (len(row) - 1) for row in rows)
+    height = sum(max(p.height for p in row) for row in rows) + gap * (len(rows) - 1)
+    sheet = Image.new("RGB", (width, height), "white")
+    top = 0
+    for row in rows:
+        left = 0
+        for picture in row:
+            sheet.paste(picture, (left, top))
+            left += picture.width + gap
+        top += max(p.height for p in row) + gap
+    sheet.thumbnail((2400, 2400))
+    buffer = io.BytesIO()
+    sheet.save(buffer, "JPEG", quality=85)
+    return buffer.getvalue()
+
+
 # ---------- the importer ----------
 
 class RecipeImporter:
-    def __init__(self, recipe_store=None, price_store=None, ask_ai=None, fetch=fetch_page):
+    # vision: the image AI providers (as for Scan Items), tried in order
+    def __init__(self, recipe_store=None, price_store=None, ask_ai=None, fetch=fetch_page,
+                 vision=None):
         self.__estimator = PriceEstimator(recipe_store, price_store)
         self.__ask_ai = ask_ai
         self.__fetch = fetch
+        self.__vision = list(vision or [])
 
     @property
     def ai_available(self) -> bool:
         return self.__ask_ai is not None
+
+    @property
+    def images_available(self) -> bool:
+        return bool(self.__vision)
+
+    # 1 AI call for all the screenshots (bytes of each picture)
+    def read_images(self, images) -> ImportResult:
+        if not self.__vision:
+            raise ValueError("Reading screenshots needs an image AI key, e.g. GEMINI_API_KEY "
+                             "in .env (the same one Scan Items uses).")
+        picture = combine_images(images)
+        prompt = (AI_READ_PROMPT.format(units=", ".join(UNITS))
+                  + "[the recipe is in this picture: screenshots side by side, read left "
+                    "to right, then top to bottom]")
+        errors = []
+        for provider in self.__vision:
+            try:
+                reply = provider.analyse_image(picture, "image/jpeg", prompt)
+            except Exception as error:     # the next provider may work
+                errors.append(f"{getattr(provider, 'model_name', 'AI')}: "
+                              f"{str(error).split('{')[0].strip() or type(error).__name__}")
+                continue
+            return self.__from_ai(reply, "", "Read by AI from your screenshots")
+        raise AIProviderError("; ".join(errors) or "No image AI is set up.")
 
     # no AI. ValueError for a link that can't be opened
     def read(self, *, url=None, text=None) -> ImportResult:
@@ -417,12 +488,16 @@ class RecipeImporter:
         if not text:
             raise ValueError("Paste the recipe first.")
         reply = self.__ask_ai(AI_READ_PROMPT.format(units=", ".join(UNITS)) + text)
+        return self.__from_ai(reply, source, "Read by AI")
+
+    # the AI's JSON (AI_READ_PROMPT) -> a draft
+    def __from_ai(self, reply, source, how) -> ImportResult:
         try:
             data = json.loads(_strip_code_fence(reply or ""))
         except json.JSONDecodeError:
             raise AIProviderError("The AI's reply couldn't be read. Please try again.") from None
         if not isinstance(data, dict) or data.get("error") or not data.get("ingredients"):
-            return ImportResult(None, "The AI couldn't find a recipe in that either.")
+            return ImportResult(None, "The AI couldn't find a recipe in that.")
         rows = []
         for item in data.get("ingredients") or []:
             if not isinstance(item, dict):
@@ -441,7 +516,7 @@ class RecipeImporter:
         steps = [" ".join(str(step).split()) for step in data.get("steps") or [] if str(step).strip()]
         draft = self.__draft(_title(str(data.get("name") or "")), rows, steps,
                              _first_number(data.get("servings")), _first_number(
-                                 data.get("total_minutes")), source, "Read by AI",
+                                 data.get("total_minutes")), source, how,
                              equipment=[str(e) for e in data.get("equipment") or []],
                              spice=_first_number(data.get("spice_level")))
         return ImportResult(draft)

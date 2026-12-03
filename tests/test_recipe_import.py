@@ -9,8 +9,9 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from Meals.meal import Meal
 from Prices.price_estimate import PriceEstimator
 from Prices.price_store import PriceStore
-from Recipes.recipe_import import (RecipeImporter, fetch_page, find_recipe_data,
-                                   iso_minutes, read_ingredient_line, split_text)
+from Recipes.recipe_import import (RecipeImporter, combine_images, fetch_page,
+                                   find_recipe_data, iso_minutes, read_ingredient_line,
+                                   split_text)
 from Recipes.recipe_store import RecipeStore
 
 PAGE = """<html><head><title>x</title>
@@ -186,6 +187,86 @@ class PriceEstimateTests(unittest.TestCase):
         self.assertIsNone(PriceEstimator(RecipeStore(db + "x")).guess("garlic"))
 
 
+def picture(width, height, colour="red", kind="PNG"):
+    import io
+    from PIL import Image
+    buffer = io.BytesIO()
+    Image.new("RGB", (width, height), colour).save(buffer, kind)
+    return buffer.getvalue()
+
+
+class FakeVision:
+    def __init__(self, reply, fail=False):
+        self.reply, self.fail, self.calls, self.model_name = reply, fail, [], "fake"
+
+    def analyse_image(self, image_bytes, mime_type, prompt):
+        self.calls.append((image_bytes, mime_type, prompt))
+        if self.fail:
+            raise RuntimeError("busy")
+        return self.reply
+
+
+class ScreenshotTests(unittest.TestCase):
+    def test_screenshots_become_one_picture(self):
+        import io
+        from PIL import Image
+        three = combine_images([picture(500, 1000)] * 3)
+        with Image.open(io.BytesIO(three)) as sheet:
+            self.assertEqual(sheet.size, (500 * 3 + 32, 1000))
+        four = combine_images([picture(500, 1000)] * 4)
+        with Image.open(io.BytesIO(four)) as sheet:
+            self.assertEqual(sheet.size, (1532, 2016))          # 3 + 1, in two rows
+        with self.assertRaisesRegex(ValueError, "picture"):
+            combine_images([b"not a picture"])
+        with self.assertRaisesRegex(ValueError, "at least one"):
+            combine_images([])
+
+    def test_read_with_one_ai_call(self):
+        reply = json.dumps({"name": "Mee Goreng", "servings": 2,
+                            "ingredients": [{"line": "200g yellow noodles",
+                                             "name": "yellow noodles", "quantity": 200,
+                                             "unit": "g"}],
+                            "steps": ["Fry the noodles in a wok."]})
+        broken, good = FakeVision("", fail=True), FakeVision(reply)
+        importer = RecipeImporter(vision=[broken, good])
+        self.assertTrue(importer.images_available)
+        draft = importer.read_images([picture(400, 800), picture(400, 800, "blue")]).draft
+        self.assertEqual(len(good.calls), 1)                    # both screenshots, one call
+        self.assertEqual(good.calls[0][1], "image/jpeg")
+        self.assertEqual(draft["name"], "Mee Goreng")
+        self.assertIn("screenshots", draft["checks"][0])
+        self.assertEqual(draft["equipment"], ["wok"])
+        nothing = RecipeImporter(vision=[FakeVision('{"error": "no recipe"}')])
+        self.assertIsNone(nothing.read_images([picture(10, 10)]).draft)
+        with self.assertRaisesRegex(ValueError, "image AI"):
+            RecipeImporter().read_images([picture(10, 10)])
+        from AI.ai_provider_error import AIProviderError
+        with self.assertRaisesRegex(AIProviderError, "busy"):
+            RecipeImporter(vision=[FakeVision("", fail=True)]).read_images([picture(10, 10)])
+
+    def test_the_desktop_screenshots_tab(self):
+        os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+        from PySide6.QtWidgets import QApplication
+        from GUI.dialogs.import_recipe_dialog import ImportRecipeDialog
+        QApplication.instance() or QApplication([])
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        path = os.path.join(folder.name, "shot.png")
+        with open(path, "wb") as file:
+            file.write(picture(300, 600))
+        dialog = ImportRecipeDialog(RecipeImporter(vision=[FakeVision("{}")]))
+        dialog._show(2)
+        self.assertFalse(dialog.read_button.isEnabled())
+        dialog._set_shots([path, path])
+        self.assertEqual(dialog.read_button.text(), "Read 2 screenshots with AI · 1 AI call")
+        self.assertTrue(dialog.read_button.isEnabled())
+        dialog._show(0)
+        self.assertEqual(dialog.read_button.text(), "Read recipe · no AI")
+        unavailable = ImportRecipeDialog(RecipeImporter())
+        unavailable._show(2)
+        self.assertFalse(unavailable.choose_button.isEnabled())
+
+
 class PhoneAndDesktopTests(unittest.TestCase):
     def test_the_phone_routes(self):
         from tests.test_server import ServerTestCase
@@ -205,6 +286,12 @@ class PhoneAndDesktopTests(unittest.TestCase):
             self.assertEqual(client.post("/api/recipes/import", json={}).status_code, 400)
             self.assertEqual(client.post("/api/recipes/import", json={
                 "url": "https://youtu.be/x"}).status_code, 400)
+            self.assertEqual(client.get("/api/recipe-import").json()["max_images"], 6)
+            if not client.get("/api/recipe-import").json()["images"]:
+                self.assertEqual(client.post("/api/recipes/import/images", content=picture(9, 9),
+                                             headers={"Content-Type": "image/png"}).status_code, 400)
+            self.assertEqual(client.post("/api/recipes/import/images", content=b"x",
+                                         headers={"Content-Type": "text/plain"}).status_code, 400)
             # saving the checked draft makes it the user's own recipe
             rows = [dict(row, price=row["price"] or "1.00")
                     for row in editor["recipe"]["ingredients"]]

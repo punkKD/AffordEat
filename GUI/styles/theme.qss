@@ -241,3 +241,4 @@ QPlainTextEdit#notesInput { background: #FFFFFF; border: 1px solid #EFE3BF; bord
 QFrame#importBanner { background: #FFF7ED; border: 1px solid #FED7AA; border-radius: 12px; }
 QLabel#importChecks { background: transparent; color: #7C2D12; }
 QLabel#importHint { background: transparent; color: #6B7280; font-size: 12px; padding-left: 2px; }
+QLabel#shotThumb { border: 1px solid #EFE3BF; border-radius: 8px; background: #FFFFFF; }

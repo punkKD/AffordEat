@@ -1,8 +1,11 @@
+from fastapi import Request
+from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field
 
 from AI.ai_provider_error import AIProviderError
 
 from Profile.cooking_preferences import APPLIANCES, COOKWARE
+from Recipes.recipe_import import MAX_IMAGES
 from Recipes.recipe_edit import (UNITS, build_meal, equipment_needs, heat_source,
                                  ingredient_fields, join_equipment, split_equipment)
 
@@ -126,9 +129,13 @@ def add_recipe_routes(app, context, locked, find_recipe):
             "checks": draft["checks"], "source": draft["source"],
             "ai_available": importer.ai_available}
 
+    @app.get("/api/recipe-import")
+    def import_options():
+        return {"images": importer.images_available, "max_images": MAX_IMAGES}
+
     # a web page or pasted text. No AI unless use_ai (1 AI call)
+    # not under the lock: pages and the AI are slow, and importing only reads the database
     @app.post("/api/recipes/import")
-    @locked
     def import_recipe(body: ImportBody):
         url, text = body.url.strip(), body.text.strip()
         if not url and not text:
@@ -144,12 +151,26 @@ def add_recipe_routes(app, context, locked, find_recipe):
 
     # 1 AI call: FairPrice prices for the rows that only have a rough estimate
     @app.post("/api/recipes/import/prices")
-    @locked
     def import_prices(body: ImportPricesBody):
         try:
             return {"ingredients": importer.ai_prices([dict(row) for row in body.ingredients])}
         except AIProviderError as error:
             raise RuntimeError(f"The AI couldn't price them: {error}") from None
+
+    # screenshots, combined into one JPEG by the phone: the request body. 1 AI call
+    @app.post("/api/recipes/import/images")
+    async def import_images(request: Request):
+        kind = request.headers.get("content-type", "").split(";")[0].strip().lower()
+        if kind not in ("image/jpeg", "image/png", "image/webp"):
+            raise ValueError("Send the screenshots as a JPEG, PNG or WebP picture.")
+        data = await request.body()
+        try:
+            result = await run_in_threadpool(importer.read_images, [data])
+        except AIProviderError as error:
+            raise RuntimeError(f"The AI couldn't read the screenshots: {error}") from None
+        if result.draft is None:
+            return {"found": False, "message": result.message, "can_use_ai": False}
+        return {"found": True, "editor": editor_from_draft(result.draft)}
 
     # what a typed piece of equipment counts as, e.g. "wok" -> Stovetop and Wok;
     # [] means it becomes its own "other" pill

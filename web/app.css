@@ -286,6 +286,12 @@ button.list-row.pick b { color: var(--text); }
 .import-hint { font-size: 0.8rem; color: var(--muted); margin: 6px 2px 0; }
 .import-hint b { color: var(--amber); }
 
+/* importing screenshots: small previews */
+.shot-thumbs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+.shot-thumbs figure { position: relative; margin: 0; }
+.shot-thumbs img { width: 84px; height: 150px; object-fit: cover; border-radius: 10px; border: 1px solid var(--line, #EFE3BF); }
+.shot-thumbs .icon-button { position: absolute; top: 4px; right: 4px; min-width: 30px; min-height: 30px; background: #fff; }
+
 /* ---------- scan ---------- */
 .swatch {
   flex: none; width: 24px; height: 24px; border-radius: 999px; color: white;
