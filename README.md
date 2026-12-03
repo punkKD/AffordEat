@@ -82,6 +82,7 @@ Set on the **Diet & Allergies** page, which opens on first launch, and saved in 
 |---|---|---|---|
 | `view_or_save_recipe` | button | View recipe, ♡ Save | On each meal card after a plan |
 | `view_or_remove_saved` | button | View, Remove | On **My Recipes**, with Saved and All tabs and a search box |
+| `receipt_total`, `paid` | float, dict | 41.20, {"ginger": 1.50} | **What you paid** for a saved plan, under the basket on the shopping list. Either or both; blanks are skipped; each amount from $0.01 to $10,000. Compared without the AI with the estimate the plan was saved with: a receipt total against the whole plan, item prices against those items. Past plans show how far off the estimates have been |
 | `plan_from_saved_recipes` | budget, int | 30, 5 | **Plan from my recipes**: the weekly budget and number of meals, then the rules pick from the saved recipes without the AI |
 
 **<span style="color:green">Photo scanning inputs</span>**
@@ -92,7 +93,7 @@ Set on the **Diet & Allergies** page, which opens on first launch, and saved in 
 | **<span style="color:green">wrong_items</span>** | **<span style="color:green">list</span>** | **<span style="color:green">milk, tofu</span>** | **<span style="color:green">Untick wrongly detected items before adding the rest</span>** |
 | `barcode` | str | 8888196173409 | 8 to 14 digits with a correct check digit (EAN or UPC). Looked up in [Open Food Facts](https://world.openfoodfacts.org) without the AI; products it doesn't know are named by hand and remembered for the household |
 
-**Scanning barcodes.** On Android phones (Chrome), **Scan a barcode** reads it live from the camera. Anywhere else, type the number under the stripes. Reading a barcode from a photo (desktop, or iPhones) needs the optional `zxing-cpp` package: it's in `requirements.txt`, and the NAS image installs it when it can.
+**Scanning barcodes.** On Android phones (Chrome), **Scan a barcode** reads it live from the camera. On the desktop and on iPhones, choose or take a photo of the barcode: this needs the `zxing-cpp` package (see [Run Directly with Python](#run-directly-with-python-without-docker); the Docker images install it). Anywhere, you can also type the number under the stripes.
 
 The application saves each completed meal plan, grocery list, total ingredient cost, creation date, and corresponding user inputs in the `meal_plans` table in `affordeat.db`. When planning again, it offers to reuse the latest plan's inputs or start fresh.
 
@@ -242,6 +243,14 @@ Start the application:
 ```
 
 For subsequent runs, repeat only the start command. These commands use the virtual environment directly, so no activation command is needed. Rerun the package installation command if `requirements.txt` changes.
+
+**Barcode photos need `zxing-cpp`.** Reading a barcode from a photo (on the desktop, and on iPhones, which can't scan barcodes live) uses the `zxing-cpp` package. It's in `requirements.txt` and `requirements-server.txt`, so the commands above install it. If you set up AffordEat before barcode scanning was added, install it once:
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install zxing-cpp
+```
+
+Without it, everything else works: barcodes can still be typed, and Android phones scan them live with the camera.
 
 To run it in VS Code:
 

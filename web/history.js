@@ -10,11 +10,15 @@ const PLAN_STATUS = {
 };
 
 async function showHistory() {
-  const { plans } = await api("/history");
+  const { plans, track_record: record } = await api("/history");
   const root = view(`
     <a class="button quiet back" href="#/plan">‹ Plan</a>
     <h1>Past plans</h1>
     <p class="muted">Cook a plan you liked again: it comes back with your latest prices.</p>
+    ${record ? `<section class="card"><h3 style="margin:0 0 4px">Estimates vs what you paid</h3>
+      <p class="small" style="margin:0">${esc(record.text)}</p>
+      <p class="muted small" style="margin:4px 0 0">Paid ${money(record.actual)} against ${money(record.estimate)} estimated.
+        ${record.percent > 5 ? "Plan with a little more budget, or correct prices that keep coming out low." : ""}</p></section>` : ""}
     ${plans.length ? plans.map((p) => {
       const [label, tag] = PLAN_STATUS[p.status] || [p.status, "tag plain"];
       return `<article class="card recipe-card" data-action="open" data-id="${p.id}">
@@ -23,10 +27,19 @@ async function showHistory() {
         <p class="small" style="margin:6px 0 4px">${esc(p.meal_names.map(titleCase).join(" · "))}</p>
         <p class="meta">${money(p.estimated_total_sgd)} of ${money(p.budget)} · ${plural(p.meal_names.length, "meal")}
           · ${p.bought_count} of ${p.item_count} bought</p>
+        ${p.spending ? `<p class="meta" style="margin-top:2px">${spentText(p.spending)}</p>` : ""}
       </article>`;
     }).join("") : `<p class="muted center" style="padding:30px 0">No saved plans yet.</p>`}
   `);
   bind(root, { open: (card) => { location.hash = `#/history/${card.dataset.id}`; } });
+}
+
+// "Paid $43.20 · $3.10 more (+8%)" for a plan with what was paid entered
+function spentText(s) {
+  const gap = Math.abs(s.difference) < 0.005 ? "as estimated"
+    : `${money(Math.abs(s.difference))} ${s.difference > 0 ? "more" : "less"}${s.percent !== null ? ` (${s.percent > 0 ? "+" : ""}${s.percent}%)` : ""}`;
+  const what = s.basis === "receipt" ? "" : s.items_priced < s.item_count ? ` for ${s.items_priced} of ${s.item_count} items` : "";
+  return `<span class="${s.difference > 0.005 ? "spend-over" : "spend-under"}">Paid ${money(s.actual)}${what} · ${gap}</span>`;
 }
 
 function longDate(iso) {
@@ -44,6 +57,7 @@ async function showPastPlan(planId) {
       <div class="row between"><b>${money(plan.total)}</b>
         <span class="muted small">of ${money(plan.budget)} budget</span></div>
       <p class="muted small" style="margin:4px 0 0">With your latest prices · ${plural(plan.meals.length, "meal")}</p>
+      ${plan.spending ? `<p class="small" style="margin:8px 0 0">${esc(plan.spending.text)}</p>` : ""}
     </section>
     ${plan.status === "active" ? `<a class="button wide" href="#/plan/current">Open current plan</a>`
       : `<button class="button wide" data-action="reuse">Use this plan again</button>`}

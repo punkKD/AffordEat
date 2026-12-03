@@ -343,3 +343,7 @@ textarea { padding: 10px 12px; min-height: 0; font: inherit; font-size: 16px; re
 @media (prefers-reduced-motion: reduce) {
   .pan, .sheet { animation: none; }
 }
+
+/* what was actually paid, against the estimate */
+.spend-over { color: var(--amber); font-weight: 600; }
+.spend-under { color: var(--good, #15803D); font-weight: 600; }

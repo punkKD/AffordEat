@@ -7,6 +7,7 @@ from datetime import date, datetime
 from Accounts import session
 from Data.DataStorage import DataStorage
 from Data.PastData import PastData
+from Meals.spending import Spending
 
 
 HISTORY_COLUMNS = [
@@ -44,7 +45,8 @@ def create_history_table(db_name: str, table_name: str) -> None:
                 status TEXT NOT NULL DEFAULT 'active',
                 bought TEXT,
                 budget_mode TEXT NOT NULL DEFAULT 'strict',
-                household_id INTEGER NOT NULL DEFAULT 1
+                household_id INTEGER NOT NULL DEFAULT 1,
+                spending TEXT
             );
         """)
         # older databases: add the columns; only the newest plan stays the current one
@@ -60,6 +62,9 @@ def create_history_table(db_name: str, table_name: str) -> None:
         if "bought" not in columns:
             # shopping-list name -> expiry date of the pack put in the pantry (JSON)
             connection.execute(f"ALTER TABLE {table_name} ADD COLUMN bought TEXT")
+        if "spending" not in columns:
+            # what the user actually paid (Meals/spending.py), as JSON
+            connection.execute(f"ALTER TABLE {table_name} ADD COLUMN spending TEXT")
         if "household_id" not in columns:
             # each household has its own plans; the ones from before are household 1's
             connection.execute(f"ALTER TABLE {table_name} ADD COLUMN household_id "
@@ -142,6 +147,8 @@ class DataManager:
                 "item_count": len(data["shopping_list"]),
                 "bought_count": sum(item.get("name") in bought
                                     for item in data["shopping_list"]),
+                # what was paid, against the estimate when it was saved; None if not entered
+                "spending": self.__spending(row).compare(data["shopping_list"]),
             })
         return plans
 
@@ -155,6 +162,37 @@ class DataManager:
             return None
         row = dict(row)
         return row["id"], PastData(self.__decode(row)), self.__bought(row),             row.get("status") or ACTIVE
+
+    @staticmethod
+    def __spending(row) -> Spending:
+        try:
+            return Spending.from_json(json.loads(row.get("spending") or "{}"))
+        except ValueError:
+            return Spending()
+
+    # (what was paid, the shopping list as it was saved) for a saved plan, or None. The
+    # comparison uses the prices saved with the plan, not ones corrected since
+    def get_spending(self, plan_id: int):
+        with self.__connect() as connection:
+            connection.row_factory = sqlite3.Row
+            row = connection.execute(
+                f"SELECT spending, shopping_list FROM {self.storage.table_name} "
+                "WHERE id = ? AND household_id = ?", (plan_id, session.household_id())).fetchone()
+        if row is None:
+            return None
+        try:
+            items = json.loads(row["shopping_list"] or "[]")
+        except ValueError:
+            items = []
+        return self.__spending(dict(row)), items
+
+    def set_spending(self, plan_id: int, spending: Spending) -> None:
+        with self.__connect() as connection, connection:
+            connection.execute(
+                f"UPDATE {self.storage.table_name} SET spending = ? "
+                "WHERE id = ? AND household_id = ?",
+                (None if spending.empty else json.dumps(spending.to_json()), plan_id,
+                 session.household_id()))
 
     @staticmethod
     def __bought(row):

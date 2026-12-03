@@ -13,6 +13,7 @@ from GUI.components.recipe_view import RecipeView, nutrition_tiles
 from GUI.dialogs.past_plans_dialog import PastPlansDialog
 from GUI.dialogs.price_dialog import PriceDialog
 from GUI.dialogs.rate_meals_dialog import RateMealsDialog
+from GUI.dialogs.spending_dialog import SpendingDialog
 from Meals.grocery_item import GroceryItem
 from Meals.meal import Meal
 from Meals.meal_plan import MealPlan
@@ -177,6 +178,19 @@ class MealResultsMixin:
         self.basket_progress.setRange(0, 100)
         self.basket_progress.setTextVisible(False)
         basket_layout.addWidget(self.basket_progress)
+        # what was actually paid, for a saved plan (Meals/spending.py)
+        spend_row = QHBoxLayout()
+        self.spending_label = QLabel()
+        self.spending_label.setObjectName("spendingText")
+        self.spending_label.setWordWrap(True)
+        spend_row.addWidget(self.spending_label, 1)
+        self.spending_button = QPushButton("Enter what you paid…")
+        self.spending_button.setObjectName("secondaryButton")
+        self.spending_button.setToolTip("The receipt total, or what items cost, to see how "
+                                        "the estimate did")
+        self.spending_button.clicked.connect(self._enter_spending)
+        spend_row.addWidget(self.spending_button)
+        basket_layout.addLayout(spend_row)
         shopping_layout.addWidget(self.basket_card)
 
         shopping_scroll = QScrollArea()
@@ -792,6 +806,43 @@ class MealResultsMixin:
         for box, card in zip(self.shopping_checkboxes, self._shopping_cards):
             card.setProperty("done", box.isChecked())    # ticked items fade out
             self._restyle(card)
+        self._show_spending()
+
+    # ---------- what was actually paid ----------
+
+    def _show_spending(self, compared=False):
+        plan_id = getattr(self, "_plan_id", None)
+        saved = plan_id is not None and self._meal_plan_service is not None \
+           and hasattr(self._meal_plan_service, "spending")
+        self.spending_button.setVisible(saved)
+        if not saved:
+            self.spending_label.setText("Save the plan to keep track of what you pay.")
+            self.spending_label.setProperty("empty", True)
+            self._restyle(self.spending_label)
+            return
+        if compared is False:
+            try:
+                _spending, compared = self._meal_plan_service.spending(plan_id)
+            except (LookupError, sqlite3.Error):
+                compared = None
+        self.spending_button.setText("Change what you paid…" if compared
+                                     else "Enter what you paid…")
+        self.spending_label.setText(
+            compared["text"] if compared
+            else "Type the receipt total, or what items cost, to see how the estimate did.")
+        self.spending_label.setProperty(
+            "over", bool(compared) and compared["difference"] > 0.005)
+        self.spending_label.setProperty("empty", not compared)
+        self._restyle(self.spending_label)
+
+    def _enter_spending(self):
+        plan = self._current_meal_plan
+        if plan is None or self._plan_id is None:
+            return
+        dialog = SpendingDialog(self._meal_plan_service, self._plan_id, plan.shopping_list,
+                                self._bought, self)
+        if dialog.exec():
+            self._show_spending(dialog.compared)
 
 
     @staticmethod

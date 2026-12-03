@@ -65,6 +65,13 @@ class TickBody(BaseModel):
     bought: bool
 
 
+# what was actually paid (Meals/spending.py): item amounts and/or the receipt total.
+# A blank (None) leaves that item out; everything sent replaces what was there
+class SpendingBody(BaseModel):
+    paid: dict[str, float | None] = Field({}, max_length=200)
+    receipt_total: float | None = None
+
+
 class RatingBody(BaseModel):
     rating: int = Field(ge=-1, le=1)       # 1 liked, -1 not for me, 0 not rated
 
@@ -216,10 +223,21 @@ def create_app(context, *, token: str | None, run_job=None) -> FastAPI:
                                guests=body.guests, dish_skips=body.dish_skips)
 
     def held_json(held):
-        return None if held is None else plan_json(held.plan, held.bought,
-                                                   plan_id=held.plan_id,
-                                                   saved_on=held.saved_on,
-                                                   my_prices=context.price_store.my_prices())
+        if held is None:
+            return None
+        return {**plan_json(held.plan, held.bought, plan_id=held.plan_id,
+                            saved_on=held.saved_on, my_prices=context.price_store.my_prices()),
+                **spending_json(held.plan_id)}
+
+    # what was paid for a saved plan, and how it compares with the estimate
+    def spending_json(plan_id):
+        if plan_id is None:
+            return {"spending": None, "paid": {}, "receipt_total": None}
+        try:
+            spending, compared = service.spending(plan_id)
+        except (LookupError, sqlite3.Error):
+            return {"spending": None, "paid": {}, "receipt_total": None}
+        return {"spending": compared, **spending.to_json()}
 
     # for the home screen: the household's name and how many share it
     def household_summary():
@@ -341,6 +359,16 @@ def create_app(context, *, token: str | None, run_job=None) -> FastAPI:
     def tick(which: str, body: TickBody):
         return held_json(state.mark_bought(which, body.name, body.bought))
 
+    # what the user actually paid for the current plan
+    @app.post("/api/plan/current/spending")
+    @locked
+    def save_spending(body: SpendingBody):
+        held = state.held("current")
+        if held.plan_id is None:
+            raise ValueError("Save the plan first.")
+        service.remember_spending(held.plan_id, body.paid, body.receipt_total)
+        return held_json(held)
+
     @app.post("/api/plan/current/finish", status_code=204)
     @locked
     def finish():
@@ -351,7 +379,7 @@ def create_app(context, *, token: str | None, run_job=None) -> FastAPI:
     @app.get("/api/history")
     @locked
     def history():
-        return {"plans": service.past_plans()}
+        return {"plans": service.past_plans(), "track_record": service.spending_track_record()}
 
     @app.get("/api/history/{plan_id}")
     @locked
@@ -362,7 +390,7 @@ def create_app(context, *, token: str | None, run_job=None) -> FastAPI:
         plan, bought, saved_on, status = found
         return {**plan_json(plan, bought, plan_id=plan_id, saved_on=saved_on,
                             my_prices=context.price_store.my_prices()),
-                "status": status}
+                **spending_json(plan_id), "status": status}
 
     @app.post("/api/history/{plan_id}/reuse")
     @locked

@@ -8,15 +8,21 @@ AffordEat began as a team project at the Singapore Institute of Technology (see 
 
 Planned, in the order they'll be built. Earlier items cost nothing to run, protect data or build on what's already there.
 
-1. **What you actually spent**, compared with each plan's estimate.
-2. **Receipt scanning.** 1 AI call per receipt fills in real prices, what you spent and the pantry at once.
-3. **Shared prices.** Combine many people's price reports into one reliable figure: the middle of at least 3 people's reports from the last 60 days, ignoring outliers, with promotions kept apart.
-4. **A shared online catalogue** of ingredients, prices, appliances and recipes, so the app relies on the AI less over time. Last, because it needs a paid server and care with privacy.
-5. **Scanning an appliance's label** to find the exact model from a photo.
+1. **Receipt scanning.** 1 AI call per receipt fills in real prices, what you spent and the pantry at once.
+2. **Shared prices.** Combine many people's price reports into one reliable figure: the middle of at least 3 people's reports from the last 60 days, ignoring outliers, with promotions kept apart.
+3. **A shared online catalogue** of ingredients, prices, appliances and recipes, so the app relies on the AI less over time. Last, because it needs a paid server and care with privacy.
+4. **Scanning an appliance's label** to find the exact model from a photo.
 
 Not possible: reading **TikTok and Instagram links** directly. Paste the caption or use screenshots instead.
 
 ## 2026-12-03
+
+### What You Actually Spent
+
+- **Enter what you paid** for a saved plan: the receipt total, what single items cost, or both. On the desktop it's under the basket on the Shopping List tab; on the phone it's at the top of the Shopping tab. No AI.
+- **Compared with the estimate the plan was saved with**, so correcting a price later doesn't move it. A receipt total is compared with the whole plan; item prices only with those items' estimates, e.g. "You paid $41.20 for the whole plan: $1.39 more than estimated (+3%)."
+- **Past plans show what each plan cost**, and how far off the estimates have been across every plan with what you paid, e.g. "Across 4 plans with what you paid, you spent 6% more than estimated."
+- Change or clear it at any time.
 
 ### Barcode Scanning
 
@@ -26,7 +32,7 @@ Not possible: reading **TikTok and Instagram links** directly. Paste the caption
 - **How the barcode gets in:**
   - Android phones read it live from the camera.
   - Anywhere, you can type the number.
-  - With the optional `zxing-cpp` package installed, the desktop and iPhones can read it from a photo.
+  - The desktop and iPhones read it from a photo. This needs the `zxing-cpp` package, now in `requirements.txt` and `requirements-server.txt` (see the README).
 
 ### A Tidier Shopping List
 

@@ -607,7 +607,16 @@ function showPlanDetail(plan, hasOther = false) {
         about 2,000 kcal a day, so a main meal is often ${n.guide_kcal[0]}–${n.guide_kcal[1]} kcal.</p>
     </section>` : "";
 
-  const shopping = `
+  // what was actually paid: only for a saved plan (Meals/spending.py)
+  const spend = plan.spending;
+  const spendCard = draft ? "" : `<section class="card spend-card">
+      <div class="row between"><h3 style="margin:0">What you paid</h3>
+        <button class="button quiet small" data-action="spending">${spend ? "Change" : "Enter"}</button></div>
+      <p class="small" style="margin:4px 0 0">${spend ? `<span class="${spend.difference > 0.005 ? "spend-over" : "spend-under"}">${esc(spend.text)}</span>`
+        : `<span class="muted">Type the receipt total, or what items cost, to see how the estimate did.</span>`}</p>
+    </section>`;
+
+  const shopping = `${spendCard}
     <div class="sticky-basket">
       <div class="row between"><b>In your basket: ${money(plan.spent)}</b>
       <span class="muted small">${plan.bought_count} of ${plan.item_count}</span></div>
@@ -676,6 +685,7 @@ function showPlanDetail(plan, hasOther = false) {
       showPlanDetail(updated, hasOther);
     }),
     "share-list": () => shareText("Shopping list", plan.share_text),
+    spending: () => spendingSheet(plan, (updated) => showPlanDetail(updated, hasOther)),
     price: (button) => priceSheet(plan.shopping_list[Number(button.dataset.index)], async () => {
       const plans = await api("/plan");
       showPlanDetail(draft ? plans.draft : plans.current, hasOther);
@@ -701,6 +711,49 @@ function showPlanDetail(plan, hasOther = false) {
       });
     },
   });
+}
+
+// what was paid: the receipt total and/or what each item cost. Items bought are listed
+// first; any can be left blank
+function spendingSheet(plan, done) {
+  const items = [...plan.shopping_list].sort((a, b) => (b.bought ? 1 : 0) - (a.bought ? 1 : 0));
+  const panel = sheet(`<h2>What you paid</h2>
+    <p class="muted small">Either is enough. The receipt total is compared with the whole
+      plan; item prices only with those items' estimates.</p>
+    <label class="field"><span>Receipt total</span>
+      <div class="money-input"><input id="receiptTotal" type="number" inputmode="decimal" min="0" step="0.01"
+        value="${plan.receipt_total ?? ""}" placeholder="${plan.total.toFixed(2)}"></div></label>
+    <p class="small" style="margin:14px 0 6px"><b>Or what items cost</b></p>
+    ${items.map((item, i) => `<div class="row between" style="gap:10px;padding:4px 0">
+      <span class="small" style="flex:1">${item.bought ? "✓ " : ""}${esc(titleCase(item.name))}
+        <br><span class="muted">estimated ${money(item.estimated_price_sgd)}</span></span>
+      <div class="money-input" style="width:110px"><input type="number" inputmode="decimal" min="0" step="0.01"
+        data-i="${i}" value="${plan.paid[item.name] ?? ""}" aria-label="What ${esc(item.name)} cost"></div></div>`).join("")}
+    <p class="error-text" id="spendError"></p>
+    <button class="button wide" data-save>Save</button>
+    ${plan.spending ? `<button class="button quiet wide" data-clear>Clear what you paid</button>` : ""}
+    <button class="button quiet wide" data-close>Cancel</button>`);
+  const send = (body) => async (event) => busy(event.target, async () => {
+    try {
+      const updated = await api("/plan/current/spending", { method: "POST", body });
+      panel.close();
+      toast(updated.spending ? "Saved what you paid" : "Cleared");
+      done(updated);
+    } catch (error) {
+      $("#spendError", panel).textContent = error.message;
+    }
+  });
+  $("[data-close]", panel).onclick = panel.close;
+  $("[data-save]", panel).onclick = (event) => {
+    const paid = {};
+    panel.querySelectorAll("input[data-i]").forEach((input) => {
+      paid[items[Number(input.dataset.i)].name] = input.value === "" ? null : Number(input.value);
+    });
+    const total = $("#receiptTotal", panel).value;
+    send({ paid, receipt_total: total === "" ? null : Number(total) })(event);
+  };
+  const clear = $("[data-clear]", panel);
+  if (clear) clear.onclick = send({ paid: {}, receipt_total: null });
 }
 
 // after finishing a plan: a thumbs up or down for each meal, all optional

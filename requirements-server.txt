@@ -6,3 +6,5 @@ python-dotenv
 pillow
 fastapi
 uvicorn[standard]
+# reads barcodes from photos: needed for iPhones, which can't scan barcodes live
+zxing-cpp

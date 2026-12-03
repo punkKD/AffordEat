@@ -10,11 +10,6 @@ RUN apt-get update     && apt-get install -y --no-install-recommends fonts-dejav
 
 COPY requirements-server.txt .
 RUN python -m pip install --no-cache-dir -r requirements-server.txt
-# optional: reads barcodes from photos (Pantry/barcode_reader.py). If it can't be
-# installed on this machine, the build carries on: barcodes can still be typed or
-# scanned live on Android
-RUN python -m pip install --no-cache-dir --only-binary=:all: zxing-cpp \
-    || echo "zxing-cpp not installed: photos of barcodes won't be read"
 
 COPY . .
 RUN mkdir -p /data /app/scans

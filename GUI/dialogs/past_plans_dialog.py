@@ -41,6 +41,11 @@ class PastPlansDialog(QDialog):
         note.setObjectName("questionDescription")
         note.setWordWrap(True)
         layout.addWidget(note)
+        # how far off the estimates have been (Meals/spending.py)
+        self.track_record = QLabel()
+        self.track_record.setObjectName("spendingText")
+        self.track_record.setWordWrap(True)
+        layout.addWidget(self.track_record)
 
         body = QHBoxLayout()
         body.setSpacing(12)
@@ -73,15 +78,26 @@ class PastPlansDialog(QDialog):
     def _load(self):
         try:
             plans = self._service.past_plans()
+            record = self._service.spending_track_record() \
+               if hasattr(self._service, "spending_track_record") else None
         except (sqlite3.Error, RuntimeError) as error:
-            plans = []
+            plans, record = [], None
             self.details.setPlainText(f"Could not read your past plans: {error}")
+        self.track_record.setVisible(record is not None)
+        if record is not None:
+            self.track_record.setText(
+                f"{record['text']} Paid ${record['actual']:.2f} against "
+                f"${record['estimate']:.2f} estimated.")
+            self.track_record.setProperty("over", record["percent"] > 0)
         for plan in plans:
             meals = len(plan["meal_names"])
             text = (f"{_long_date(plan['date_created'])}  ·  "
                     f"{STATUS_NAMES.get(plan['status'], plan['status'])}\n"
                     f"{meals} meal{'s' if meals != 1 else ''}, "
-                    f"${plan['estimated_total_sgd']:.2f} of ${plan['budget']:.2f}")
+                    f"${plan['estimated_total_sgd']:.2f} of ${plan['budget']:.2f}"
+                    + (f"\nPaid ${plan['spending']['actual']:.2f}"
+                       f" ({plan['spending']['difference']:+.2f})"
+                       if plan.get("spending") else ""))
             item = QListWidgetItem(text)
             item.setData(Qt.ItemDataRole.UserRole, plan)
             self.plan_list.addItem(item)
@@ -121,10 +137,12 @@ class PastPlansDialog(QDialog):
             f"{html.escape(title_case(item.name))}</td>"
             f"<td align='right'>${item.estimated_price_sgd:.2f}</td></tr>"
             for item in plan.shopping_list)
+        spent = summary.get("spending")
         self.details.setHtml(
             f"<p><b>${plan.total_cost():.2f}</b> of ${plan.request.budget:.2f} budget, "
             f"with your latest prices</p>"
-            f"<h3>Meals</h3><ul>{meals}</ul>"
+            + (f"<p>{html.escape(spent['text'])}</p>" if spent else "")
+            + f"<h3>Meals</h3><ul>{meals}</ul>"
             f"<h3>Shopping list</h3><table width='100%' cellpadding='3'>{shopping}</table>")
 
     def _use(self):

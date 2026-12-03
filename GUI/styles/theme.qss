@@ -57,6 +57,9 @@ QCheckBox#shoppingItemCheck { font-size: 15px; font-weight: 600; spacing: 10px; 
 QCheckBox#shoppingItemCheck::indicator { width: 18px; height: 18px; }
 /* shopping list: ticked items fade out; the basket bar fills up */
 QCheckBox#shoppingItemCheck:checked { color: #9CA3AF; }
+QLabel#spendingText { color: #166534; font-weight: 600; }
+QLabel#spendingText[over="true"] { color: #B45309; }
+QLabel#spendingText[empty="true"] { color: #6B7280; font-weight: 400; }
 QLabel#mealSpreadDishes { color: #7C2D12; font-size: 13px; }
 QLabel#shoppingSectionTitle { font-size: 14px; font-weight: 700; color: #7C2D12; padding: 8px 2px 0 2px; }
 QFrame#shoppingItemCard[done="true"] { background: #F0FAF3; border: 2px solid #BBF7D0; }

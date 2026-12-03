@@ -222,7 +222,8 @@ class ProfileStore:
         spices = [eater.spice for eater in eaters if eater.spice is not None]
         spice = min(spices) if spices else None
         rules = dish_rules(request.dish_skips, eaters)
-        if profile is None and len(diets) == 1 and not allergies and not rules                 and restrictions == request.custom_restrictions and spice is None:
+        if profile is None and len(diets) == 1 and not allergies and not rules \
+               and restrictions == request.custom_restrictions and spice is None:
             return request                  # nothing to add
         if spice is not None and (cooking is None or spice != cooking.spice_tolerance):
             cooking = (cooking or CookingPreferences()).with_changes(spice_tolerance=spice)

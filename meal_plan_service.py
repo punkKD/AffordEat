@@ -8,6 +8,7 @@ from Meals.meal import Meal
 from Meals.meal_plan import MealPlan
 from Meals.family_meals import FAMILY
 from Meals.meal_plan_request import MealPlanRequest
+from Meals.spending import Spending, track_record
 from Profile import allergen_catalog
 
 # how many more meals than the plan needs the AI is asked for, so the user can swap
@@ -295,6 +296,31 @@ class MealPlanService:
 
     def remember_bought(self, plan_id: int, bought: dict) -> None:
         self.__data_manager.set_bought(plan_id, bought)
+
+    # ---------- what was actually spent (Meals/spending.py) ----------
+
+    # (Spending, comparison or None) for a saved plan; LookupError if it's gone
+    def spending(self, plan_id: int):
+        found = self.__data_manager.get_spending(plan_id)
+        if found is None:
+            raise LookupError("That meal plan is no longer in your history.")
+        spending, items = found
+        return spending, spending.compare(items)
+
+    # saves what was paid: item amounts ({name: amount}, blanks ignored) and/or the
+    # receipt total. Returns (Spending, comparison or None)
+    def remember_spending(self, plan_id: int, paid=None, receipt_total=None):
+        found = self.__data_manager.get_spending(plan_id)
+        if found is None:
+            raise LookupError("That meal plan is no longer in your history.")
+        _old, items = found
+        spending = Spending.clean(paid, receipt_total, [item.get("name") for item in items])
+        self.__data_manager.set_spending(plan_id, spending)
+        return spending, spending.compare(items)
+
+    # how far off the estimates have been across past plans, or None
+    def spending_track_record(self, limit: int = 20):
+        return track_record([plan.get("spending") for plan in self.past_plans(limit)])
 
     def close(self) -> None:
         self.__ai_manager.close()
