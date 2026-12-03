@@ -1,7 +1,7 @@
 "use strict";
 // AffordEat on a phone: one page, the screens are drawn from the server's JSON API
 // (server/app.py). The address after # says which screen: #/home, #/plan,
-// #/plan/new, #/plan/current, #/recipes, #/recipe/<name>, #/pantry
+// #/plan/new, #/plan/current, #/recipes, #/recipe/<name>, #/recipe-edit/<name>, #/pantry
 
 const NAV = ["home", "plan", "recipes", "pantry"];
 // the same loading messages as the desktop app (GUI/components/loading_panel.py)
@@ -485,7 +485,8 @@ async function showRecipes() {
   state.recipes = data.recipes;
   const mineCount = state.recipes.filter((r) => r.favourite || r.own).length;
   const root = view(`
-    <h1>My Recipes</h1>
+    <div class="row between"><h1>My Recipes</h1>
+      <a class="button small" href="${editLink()}">+ New recipe</a></div>
     <div class="segmented">
       <button data-action="rtab" data-tab="mine" aria-pressed="${state.recipeTab === "mine"}">Favourites &amp; mine (${mineCount})</button>
       <button data-action="rtab" data-tab="all" aria-pressed="${state.recipeTab === "all"}">All (${state.recipes.length})</button>
@@ -605,6 +606,11 @@ async function showRecipe(name) {
       ${(recipe.steps || []).length ? `<section class="card"><h2>Method</h2>
         <ol class="step-list">${recipe.steps.map((step) => `<li><span>${esc(step)}</span></li>`).join("")}</ol>
         ${factor !== 1 ? `<p class="muted small">Amounts inside the steps are for ${plural(base, "serving")}.</p>` : ""}</section>` : ""}
+      ${"favourite" in recipe ? `<div class="actions">${recipe.own
+        ? `<a class="button secondary" href="${editLink(recipe.name)}">Edit</a>
+           <button class="button danger" data-action="delete">Delete</button>`
+        : `<a class="button secondary" href="${editLink(recipe.name)}">Make my own version</a>`}</div>
+        ${recipe.own ? "" : `<p class="muted small center">Your version is saved as your own copy; this one stays as it is.</p>`}` : ""}
     `);
     bind(root, {
       back: () => (history.length > 1 ? history.back() : (location.hash = "#/recipes")),
@@ -618,6 +624,14 @@ async function showRecipe(name) {
         toast(recipe.favourite ? "Added to favourites" : "Removed from favourites");
         draw();
       }),
+      delete: (button) => {
+        if (!confirm(`Delete ${titleCase(recipe.name)} for good?`)) return;
+        busy(button, async () => {
+          await api(`/recipes/${encodeURIComponent(recipe.name)}/own`, { method: "DELETE" });
+          toast("Recipe deleted");
+          location.replace("#/recipes");
+        });
+      },
     });
   };
   draw();
@@ -717,7 +731,7 @@ async function route() {
   stopTimers();
   document.querySelectorAll(".backdrop").forEach((b) => b.remove());
   const [name = "home", ...rest] = location.hash.replace(/^#\/?/, "").split("/");
-  const tab = { recipe: "recipes", scan: "pantry", history: "plan" }[name] || (NAV.includes(name) ? name : "home");
+  const tab = { recipe: "recipes", "recipe-edit": "recipes", scan: "pantry", history: "plan" }[name] || (NAV.includes(name) ? name : "home");
   document.querySelectorAll("#nav a").forEach((link) => {
     if (link.dataset.tab === tab) link.setAttribute("aria-current", "page");
     else link.removeAttribute("aria-current");
@@ -728,6 +742,7 @@ async function route() {
     else if (name === "plan") await showPlan(rest[0]);
     else if (name === "recipes") await showRecipes();
     else if (name === "recipe") await showRecipe(decodeURIComponent(rest.join("/")));
+    else if (name === "recipe-edit") await showRecipeEditor(rest.length ? decodeURIComponent(rest.join("/")) : null);
     else if (name === "pantry") await showPantry();
     else if (name === "kitchen") await showKitchen();
     else if (name === "diet") await showDiet();
@@ -751,7 +766,8 @@ async function route() {
   const main = $("#view");
   main.addEventListener("touchstart", (event) => {
     const touch = event.touches[0];
-    start = event.target.closest(".scroll-x, input, select") ? null : { x: touch.clientX, y: touch.clientY };
+    // no swiping away from the recipe editor, so nothing typed is lost
+    start = event.target.closest(".scroll-x, input, select, textarea") || $(".editor", main) ? null : { x: touch.clientX, y: touch.clientY };
   }, { passive: true });
   main.addEventListener("touchend", (event) => {
     if (!start || document.querySelector(".backdrop")) return;

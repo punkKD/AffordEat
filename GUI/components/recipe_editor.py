@@ -11,11 +11,10 @@ from GUI.components.recipe_view import clear_layout
 from Meals.ingredient import Ingredient
 from Meals.meal import Meal
 from Meals.servings import MAX_SERVINGS, MIN_SERVINGS, format_number, parse_amount
-from Profile.cooking_preferences import (APPLIANCES, COOKWARE, appliances_needed,
-                                         cookware_needed)
+from Profile.cooking_preferences import APPLIANCES, COOKWARE
 from GUI.components.text import title_case
+from Recipes.recipe_edit import UNITS, equipment_needs, heat_source, join_equipment
 
-UNITS = ["pcs", "g", "kg", "ml", "l", "tsp", "tbsp", "cup", "cloves", "slices", "pinch"]
 SPICE = ["Not spicy", "Mild", "Medium", "Hot"]
 DIFFICULTY = ["Work it out for me", "Easy", "Medium", "Hard"]
 
@@ -172,12 +171,11 @@ class EquipmentPicker(QWidget):
     # the pills a piece of equipment needs, e.g. "wok" -> Stovetop and Wok
     @staticmethod
     def _needs(item):
-        return ({("appliance", key) for key in appliances_needed(item)}
-                | {("cookware", key) for key in cookware_needed(item)})
+        return equipment_needs(item)
 
     # a wok needs a stove, a baking tray an oven
     def _tick_heat_source(self, key):
-        for need in self._needs(COOKWARE[key][1][0]):
+        for need in heat_source(key):
             self._buttons[need].setChecked(True)
 
     def set_equipment(self, equipment):
@@ -242,23 +240,8 @@ class EquipmentPicker(QWidget):
     # the other equipment ticked
     def equipment(self):
         ticked = {need for need, button in self._buttons.items() if button.isChecked()}
-        result, covered = [], set()
-        for word, needs in self._words:
-            if needs <= ticked:
-                result.append(word)
-                covered |= needs
-        for group, _title, items in reversed(self.GROUPS):
-            for key, (_name, words) in items.items():
-                if (group, key) in ticked and (group, key) not in covered:
-                    result.append(words[0])
-                    covered |= self._needs(words[0])
-        result += [chip.text() for chip in self._others if chip.isChecked()]
-        seen, unique = set(), []
-        for item in result:
-            if item.lower() not in seen:
-                seen.add(item.lower())
-                unique.append(item)
-        return unique
+        return join_equipment(self._words, ticked,
+                              [chip.text() for chip in self._others if chip.isChecked()])
 
 
 class StepEditRow(QFrame):

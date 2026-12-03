@@ -131,11 +131,11 @@ body.locked .bottom-nav { display: none; }
 /* ---------- forms ---------- */
 .field { display: block; margin-bottom: 14px; }
 label.field > span { display: block; font-weight: 600; margin-bottom: 6px; }
-input[type=text], input[type=number], input[type=date], input[type=search], select {
+input[type=text], input[type=number], input[type=date], input[type=search], select, textarea {
   width: 100%; min-height: 46px; padding: 0 12px; border-radius: 12px;
   border: 1px solid var(--line); background: white; font-size: 16px; /* no zoom on iOS */
 }
-input:focus, select:focus { outline: 2px solid var(--brand); outline-offset: 0; }
+input:focus, select:focus, textarea:focus { outline: 2px solid var(--brand); outline-offset: 0; }
 .money-input { position: relative; }
 .money-input::before {
   content: "$"; position: absolute; left: 12px; top: 50%; transform: translateY(-50%);
@@ -267,6 +267,25 @@ button.list-row.pick b { color: var(--text); }
 .small-stepper button { width: 36px; height: 36px; font-size: 1.1rem; }
 .small-stepper output { font-size: 1rem; min-width: 2ch; }
 label.button { position: relative; }
+
+/* ---------- recipe editor ---------- */
+textarea { padding: 10px 12px; min-height: 0; font: inherit; font-size: 16px; resize: vertical; line-height: 1.4; }
+.group-label { margin: 12px 0 6px; font-weight: 600; font-size: 0.9rem; color: var(--muted); }
+.edit-row { display: grid; gap: 8px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+.edit-row:last-of-type { border-bottom: 0; margin-bottom: 6px; }
+.edit-row .row { gap: 8px; }
+.edit-row .row > input, .edit-row .row > .money-input { flex: 1; min-width: 0; }
+.step-edit { grid-template-columns: auto 1fr auto; align-items: start; }
+.step-number {
+  width: 28px; height: 28px; margin-top: 8px; border-radius: 999px; background: var(--brand);
+  color: white; display: grid; place-items: center; font-weight: 700; font-size: 0.85rem;
+}
+.step-buttons { display: grid; gap: 4px; }
+.icon-button[disabled] { opacity: 0.35; }
+.sticky-actions {
+  position: sticky; bottom: calc(var(--nav-height) + env(safe-area-inset-bottom));
+  background: var(--page); padding: 10px 0; margin: 0;
+}
 
 @media (prefers-reduced-motion: reduce) {
   .pan, .sheet { animation: none; }
