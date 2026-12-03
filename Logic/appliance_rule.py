@@ -14,7 +14,7 @@ class ApplianceRule(MealRule):
 
     # names what's missing, e.g. "need a Stovetop / hob, which My Kitchen doesn't have"
     def reason_for(self, removed, request):
-        have = set(request.cooking_preferences.appliances)
+        have = request.cooking_preferences.covered_appliances()
         pans = set(request.cooking_preferences.cookware)
         missing = []
         for meal in removed:
@@ -40,5 +40,6 @@ class ApplianceRule(MealRule):
         if preferences is None or not (preferences.appliances or preferences.cookware):
             return meals
         return [meal for meal in meals
-                if not missing_equipment(meal.get("equipment") or [], preferences.appliances)
+                if not missing_equipment(meal.get("equipment") or [],
+                                         preferences.covered_appliances())
                 and not missing_cookware(meal.get("equipment") or [], preferences.cookware)]

@@ -1,5 +1,6 @@
 import re
 
+from Kitchen import features as feature_list
 from Meals.cooking_difficulty import LEVEL_NAMES
 from Meals.recipe_levels import SPICE_NAMES
 
@@ -129,7 +130,8 @@ def missing_equipment(equipment, appliances):
 # how much chilli they enjoy and the hardest recipes they are happy to try.
 # An empty appliance list means "not set", so nothing is filtered out by equipment
 class CookingPreferences:
-    def __init__(self, appliances=None, spice_tolerance=3, max_difficulty=3, cookware=None):
+    def __init__(self, appliances=None, spice_tolerance=3, max_difficulty=3, cookware=None,
+                 abilities=None):
         appliances = list(appliances or [])
         unknown = [a for a in appliances if a not in APPLIANCES]
         if unknown:
@@ -146,6 +148,17 @@ class CookingPreferences:
             raise ValueError("Cooking skill must be 1 (beginner) to 3 (confident).")
         self.__spice_tolerance = spice_tolerance
         self.__max_difficulty = max_difficulty
+        # what the user says their appliances can also do, e.g. {"air_fryer": ["bake"]}:
+        # an air fryer that bakes then counts as an oven. Kept for unticked appliances
+        # too (ticking it again brings them back), but only ticked ones count
+        self.__abilities = {}
+        for key, features in dict(abilities or {}).items():
+            if key not in APPLIANCES:
+                raise ValueError(f"Unknown appliance: {key}")
+            chosen = [f for f in feature_list.clean(features)
+                      if f in feature_list.extra_choices(key)]
+            if chosen:
+                self.__abilities[key] = chosen
         # descriptions of the user's exact appliances from My Kitchen, for the AI only;
         # added for each plan (see Kitchen/appliance_store.py), never saved here
         self.__kitchen = []
@@ -154,14 +167,16 @@ class CookingPreferences:
     # (e.g. a convection microwave covers "oven") and describes each appliance
     def with_kitchen(self, categories, descriptions):
         copy = CookingPreferences(sorted(set(self.__appliances) | set(categories)),
-                                  self.__spice_tolerance, self.__max_difficulty, self.__cookware)
+                                  self.__spice_tolerance, self.__max_difficulty, self.__cookware,
+                                  self.__abilities)
         copy.__kitchen = list(descriptions)
         return copy
 
     # a copy with some settings changed, e.g. with_changes(spice_tolerance=1)
     def with_changes(self, **changes):
         settings = {"appliances": self.__appliances, "spice_tolerance": self.__spice_tolerance,
-                    "max_difficulty": self.__max_difficulty, "cookware": self.__cookware}
+                    "max_difficulty": self.__max_difficulty, "cookware": self.__cookware,
+                    "abilities": self.__abilities}
         unknown = set(changes) - set(settings)
         if unknown:
             raise TypeError(f"Unknown setting: {sorted(unknown)[0]}")
@@ -169,6 +184,24 @@ class CookingPreferences:
         copy = CookingPreferences(**settings)
         copy.__kitchen = list(self.__kitchen)
         return copy
+
+    @property
+    def abilities(self):
+        return {key: list(features) for key, features in self.__abilities.items()}
+
+    # the kinds of appliance the user's kitchen covers: what they ticked, plus what
+    # those can also do, e.g. a ticked air fryer that bakes also covers "oven"
+    def covered_appliances(self):
+        covered = set(self.__appliances)
+        for key in self.__appliances:
+            covered |= feature_list.categories(self.__abilities.get(key, []))
+        return covered
+
+    # e.g. ["Air fryer: can also bake, steam"], for ticked appliances only
+    def describe_abilities(self):
+        return [f"{APPLIANCES[key][0]}: can also "
+                + ", ".join(feature_list.label(f).lower() for f in self.__abilities[key])
+                for key in self.__appliances if self.__abilities.get(key)]
 
     @property
     def cookware(self):
@@ -212,19 +245,23 @@ class CookingPreferences:
         }
         if self.__cookware:
             prompt["cookware_available"] = [COOKWARE[key][0] for key in self.__cookware]
+        if self.describe_abilities():
+            prompt["appliance_abilities"] = self.describe_abilities()   # the user's word
         if self.__kitchen:
             prompt["kitchen"] = self.kitchen
         return prompt
 
     def to_dict(self):
         return {"appliances": self.appliances, "spice_tolerance": self.__spice_tolerance,
-                "max_difficulty": self.__max_difficulty, "cookware": self.cookware}
+                "max_difficulty": self.__max_difficulty, "cookware": self.cookware,
+                "abilities": self.abilities}
 
     @classmethod
     def from_dict(cls, data):
         data = data or {}
         return cls(data.get("appliances"), data.get("spice_tolerance", 3),
-                   data.get("max_difficulty", 3), data.get("cookware"))
+                   data.get("max_difficulty", 3), data.get("cookware"),
+                   data.get("abilities"))
 
     def __eq__(self, other):
         return isinstance(other, CookingPreferences) and self.to_dict() == other.to_dict()

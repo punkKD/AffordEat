@@ -13,6 +13,7 @@ from GUI.components.recipe_badges import icon_pixmap
 from GUI.components.recipe_view import clear_layout
 from GUI.styles.apply_theme import apply_theme
 from GUI.components.loading_panel import APPLIANCE_MESSAGES, LoadingPanel
+from GUI.dialogs.abilities_dialog import AbilitiesDialog
 from GUI.workers.task_worker import TaskWorker
 from Kitchen import features as feature_list
 from Kitchen.appliance import Appliance
@@ -191,6 +192,11 @@ class KitchenPage(QWidget):
         layout.addLayout(row)
         self._add_other_controls(layout, row, "other_appliance", "+ Add other appliance",
                                  "e.g. bread maker, sous-vide stick, toaster")
+        self.abilities_title = self._group_label("What they can also do")
+        layout.addWidget(self.abilities_title)
+        self.abilities_list = QVBoxLayout()
+        self.abilities_list.setSpacing(6)
+        layout.addLayout(self.abilities_list)
         return card
 
     # "+ Add other ..." at the end of a row of pills, with a small form to type it in.
@@ -359,6 +365,7 @@ class KitchenPage(QWidget):
         for level, button in self.skill_buttons.items():
             button.setChecked(level == cooking.max_difficulty)
         self.skill_description.setText(cooking.describe_skill() + ".")
+        self._render_abilities(cooking)
         self._render_appliances()
         self._refresh_suggestions()
 
@@ -400,6 +407,11 @@ class KitchenPage(QWidget):
             source.setToolTip("Found on:\n" + "\n".join(appliance.source_urls))
         header.addWidget(source)
         header.addStretch()
+        edit = QPushButton("Edit abilities")
+        edit.setObjectName("linkButton")
+        edit.setCursor(Qt.CursorShape.PointingHandCursor)
+        edit.clicked.connect(lambda _checked=False, a=appliance: self._edit_model(a))
+        header.addWidget(edit)
         remove = QPushButton("Remove")
         remove.setObjectName("removeButton")
         remove.clicked.connect(lambda _checked=False, a=appliance: self._remove(a))
@@ -448,6 +460,76 @@ class KitchenPage(QWidget):
             return
         self.refresh()
         self._show_status(f"✓ {message} Used for every meal plan.")
+
+    # ---------- what appliances can also do ----------
+
+    # one row per ticked appliance: "Air fryer · also bake, roast   [Edit]"
+    def _render_abilities(self, cooking):
+        clear_layout(self.abilities_list)
+        ticked = cooking.appliances
+        self.abilities_title.setVisible(bool(ticked))
+        for key in ticked:
+            extra = cooking.abilities.get(key, [])
+            row = QFrame()
+            row.setObjectName("abilityRow")
+            line = QHBoxLayout(row)
+            line.setContentsMargins(12, 6, 8, 6)
+            text = QLabel(f"<b>{html.escape(cooking_preferences.APPLIANCES[key][0])}</b>"
+                          + (" · also " + html.escape(", ".join(
+                              feature_list.label(f).lower() for f in extra))
+                             if extra else " · just what it usually does"))
+            text.setObjectName("itemSummary")
+            text.setTextFormat(Qt.TextFormat.RichText)
+            text.setWordWrap(True)
+            line.addWidget(text, 1)
+            button = QPushButton("Edit" if extra else "+ Can do more")
+            button.setObjectName("linkButton")
+            button.setCursor(Qt.CursorShape.PointingHandCursor)
+            button.clicked.connect(lambda _checked=False, k=key: self._edit_abilities(k))
+            line.addWidget(button)
+            self.abilities_list.addWidget(row)
+
+    def _edit_abilities(self, key):
+        name = cooking_preferences.APPLIANCES[key][0]
+        cooking = self._profile.cooking
+        dialog = AbilitiesDialog(
+            f"What else can your {name.lower()} do?",
+            "Tick anything it can also do. Meal plans then count it, e.g. an air fryer "
+            "that bakes counts as an oven, and the AI is told too.",
+            feature_list.extra_choices(key), set(cooking.abilities.get(key, [])),
+            feature_list.usually_can(key), self)
+        if not dialog.exec():
+            return
+        abilities = cooking.abilities
+        abilities[key] = dialog.chosen
+        try:
+            profile = self._profiles.load() or UserProfile()
+            self._profiles.save(profile.with_cooking(
+                profile.cooking.with_changes(abilities=abilities)))
+        except (ValueError, sqlite3.Error) as error:
+            self._show_error(f"Could not save: {error}")
+            return
+        self.refresh()
+        self._show_status(f"✓ Saved what your {name.lower()} can do. Used for every meal plan.")
+
+    # an exact model: keep what it's designed for, change what it can also do
+    def _edit_model(self, appliance):
+        choices = [f for f in feature_list.FEATURES if f not in appliance.best_for]
+        best = ", ".join(feature_list.label(f) for f in appliance.best_for) or "nothing listed"
+        dialog = AbilitiesDialog(
+            f"What can the {appliance.display_name} do?",
+            f"Designed for: {best}. Tick everything else it can do; meal plans use it "
+            "(an appliance that bakes counts as an oven).",
+            choices, set(appliance.can_do), (), self)
+        if not dialog.exec():
+            return
+        try:
+            self._store.update_features(appliance.id, appliance.best_for, dialog.chosen)
+        except (LookupError, ValueError, sqlite3.Error) as error:
+            self._show_error(f"Could not save: {error}")
+            return
+        self._render_appliances()
+        self._show_status(f"✓ Saved what the {appliance.display_name} can do.")
 
     # ---------- other equipment ----------
 

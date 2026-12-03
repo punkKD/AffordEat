@@ -34,6 +34,14 @@ async function showKitchen(data) {
     <section class="card">
       <h2>Appliances</h2>
       <div class="chips">${pills(data.appliances, "appliances")}${others("other_appliance", "Add other appliance")}</div>
+      ${data.appliances.some((a) => a.on) ? `<p class="group-label">What they can also do</p>
+        ${data.appliances.filter((a) => a.on).map((a) => `
+          <div class="ability-row">
+            <span><b>${esc(a.label)}</b> · ${a.ability_labels.length
+              ? "also " + esc(a.ability_labels.map((l) => l.toLowerCase()).join(", "))
+              : "just what it usually does"}</span>
+            <button class="button quiet small" data-action="abilities" data-key="${a.key}">${a.ability_labels.length ? "Edit" : "+ More"}</button>
+          </div>`).join("")}` : ""}
     </section>
     <section class="card">
       <h2>Pots, pans and trays</h2>
@@ -53,6 +61,7 @@ async function showKitchen(data) {
         <div class="list-row">
           <div style="flex:1;min-width:0"><b>${esc(m.name)}</b> <span class="tag plain">${esc(m.kind_label)}</span>
             ${modelDetails(m)}</div>
+          <button class="button quiet small" data-action="editModel" data-id="${m.id}">Edit</button>
           <button class="icon-button" data-action="removeModel" data-id="${m.id}" data-name="${esc(m.name)}"
             aria-label="Remove ${esc(m.name)}">✕</button>
         </div>`).join("") : `<p class="muted small">None yet.</p>`}
@@ -80,6 +89,51 @@ async function showKitchen(data) {
       busy(button, async () => redraw(showKitchen, await api(`/kitchen/appliances/${button.dataset.id}`, { method: "DELETE" })));
     },
     addModel: () => modelSheet(data),
+    // what a ticked appliance can also do: an air fryer that bakes counts as an oven
+    abilities: (button) => {
+      const item = data.appliances.find((a) => a.key === button.dataset.key);
+      abilitiesSheet(`What else can your ${item.label.toLowerCase()} do?`,
+        "Tick anything it can also do. Meal plans then count it, e.g. an air fryer that bakes counts as an oven.",
+        item.choices, item.abilities, item.usually,
+        (features) => api("/kitchen/abilities", { method: "PUT", body: { appliance: item.key, features } }));
+    },
+    editModel: (button) => {
+      const model = data.models.find((m) => String(m.id) === button.dataset.id);
+      abilitiesSheet(`What can the ${model.name} do?`,
+        `Designed for: ${model.best_for.join(", ") || "nothing listed"}. Tick everything else it can do.`,
+        model.choices, model.can_do_keys, [],
+        (can_do) => api(`/kitchen/appliances/${model.id}/features`, { method: "PUT", body: { can_do } }));
+    },
+  });
+}
+
+// chips to tick what an appliance can do; save(features) returns the new kitchen
+function abilitiesSheet(title, intro, choices, chosen, usually, save) {
+  const picked = new Set(chosen);
+  const chips = (list) => list.map((c) =>
+    `<button class="chip" data-action="pick" data-key="${c.key}" aria-pressed="${picked.has(c.key)}">${esc(c.label)}</button>`).join("");
+  const often = choices.filter((c) => usually.includes(c.key));
+  const rest = choices.filter((c) => !usually.includes(c.key));
+  const panel = sheet(`
+    <h2>${esc(title)}</h2>
+    <p class="muted small">${esc(intro)}</p>
+    ${often.length ? `<p class="group-label">Often can</p><div class="chips">${chips(often)}</div>` : ""}
+    <p class="group-label">${often.length ? "Others" : "Can also"}</p><div class="chips">${chips(rest)}</div>
+    <div class="actions"><button class="button secondary" data-action="close">Cancel</button>
+      <button class="button" data-action="save">Save</button></div>`);
+  bind(panel, {
+    pick: (button) => {
+      const key = button.dataset.key;
+      if (picked.has(key)) picked.delete(key); else picked.add(key);
+      button.setAttribute("aria-pressed", picked.has(key));
+    },
+    close: () => panel.close(),
+    save: (button) => busy(button, async () => {
+      const kitchen = await save(choices.map((c) => c.key).filter((key) => picked.has(key)));
+      panel.close();
+      toast("Saved. Meal plans use it from now on");
+      redraw(showKitchen, kitchen);
+    }),
   });
 }
 

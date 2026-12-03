@@ -190,6 +190,27 @@ class ApplianceStore:
                  json.dumps(appliance.can_do) if edited else None, _now()))
         return appliance_id
 
+    # the user's own version of an appliance's features, e.g. their air fryer can also
+    # steam; the catalogue keeps what was found online. Back to the catalogue's when
+    # they match it again
+    def update_features(self, appliance_id: int, best_for, can_do,
+                        user_id: int = DEFAULT_USER) -> Appliance:
+        mine = next((a for a in self.list(user_id) if a.id == appliance_id), None)
+        if mine is None:
+            raise LookupError("That appliance is no longer in your kitchen.")
+        edited = mine.with_features(best_for, can_do)
+        with self.__connect() as connection, connection:
+            row = connection.execute(f"SELECT {self.__COLUMNS} FROM {self.MODELS} "
+                                     "WHERE id = ?", (appliance_id,)).fetchone()
+            catalogue = self.__from_row(row)
+            same = (catalogue.best_for, catalogue.can_do) == (edited.best_for, edited.can_do)
+            connection.execute(
+                f"UPDATE {self.USER_APPLIANCES} SET best_for = ?, can_do = ? "
+                "WHERE user_id = ? AND appliance_id = ?",
+                (None if same else json.dumps(edited.best_for),
+                 None if same else json.dumps(edited.can_do), user_id, appliance_id))
+        return edited
+
     def remove(self, appliance_id: int, user_id: int = DEFAULT_USER) -> bool:
         with self.__connect() as connection, connection:
             cursor = connection.execute(

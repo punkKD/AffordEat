@@ -42,6 +42,15 @@ class PickBody(BaseModel):
     index: int
 
 
+class AbilitiesBody(BaseModel):
+    appliance: str             # a ticked appliance, e.g. "air_fryer"
+    features: list[str]        # what it can also do, e.g. ["bake", "steam"]
+
+
+class ModelFeaturesBody(BaseModel):
+    can_do: list[str]          # an exact model: what it can also do
+
+
 class DietBody(BaseModel):
     dietary_requirements: list[str]
 
@@ -65,6 +74,10 @@ def appliance_json(appliance) -> dict:
         "kind_label": feature_list.KINDS[appliance.kind],
         "best_for": [feature_list.label(f) for f in appliance.best_for],
         "can_do": [feature_list.label(f) for f in appliance.can_do],
+        # for editing: feature keys, and what can be ticked (not what it's designed for)
+        "can_do_keys": list(appliance.can_do),
+        "choices": [{"key": f, "label": feature_list.label(f)} for f in feature_list.FEATURES
+                    if f not in appliance.best_for],
         "capacity_litres": appliance.capacity_litres,
         "power_watts": appliance.power_watts,
         "source": appliance.source,
@@ -117,7 +130,14 @@ def add_profile_routes(app: FastAPI, context, locked):
         appliances = store.list()
         named = [a for a in appliances if a.kind in feature_list.OTHER_KINDS and not a.model]
         return {
-            "appliances": [{"key": key, "label": label, "on": key in cooking.appliances}
+            "appliances": [{"key": key, "label": label, "on": key in cooking.appliances,
+                            # what it can also do (the user's word), and what can be ticked
+                            "abilities": cooking.abilities.get(key, []),
+                            "ability_labels": [feature_list.label(f)
+                                               for f in cooking.abilities.get(key, [])],
+                            "choices": [{"key": f, "label": feature_list.label(f)}
+                                        for f in feature_list.extra_choices(key)],
+                            "usually": feature_list.usually_can(key)}
                            for key, (label, _words) in APPLIANCES.items()],
             "cookware": [{"key": key, "label": label, "on": key in cooking.cookware}
                          for key, (label, _words) in COOKWARE.items()],
@@ -135,6 +155,27 @@ def add_profile_routes(app: FastAPI, context, locked):
     def save_cooking(body: CookingBody):
         changes = {key: value for key, value in body.model_dump().items() if value is not None}
         change_cooking(**changes)
+        return kitchen()
+
+    # what a ticked appliance can also do, e.g. an air fryer that bakes counts as an oven
+    @app.put("/api/kitchen/abilities")
+    @locked
+    def save_abilities(body: AbilitiesBody):
+        if body.appliance not in APPLIANCES:
+            raise ValueError("Choose one of your appliances.")
+        abilities = load().cooking.abilities
+        abilities[body.appliance] = body.features
+        change_cooking(abilities=abilities)
+        return kitchen()
+
+    # an exact model's abilities, changed after it was added
+    @app.put("/api/kitchen/appliances/{appliance_id}/features")
+    @locked
+    def save_model_features(appliance_id: int, body: ModelFeaturesBody):
+        mine = next((a for a in store.list() if a.id == appliance_id), None)
+        if mine is None:
+            raise LookupError("That appliance is no longer in your kitchen.")
+        store.update_features(appliance_id, mine.best_for, body.can_do)
         return kitchen()
 
     @app.post("/api/kitchen/others")

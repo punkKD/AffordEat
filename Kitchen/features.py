@@ -77,6 +77,21 @@ def label(feature):
     return FEATURES[feature][0]
 
 
+# the abilities worth adding to an appliance: the ones that let it stand in for
+# another kind of appliance in meal plans, e.g. an air fryer that can "bake" counts as
+# an oven. (What it does anyway, like an air fryer's "air-fry", isn't offered)
+def extra_choices(kind):
+    return [key for key, (_name, covers) in FEATURES.items() if covers and covers != kind]
+
+
+# the extra abilities this kind of appliance often has, suggested first,
+# e.g. an air fryer: roast, bake
+def usually_can(kind):
+    best, can = DEFAULT_FEATURES.get(kind, ([], []))
+    choices = extra_choices(kind)
+    return [f for f in clean(best + can) if f in choices]
+
+
 def categories(features):
     """The appliance categories these features cover, e.g. ["bake"] -> {"oven"}."""
     return {FEATURES[f][1] for f in features if f in FEATURES and FEATURES[f][1]}
