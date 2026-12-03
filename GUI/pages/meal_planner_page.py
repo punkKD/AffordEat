@@ -40,6 +40,7 @@ class MealPlannerPage(PlanningModeMixin, MealFormMixin, MealResultsMixin, QWidge
         price_store=None,
         members=None,
         guests=None,
+        receipt_reader=None,
     ):
         super().__init__()
         # [(user id, name, is me)] for "Who's eating?"; None when there's no household
@@ -55,6 +56,7 @@ class MealPlannerPage(PlanningModeMixin, MealFormMixin, MealResultsMixin, QWidge
         self._profile_store = profile_store   # saved diet and allergies
         self._recipe_store = recipe_store     # My Recipes
         self._price_store = price_store       # prices the user corrected
+        self._receipt_reader = receipt_reader  # receipt photos (Prices/receipts.py)
         self._use_saved_recipes = False       # plan from My Recipes instead of the AI
         self._worker = None
         self._parser_worker = None

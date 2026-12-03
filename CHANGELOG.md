@@ -8,14 +8,28 @@ AffordEat began as a team project at the Singapore Institute of Technology (see 
 
 Planned, in the order they'll be built. Earlier items cost nothing to run, protect data or build on what's already there.
 
-1. **Receipt scanning.** 1 AI call per receipt fills in real prices, what you spent and the pantry at once.
-2. **Shared prices.** Combine many people's price reports into one reliable figure: the middle of at least 3 people's reports from the last 60 days, ignoring outliers, with promotions kept apart.
-3. **A shared online catalogue** of ingredients, prices, appliances and recipes, so the app relies on the AI less over time. Last, because it needs a paid server and care with privacy.
-4. **Scanning an appliance's label** to find the exact model from a photo.
+1. **Shared prices.** Combine many people's price reports into one reliable figure: the middle of at least 3 people's reports from the last 60 days, ignoring outliers, with promotions kept apart.
+2. **A shared online catalogue** of ingredients, prices, appliances and recipes, so the app relies on the AI less over time. Last, because it needs a paid server and care with privacy.
+3. **Scanning an appliance's label** to find the exact model from a photo.
 
 Not possible: reading **TikTok and Instagram links** directly. Paste the caption or use screenshots instead.
 
 ## 2026-12-03
+
+### Receipt Scanning
+
+- **Scan a receipt** on Scan Items, or from "What you paid" on the shopping list. One photo, or up to 3 of a long receipt, read in **1 AI call** (the same image AI as Scan Items). The photos aren't kept.
+- **Check each line before anything is saved.** Each line is matched to your shopping list and the shop to a supermarket chain on the device, without more AI. Fix a name, pick the list item, or untick what you don't want used.
+- **One receipt does three things:**
+  - its prices become your prices (per pack, so "2 × $0.80" saves $0.80), used by every plan from then on;
+  - what you bought goes into the pantry, and items on the shopping list are ticked as bought;
+  - the total and item prices count towards what you paid for the current plan. A second receipt is added; scanning the same one again can replace what was entered.
+- Without a current plan, a receipt still saves prices and fills the pantry.
+
+### Fixes
+
+- Reading recipe screenshots with Gemini no longer asks for its answer in the Scan Items (boxes) format.
+- Screenshots joined on the phone are no longer shrunk again on the server, so small print stays readable.
 
 ### What You Actually Spent
 

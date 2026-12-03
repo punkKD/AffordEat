@@ -614,6 +614,7 @@ function showPlanDetail(plan, hasOther = false) {
         <button class="button quiet small" data-action="spending">${spend ? "Change" : "Enter"}</button></div>
       <p class="small" style="margin:4px 0 0">${spend ? `<span class="${spend.difference > 0.005 ? "spend-over" : "spend-under"}">${esc(spend.text)}</span>`
         : `<span class="muted">Type the receipt total, or what items cost, to see how the estimate did.</span>`}</p>
+      <a class="button secondary small wide" href="#/receipt/plan" style="margin-top:10px">🧾 Scan the receipt · 1 AI call</a>
     </section>`;
 
   const shopping = `${spendCard}
@@ -1076,7 +1077,7 @@ async function route() {
   stopTimers();
   document.querySelectorAll(".backdrop").forEach((b) => b.remove());
   const [name = "home", ...rest] = location.hash.replace(/^#\/?/, "").split("/");
-  const tab = { welcome: "home", recipe: "recipes", "recipe-edit": "recipes", archived: "recipes", import: "recipes", scan: "pantry", history: "plan", household: "home" }[name] || (NAV.includes(name) ? name : "home");
+  const tab = { welcome: "home", recipe: "recipes", "recipe-edit": "recipes", archived: "recipes", import: "recipes", scan: "pantry", receipt: rest[0] === "plan" ? "plan" : "pantry", history: "plan", household: "home" }[name] || (NAV.includes(name) ? name : "home");
   document.querySelectorAll("#nav a").forEach((link) => {
     if (link.dataset.tab === tab) link.setAttribute("aria-current", "page");
     else link.removeAttribute("aria-current");
@@ -1095,6 +1096,7 @@ async function route() {
     else if (name === "kitchen") await showKitchen();
     else if (name === "diet") await showDiet();
     else if (name === "scan") await showScan();
+    else if (name === "receipt") await showReceipt(rest[0]);
     else if (name === "history" && rest[0]) await showPastPlan(Number(rest[0]));
     else if (name === "history") await showHistory();
     else if (name === "welcome") await showWelcome();

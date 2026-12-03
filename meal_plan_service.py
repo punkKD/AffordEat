@@ -318,6 +318,20 @@ class MealPlanService:
         self.__data_manager.set_spending(plan_id, spending)
         return spending, spending.compare(items)
 
+    # a scanned receipt (Prices/receipts.py) towards what was paid: paid {item: amount}
+    # and the receipt's total. mode "add" for another receipt (amounts are added to what
+    # was entered before), "replace" for the same receipt again (they take its place)
+    def add_receipt(self, plan_id: int, paid=None, receipt_total=None, mode="add"):
+        if mode not in ("add", "replace"):
+            raise ValueError("Choose whether to add the receipt or replace what was entered.")
+        old, _compared = self.spending(plan_id)
+        merged, total = dict(old.paid), old.receipt_total
+        for name, amount in (paid or {}).items():
+            merged[name] = round(amount + (merged.get(name, 0) if mode == "add" else 0), 2)
+        if receipt_total is not None:
+            total = round(receipt_total + (total or 0 if mode == "add" else 0), 2)
+        return self.remember_spending(plan_id, merged, total)
+
     # how far off the estimates have been across past plans, or None
     def spending_track_record(self, limit: int = 20):
         return track_record([plan.get("spending") for plan in self.past_plans(limit)])

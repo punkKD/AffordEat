@@ -171,7 +171,7 @@ def add_recipe_routes(app, context, locked, find_recipe):
             raise ValueError("Send the screenshots as a JPEG, PNG or WebP picture.")
         data = await request.body()
         try:
-            result = await run_in_threadpool(importer.read_images, [data])
+            result = await run_in_threadpool(importer.read_images, [data], True)
         except AIProviderError as error:
             raise RuntimeError(f"The AI couldn't read the screenshots: {error}") from None
         if result.draft is None:

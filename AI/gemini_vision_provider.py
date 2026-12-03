@@ -66,13 +66,14 @@ class GeminiVisionProvider(VisionProvider):
     # - thinking is turned down: box detection doesn't need long reasoning, and thinking
     #   time is the slowest part of the request. The setting differs by model generation,
     #   and using the wrong one is an error, so it is chosen from the model name
-    def __request_config(self):
+    def __request_config(self, boxes=True):
         settings = {
             "response_mime_type": "application/json",
-            "response_schema": self.RESPONSE_SCHEMA,
             "max_output_tokens": 4096,
             "automatic_function_calling": types.AutomaticFunctionCallingConfig(disable=True),
         }
+        if boxes:
+            settings["response_schema"] = self.RESPONSE_SCHEMA
         thinking = self.__thinking_config()
         if thinking is not None:
             settings["thinking_config"] = thinking
@@ -92,9 +93,16 @@ class GeminiVisionProvider(VisionProvider):
         return None   # other models (e.g. 2.5 Pro, where thinking can't be turned off)
 
     def analyse_image(self, image_bytes, mime_type, prompt):
+        return self.__ask(image_bytes, mime_type, prompt, boxes=True)
+
+    # JSON in whatever shape the prompt asks for (a recipe, a receipt), without boxes
+    def read_image(self, image_bytes, mime_type, prompt):
+        return self.__ask(image_bytes, mime_type, prompt, boxes=False)
+
+    def __ask(self, image_bytes, mime_type, prompt, boxes):
         for attempt in range(1, self.__attempts + 1):
             try:
-                response = self.__call_with_time_limit(image_bytes, mime_type, prompt)
+                response = self.__call_with_time_limit(image_bytes, mime_type, prompt, boxes)
                 break
             except TimeoutError:
                 reason = f"didn't answer within {self.__timeout_seconds:g} seconds"
@@ -115,7 +123,7 @@ class GeminiVisionProvider(VisionProvider):
 
     # runs the request in a background thread and stops waiting after timeout_seconds.
     # A daemon thread is used so a slow request left running can't stop the app from exiting
-    def __call_with_time_limit(self, image_bytes, mime_type, prompt):
+    def __call_with_time_limit(self, image_bytes, mime_type, prompt, boxes=True):
         results = queue.Queue(maxsize=1)
 
         def request():
@@ -126,7 +134,7 @@ class GeminiVisionProvider(VisionProvider):
                         types.Part.from_bytes(data=image_bytes, mime_type=mime_type),
                         prompt,
                     ],
-                    config=self.__request_config(),
+                    config=self.__request_config(boxes),
                 )))
             except Exception as error:
                 results.put(("error", error))

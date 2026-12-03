@@ -12,6 +12,7 @@ from urllib.parse import parse_qs, urlparse
 
 from AI.ai_manager import _strip_code_fence
 from AI.ai_provider_error import AIProviderError
+from AI.vision_provider import ask_vision
 from Meals.servings import format_number
 from Prices.price_estimate import PriceEstimator
 from Profile.cooking_preferences import APPLIANCES, COOKWARE
@@ -410,22 +411,23 @@ def equipment_from(steps) -> list[str]:
 
 # several screenshots -> one JPEG, side by side in rows of up to 3 (phone screenshots
 # are tall), so the AI reads them all in one call. ValueError for anything not an image
-def combine_images(images) -> bytes:
+# size: the most each picture may be (width, height); limit: the longest side of the result
+def combine_images(images, what="screenshot", size=(1000, 2000), limit=2400) -> bytes:
     from PIL import Image, ImageOps, UnidentifiedImageError
 
     images = [data for data in images if data][:MAX_IMAGES]
     if not images:
-        raise ValueError("Choose at least one screenshot.")
+        raise ValueError(f"Choose at least one {what}.")
     pictures = []
     for data in images:
         if len(data) > MAX_IMAGE_MB * 1024 * 1024:
-            raise ValueError(f"A screenshot is over {MAX_IMAGE_MB} MB.")
+            raise ValueError(f"A {what} is over {MAX_IMAGE_MB} MB.")
         try:
             with Image.open(io.BytesIO(data)) as opened:
                 picture = ImageOps.exif_transpose(opened).convert("RGB")
         except (UnidentifiedImageError, OSError, Image.DecompressionBombError):
             raise ValueError("One of those files couldn't be opened as a picture.") from None
-        picture.thumbnail((1000, 2000))
+        picture.thumbnail(size)
         pictures.append(picture)
     columns = min(3, len(pictures))
     rows = [pictures[i:i + columns] for i in range(0, len(pictures), columns)]
@@ -440,7 +442,7 @@ def combine_images(images) -> bytes:
             sheet.paste(picture, (left, top))
             left += picture.width + gap
         top += max(p.height for p in row) + gap
-    sheet.thumbnail((2400, 2400))
+    sheet.thumbnail((limit, limit))
     buffer = io.BytesIO()
     sheet.save(buffer, "JPEG", quality=85)
     return buffer.getvalue()
@@ -483,25 +485,19 @@ class RecipeImporter:
     def images_available(self) -> bool:
         return bool(self.__vision)
 
-    # 1 AI call for all the screenshots (bytes of each picture)
-    def read_images(self, images) -> ImportResult:
+    # 1 AI call for all the screenshots (bytes of each picture). joined: the phone
+    # already put them side by side in one picture, so it isn't shrunk as one screenshot
+    def read_images(self, images, joined=False) -> ImportResult:
         if not self.__vision:
             raise ValueError("Reading screenshots needs an image AI key, e.g. GEMINI_API_KEY "
                              "in .env (the same one Scan Items uses).")
-        picture = combine_images(images)
+        picture = (combine_images(images, size=(2400, 2400)) if joined
+                   else combine_images(images))
         prompt = (AI_READ_PROMPT.format(units=", ".join(UNITS))
                   + "[the recipe is in this picture: screenshots side by side, read left "
                     "to right, then top to bottom]")
-        errors = []
-        for provider in self.__vision:
-            try:
-                reply = provider.analyse_image(picture, "image/jpeg", prompt)
-            except Exception as error:     # the next provider may work
-                errors.append(f"{getattr(provider, 'model_name', 'AI')}: "
-                              f"{str(error).split('{')[0].strip() or type(error).__name__}")
-                continue
-            return self.__from_ai(reply, "", "Read by AI from your screenshots")
-        raise AIProviderError("; ".join(errors) or "No image AI is set up.")
+        reply = ask_vision(self.__vision, picture, "image/jpeg", prompt)
+        return self.__from_ai(reply, "", "Read by AI from your screenshots")
 
     # no AI. ValueError for a link that can't be opened
     def read(self, *, url=None, text=None) -> ImportResult:

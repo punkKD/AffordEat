@@ -136,11 +136,13 @@ class MainWindow(QMainWindow):
             members=lambda: [(m.id, m.name, m.id == session.user_id())
                              for m in context.account_store.members(session.household_id())],
             guests=context.guest_store.list,
+            receipt_reader=context.receipt_reader,
         )
         self.__pantry_page = PantryPage(self.pantry_manager)
         self.__scan_item_page = ScanItemPage(
             self.pantry_manager, context.scanner, context.annotator,
-            barcode_store=context.barcode_store)
+            barcode_store=context.barcode_store,
+            open_receipt=self.__meal_planner_page.scan_receipt)
         self.add_page("my_pantry", self.__pantry_page)
         self.add_page("plan_meals", self.__meal_planner_page)
         self.add_page("scan_items", self.__scan_item_page)

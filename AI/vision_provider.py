@@ -34,6 +34,27 @@ class VisionProvider(ABC):
         return self.__box_format
 
     # sends the image and prompt to the model and returns its text reply
+    # (named items with boxes, for Scan Items)
     @abstractmethod
     def analyse_image(self, image_bytes, mime_type, prompt):
         pass
+
+    # the same, for any other JSON the prompt asks for (a recipe, a receipt). Models that
+    # are told the shape of their answer (Gemini) override this to leave the boxes out
+    def read_image(self, image_bytes, mime_type, prompt):
+        return self.analyse_image(image_bytes, mime_type, prompt)
+
+
+# one picture read by the first vision provider that answers (normally 1 AI call; the
+# next provider is only tried when one fails). AIProviderError when none could
+def ask_vision(providers, image_bytes, mime_type, prompt):
+    from AI.ai_provider_error import AIProviderError
+    errors = []
+    for provider in providers:
+        read = getattr(provider, "read_image", None) or provider.analyse_image
+        try:
+            return read(image_bytes, mime_type, prompt)
+        except Exception as error:     # the next provider may work
+            errors.append(f"{getattr(provider, 'model_name', 'AI')}: "
+                          f"{str(error).split('{')[0].strip() or type(error).__name__}")
+    raise AIProviderError("; ".join(errors) or "No image AI is set up.")

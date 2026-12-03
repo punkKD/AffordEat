@@ -35,6 +35,7 @@ from Logic.variety_rule import VarietyRule
 from meal_plan_service import MealPlanService
 from Pantry.pantry_manager import PantryManager
 from Prices.price_store import PriceStore
+from Prices.receipts import ReceiptReader
 from Kitchen.appliance_lookup import ApplianceLookup
 from Kitchen.appliance_store import ApplianceStore
 from Profile.guest_store import GuestStore
@@ -89,6 +90,7 @@ class AppContext:
     scanner: IngredientImageScanner | None   # None when no vision provider has a key
     annotator: ImageAnnotator
     barcode_store: BarcodeStore              # barcodes -> products (Open Food Facts, no AI)
+    receipt_reader: ReceiptReader            # receipt photos -> lines (1 vision AI call)
 
 
 # rule order matters: filter, rank cheapest first, liked recipes first and disliked
@@ -193,4 +195,5 @@ def build_app_context(paths: AppPaths | None = None, env=None) -> AppContext:
         scanner=IngredientImageScanner(vision) if vision else None,
         annotator=ImageAnnotator(str(paths.scan_dir / "detected")),
         barcode_store=BarcodeStore(db_name),
+        receipt_reader=ReceiptReader(vision, stores=price_store.stores),
     )

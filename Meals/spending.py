@@ -6,8 +6,8 @@ from dataclasses import dataclass, field
 #   receipt_total  the total on the receipt(s), compared with the whole plan's estimate
 #   paid           what each item cost ({shopping-list name: amount}), compared only
 #                  with the estimate for those same items, so a half-done shop is fair
-# Saved with the plan (Data/DataManager.py, the "spending" column). Receipt scanning will
-# fill it in later; for now it's typed.
+# Saved with the plan (Data/DataManager.py, the "spending" column). Typed, or filled in
+# from a scanned receipt (Prices/receipts.py, MealPlanService.add_receipt).
 
 MAX_AMOUNT = 10_000
 

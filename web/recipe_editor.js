@@ -425,12 +425,13 @@ async function showImport() {
 }
 
 // the screenshots side by side, in rows of up to 3, as one JPEG (like
-// Recipes/recipe_import.combine_images), so the AI reads them in one call
-async function combineShots(files) {
+// Recipes/recipe_import.combine_images), so the AI reads them in one call. Receipts
+// (web/receipt.js) allow bigger pictures, as their print is small
+async function combineShots(files, most = [1000, 2000], limit = 2400) {
   const pictures = [];
   for (const file of files) {
     const bitmap = await createImageBitmap(file, { imageOrientation: "from-image" });
-    const scale = Math.min(1, 1000 / bitmap.width, 2000 / bitmap.height);
+    const scale = Math.min(1, most[0] / bitmap.width, most[1] / bitmap.height);
     pictures.push({ bitmap, width: Math.round(bitmap.width * scale), height: Math.round(bitmap.height * scale) });
   }
   const gap = 16, columns = Math.min(3, pictures.length);
@@ -438,7 +439,7 @@ async function combineShots(files) {
   for (let i = 0; i < pictures.length; i += columns) rows.push(pictures.slice(i, i + columns));
   const width = Math.max(...rows.map((row) => row.reduce((sum, p) => sum + p.width, 0) + gap * (row.length - 1)));
   const height = rows.reduce((sum, row) => sum + Math.max(...row.map((p) => p.height)), 0) + gap * (rows.length - 1);
-  const fit = Math.min(1, 2400 / Math.max(width, height));
+  const fit = Math.min(1, limit / Math.max(width, height));
   const canvas = document.createElement("canvas");
   canvas.width = Math.round(width * fit);
   canvas.height = Math.round(height * fit);

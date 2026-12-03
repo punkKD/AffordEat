@@ -7,7 +7,7 @@
 
 const CACHE = "affordeat-screens";
 const WAIT_MS = 3000;
-const SCREENS = ["/", "/app.css", "/app.js", "/profile.js", "/prices.js", "/scan.js",
+const SCREENS = ["/", "/app.css", "/app.js", "/profile.js", "/prices.js", "/scan.js", "/receipt.js",
   "/history.js", "/recipe_editor.js", "/household.js", "/welcome.js", "/install.js", "/manifest.webmanifest",
   "/icons/icon-192.png", "/icons/icon-rounded.svg"];
 

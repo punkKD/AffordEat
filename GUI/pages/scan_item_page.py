@@ -7,6 +7,7 @@ from pathlib import Path
 from PySide6.QtGui import QPixmap
 from PySide6.QtWidgets import (
     QFileDialog,
+    QHBoxLayout,
     QLabel,
     QMessageBox,
     QStackedWidget,
@@ -36,7 +37,9 @@ DEFAULT_SCAN_DIR = Path(
 
 
 class ScanItemPage(QWidget):
-    def __init__(self, pantry_manager, scanner, annotator=None, barcode_store=None):
+    # open_receipt: opens Scan a receipt (the planner's, so it knows the current plan)
+    def __init__(self, pantry_manager, scanner, annotator=None, barcode_store=None,
+                 open_receipt=None):
         super().__init__()
         self._pantry = pantry_manager
         self._scanner = scanner
@@ -68,6 +71,22 @@ class ScanItemPage(QWidget):
         if barcode_store is not None:
             self.barcode_card = BarcodeCard(barcode_store, pantry_manager)
             layout.addWidget(self.barcode_card)
+
+        # receipts: 1 AI call (GUI/dialogs/receipt_dialog.py)
+        self.receipt_button = None
+        if open_receipt is not None and scanner is not None:
+            receipt_row = QHBoxLayout()
+            receipt_text = QLabel("<b>Scan a receipt</b>: its prices become yours, what you "
+                                  "bought goes into the pantry, and it counts towards what "
+                                  "you paid for your plan.")
+            receipt_text.setObjectName("questionDescription")
+            receipt_text.setWordWrap(True)
+            receipt_row.addWidget(receipt_text, 1)
+            self.receipt_button = QPushButton("Scan a receipt… · 1 AI call")
+            self.receipt_button.setObjectName("secondaryButton")
+            self.receipt_button.clicked.connect(open_receipt)
+            receipt_row.addWidget(self.receipt_button)
+            layout.addLayout(receipt_row)
 
         self.status_label = QLabel()
         self.status_label.setObjectName("scanStatusLabel")

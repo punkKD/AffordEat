@@ -92,6 +92,7 @@ Set on the **Diet & Allergies** page, which opens on first launch, and saved in 
 | **<span style="color:green">scan_photo</span>** | **<span style="color:green">file</span>** | **<span style="color:green">scans/fridge.jpg</span>** | **<span style="color:green">A JPG, PNG or WebP photo chosen on the **Scan Items** page</span>** |
 | **<span style="color:green">wrong_items</span>** | **<span style="color:green">list</span>** | **<span style="color:green">milk, tofu</span>** | **<span style="color:green">Untick wrongly detected items before adding the rest</span>** |
 | `barcode` | str | 8888196173409 | 8 to 14 digits with a correct check digit (EAN or UPC). Looked up in [Open Food Facts](https://world.openfoodfacts.org) without the AI; products it doesn't know are named by hand and remembered for the household |
+| `receipt_photos` | file | 1 to 3 photos of one receipt | **Scan a receipt** on Scan Items or from **What you paid**: 1 vision AI call reads each line and the total. Every line is checked before use; ticked lines become your prices (per pack), go into the pantry (shopping-list items are ticked as bought) and count towards what you paid for the current plan. Photos aren't kept |
 
 **Scanning barcodes.** On Android phones (Chrome), **Scan a barcode** reads it live from the camera. On the desktop and on iPhones, choose or take a photo of the barcode: this needs the `zxing-cpp` package (see [Run Directly with Python](#run-directly-with-python-without-docker); the Docker images install it). Anywhere, you can also type the number under the stripes.
 
@@ -191,7 +192,7 @@ Write values without quotes or spaces around `=`. Save the file as `.env`, not `
 |---|---|---|
 | `[[meal_planner]]` | Writing the meal plan | Gemini, Groq (with web search for prices), OpenRouter |
 | `[[message_reader]]` | Reading a typed one-sentence request | Gemini, Groq, OpenRouter |
-| `[[vision]]` | Finding ingredients in a photo | Gemini, OpenRouter (Qwen-VL) |
+| `[[vision]]` | Finding ingredients in a photo, reading recipe screenshots and shop receipts | Gemini, OpenRouter (Qwen-VL) |
 | `[[appliance_lookup]]` | Looking up an exact appliance model (My Kitchen), once per model | Groq (with web search), Gemini |
 
 Any service with an OpenAI-compatible API (OpenRouter, Groq, Together, Cerebras, DeepSeek, Mistral, OpenAI, or a local Ollama or LM Studio server) is added with `type = "openai"` and its `base_url`; Gemini uses `type = "gemini"`. To change a model without editing the file, set the variable named by its `model_env`, such as `OPENROUTER_MODEL`, `GROQ_MODEL`, `GEMINI_MODEL`, `OPENROUTER_VISION_MODEL` or `GEMINI_VISION_MODEL`. Model IDs must be available to the corresponding API account. The file also contains disabled entries for free local models through Ollama; set `enabled = true` to use them. To use a config file elsewhere, set `AFFORDEAT_AI_CONFIG` to its path.

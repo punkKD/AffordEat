@@ -36,6 +36,12 @@ async function showScan() {
           <input id="scanPick" type="file" accept="image/jpeg,image/png,image/webp" hidden></label>
         <p class="muted small" style="margin:0">Lay the items out so each one can be seen.
         Each photo uses one AI call.</p>
+      </section>
+      <section class="card stack">
+        <h2 style="margin:0">Scan a receipt</h2>
+        <a class="button secondary wide" href="#/receipt">🧾 Scan a receipt</a>
+        <p class="muted small" style="margin:0">Its prices become yours, what you bought goes into
+        the pantry, and it counts towards what you paid for your plan. 1 AI call.</p>
       </section>`
       : `<section class="card"><p class="error-text" style="margin:0">Scanning needs a vision AI
          key on the server (e.g. GEMINI_API_KEY in .env).</p></section>`}

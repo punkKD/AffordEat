@@ -26,6 +26,7 @@ from server.account_routes import add_account_routes
 from server.plan_state import Busy, HouseholdPlans
 from server.profile_routes import add_profile_routes
 from server.recipe_routes import add_recipe_routes
+from server.receipt_routes import add_receipt_routes
 from server.scan_routes import add_scan_routes
 from server.to_json import meal_json, pantry_item_json, plan_json, price_json, profile_json
 
@@ -531,6 +532,7 @@ def create_app(context, *, token: str | None, run_job=None) -> FastAPI:
     add_profile_routes(app, context, locked)   # My Kitchen, Diet & Allergies
     add_account_routes(app, context, locked, COOKIE)   # Household
     add_scan_routes(app, context, locked, list_pantry)   # Scan Items
+    add_receipt_routes(app, context, locked, state, held_json)   # receipts
     add_recipe_routes(app, context, locked, find_recipe)   # recipe editor
 
     # ---------- the phone screens ----------

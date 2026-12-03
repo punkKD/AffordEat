@@ -347,3 +347,8 @@ textarea { padding: 10px 12px; min-height: 0; font: inherit; font-size: 16px; re
 /* what was actually paid, against the estimate */
 .spend-over { color: var(--amber); font-weight: 600; }
 .spend-under { color: var(--good, #15803D); font-weight: 600; }
+
+/* a line of a scanned receipt (web/receipt.js); unticked ones fade */
+.receipt-line { border-top: 1px solid var(--line, #eadfc4); padding: 10px 0; }
+.receipt-line.off { opacity: .55; }
+.receipt-line select { flex: 1; min-height: 40px; min-width: 0; }

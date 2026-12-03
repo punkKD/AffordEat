@@ -13,6 +13,7 @@ from GUI.components.recipe_view import RecipeView, nutrition_tiles
 from GUI.dialogs.past_plans_dialog import PastPlansDialog
 from GUI.dialogs.price_dialog import PriceDialog
 from GUI.dialogs.rate_meals_dialog import RateMealsDialog
+from GUI.dialogs.receipt_dialog import ReceiptDialog
 from GUI.dialogs.spending_dialog import SpendingDialog
 from Meals.grocery_item import GroceryItem
 from Meals.meal import Meal
@@ -190,6 +191,14 @@ class MealResultsMixin:
                                         "the estimate did")
         self.spending_button.clicked.connect(self._enter_spending)
         spend_row.addWidget(self.spending_button)
+        self.receipt_button = QPushButton("Scan the receipt… · 1 AI call")
+        self.receipt_button.setObjectName("secondaryButton")
+        self.receipt_button.setToolTip("Its prices become yours, what you bought goes into the "
+                                       "pantry, and it counts towards what you paid")
+        self.receipt_button.clicked.connect(self.scan_receipt)
+        self.receipt_button.setVisible(getattr(self, "_receipt_reader", None) is not None
+                                       and self._receipt_reader.available)
+        spend_row.addWidget(self.receipt_button)
         basket_layout.addLayout(spend_row)
         shopping_layout.addWidget(self.basket_card)
 
@@ -834,6 +843,51 @@ class MealResultsMixin:
             "over", bool(compared) and compared["difference"] > 0.005)
         self.spending_label.setProperty("empty", not compared)
         self._restyle(self.spending_label)
+
+    # Scan a receipt (GUI/dialogs/receipt_dialog.py): also opened from Scan Items, so it
+    # works without a plan too (prices and pantry only)
+    def scan_receipt(self):
+        reader = getattr(self, "_receipt_reader", None)
+        if reader is None or not reader.available:
+            AppMessageBox.information(self, "Scan a receipt",
+                                      "Reading receipts needs an image AI key, e.g. "
+                                      "GEMINI_API_KEY in .env (the same one Scan Items uses).")
+            return
+        demo = getattr(self, "_mock_mode_active", False)
+        plan = None if demo else self._current_meal_plan
+        pantry = self._pantry_manager
+        saved = plan is not None and self._plan_saved and self._plan_id is not None
+        paid_before = None
+        if saved:
+            try:
+                paid_before = self._meal_plan_service.spending(self._plan_id)[0].receipt_total
+            except (LookupError, sqlite3.Error):
+                pass
+
+        def tick(name):
+            self._bought[name] = pantry.add_bought(name) if pantry else None
+
+        dialog = ReceiptDialog(
+            reader, self._price_store, pantry,
+            items=[item.name for item in plan.shopping_list] if plan else (),
+            bought=self._bought if plan else (), tick=tick if plan else None,
+            add_spending=(lambda paid, total, mode: self._meal_plan_service.add_receipt(
+                self._plan_id, paid, total, mode)) if saved else None,
+            paid_before=paid_before, parent=self)
+        if not dialog.exec():
+            return
+        done = dialog.outcome
+        if done["ticked"] and saved:
+            try:     # so the ticks are still there after a restart
+                self._meal_plan_service.remember_bought(self._plan_id, self._bought)
+            except sqlite3.Error:
+                pass
+        if plan is not None:
+            if done["prices"]:
+                self._reprice_current_plan()       # re-shows the plan with the new prices
+            else:
+                self._render_current_plan()
+        self.save_status_label.setText(ReceiptDialog.describe(done))
 
     def _enter_spending(self):
         plan = self._current_meal_plan
