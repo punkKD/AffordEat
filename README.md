@@ -15,7 +15,7 @@ AffordEat (first named Smart-Grocer) began as the P11 Group 1 team project for *
 - Pung Kah Ding
 - Lim Wee Liang Kelven
 
-After the module ended, Pung Kah Ding ([@punkKD](https://github.com/punkKD)) continued it as a personal project, adding recipes and badges, My Recipes, cooking preferences and My Kitchen. Names in code comments mark each member's original work; the git history has the full record.
+After the module ended, Pung Kah Ding ([@punkKD](https://github.com/punkKD)) continued it as a personal project: see [CHANGELOG.md](CHANGELOG.md) for everything added since, and what is planned. Names in code comments mark each member's original work; the git history has the full record.
 
 # Project Scope
 
