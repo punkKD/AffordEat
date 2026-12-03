@@ -55,6 +55,19 @@ meal_style: how each meal is served.
   for, e.g. "Soup: Simmer the pork ribs for 40 minutes." total_minutes, equipment,
   techniques, difficulty and spice_level are for the whole spread.
   For "one dish per meal", "dishes" is [].
+  In a spread, give every ingredient a "dish": the kind of the dish it is for (e.g.
+  "meat"), or "" for the rice and anything used in more than one dish. Give every
+  dish its own spice_level too.
+
+dish_exceptions (if given): dishes of the spread that don't have to suit everyone.
+For each dish kind listed, the people in "not_for" won't eat it, so that dish follows
+ONLY its own dietary_requirements and spice_tolerance instead of the shared ones, and
+may ignore the custom restrictions in "ignore_custom_restrictions". Use this to make
+the dish the others would enjoy (e.g. a pork dish when only Mum is vegetarian).
+Allergies still apply to every dish. Every other dish, the rice and anything shared
+must still suit everyone, and each person must still have the rest of the spread to
+eat. Keep a dish's ingredients separate from the dishes that suit everyone (its own
+oil and sauce are fine; don't cook the others in its pan or stock).
 
 recipe_feedback (if given): meals the user rated after cooking them. Suggest some
 meals in the style of the "liked" ones (similar flavours, ingredients or cooking
@@ -103,7 +116,7 @@ Return JSON only with this structure:
         "name": "string",
         "ingredients": [{"name": "string", "product": "string", "estimated_price_sgd": 2.50,
                          "already_at_home": false, "quantity": 150, "unit": "g",
-                         "agar_agar": false}],
+                         "agar_agar": false, "dish": ""}],
         "servings": 1,
         "total_minutes": 25,
         "advance_prep_minutes": 0,
@@ -113,7 +126,7 @@ Return JSON only with this structure:
         "techniques": ["string"],
         "difficulty": 1,
         "spice_level": 0,
-        "dishes": [{"name": "string", "kind": "meat"}]
+        "dishes": [{"name": "string", "kind": "meat", "spice_level": 0}]
     }],
     "shopping_list": [{"name": "string", "product": "string", "estimated_price_sgd": 2.50}],
     "estimated_total_sgd": 2.50,

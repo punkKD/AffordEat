@@ -1,7 +1,7 @@
 # One ingredient of a meal, from the AI's answer, e.g. rice for Egg Fried Rice (Jerry)
 class Ingredient:
     def __init__(self, name, product, estimated_price_sgd, already_at_home=False,
-                 quantity=None, unit="", agar_agar=False):
+                 quantity=None, unit="", agar_agar=False, dish=""):
         self.__name = name                                 # generic name, e.g. "rice"
         self.__product = product                           # what to buy, e.g. "Songhe Jasmine Rice"
         self.__estimated_price_sgd = estimated_price_sgd   # pack price in SGD, e.g. 3.20
@@ -12,6 +12,9 @@ class Ingredient:
         # "agar-agar" (Singlish: estimate it): the amount can be eyeballed, e.g. garlic,
         # soy sauce or chilli, so the user doesn't need to measure it exactly
         self.__agar_agar = bool(agar_agar)
+        # in a family-style spread: the kind of dish it's for, e.g. "meat" ("" for the rice
+        # or anything shared). Lets one dish skip someone's diet (Meals/family_meals.py)
+        self.__dish = str(dish or "").strip().lower()
 
     # read-only properties: other classes can read the values, e.g. ingredient.name,
     @property
@@ -42,6 +45,10 @@ class Ingredient:
     def agar_agar(self):
         return self.__agar_agar
 
+    @property
+    def dish(self):
+        return self.__dish
+
     # e.g. "150 g", "2 pcs", "½ pc", "1½ tbsp", or "" when the amount is unknown
     def amount_text(self):
         from Meals.servings import scaled_amount
@@ -60,4 +67,6 @@ class Ingredient:
             data["unit"] = self.__unit
         if self.__agar_agar:
             data["agar_agar"] = True
+        if self.__dish:
+            data["dish"] = self.__dish
         return data

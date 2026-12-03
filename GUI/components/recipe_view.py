@@ -230,6 +230,8 @@ class RecipeView(QWidget):
             f"{html.escape(title_case(dish['name']))}"
             + (f" <span style='color:#6B7280'>· {html.escape(FAMILY_DISHES[dish['kind']][0])}</span>"
                if dish.get("kind") in FAMILY_DISHES else "")
+            + (f" <span style='color:#B45309'>· not for "
+               f"{html.escape(', '.join(dish['not_for']))}</span>" if dish.get("not_for") else "")
             for dish in meal.dishes]
         text = QLabel("<br>".join(f"• {row}" for row in rows))
         text.setTextFormat(Qt.TextFormat.RichText)

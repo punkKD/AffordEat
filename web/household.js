@@ -21,13 +21,27 @@ async function shareLink(name, path) {
   await copyText(url, "Link copied");
 }
 
+// plain text to send on: the phone's share menu (e.g. to WhatsApp) when there is one,
+// else copy it
+async function shareText(title, text) {
+  if (navigator.share) {
+    try {
+      await navigator.share({ title, text });
+      return;
+    } catch (error) {
+      if (error && error.name === "AbortError") return;
+    }
+  }
+  await copyText(text, "List copied");
+}
+
 async function copyText(text, done = "Copied") {
   try {
     await navigator.clipboard.writeText(text);
     toast(done);
   } catch {
     // no clipboard (e.g. not https): show it so it can be copied by hand
-    const panel = sheet(`<h2>Copy this</h2><textarea rows="3" readonly>${esc(text)}</textarea>
+    const panel = sheet(`<h2>Copy this</h2><textarea rows="${Math.min(14, text.split("\n").length + 1)}" readonly>${esc(text)}</textarea>
       <button class="button wide" data-close>Done</button>`);
     $("textarea", panel).select();
     $("[data-close]", panel).onclick = panel.close;

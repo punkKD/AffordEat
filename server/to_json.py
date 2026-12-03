@@ -2,6 +2,7 @@ from datetime import date
 
 from Meals.cooking_difficulty import LEVEL_NAMES
 from Meals.nutrition import estimate, plan_estimate
+from Meals.shop_sections import ORDER, section_name, section_of, share_text
 from Prices.price_store import ingredient_key
 
 # turns the app's objects into plain dictionaries the phone can read as JSON
@@ -26,7 +27,8 @@ def plan_json(plan, bought=None, *, plan_id=None, saved_on=None, my_prices=None)
     bought = bought or {}
     my_prices = my_prices or {}
     request = plan.request
-    items = plan.shopping_list
+    # in the order of the shop: fruit and vegetables first, then meat, ... (stable)
+    items = sorted(plan.shopping_list, key=lambda item: ORDER.index(section_of(item.name)))
     ticked = [item for item in items if item.name in bought]
     total = round(plan.total_cost(), 2)
     return {
@@ -38,6 +40,8 @@ def plan_json(plan, bought=None, *, plan_id=None, saved_on=None, my_prices=None)
         "nutrition": _plan_nutrition(plan.meals),
         "spare_count": len(plan.spare_meals),
         "shopping_list": [{**item.to_dict(), "bought": item.name in bought,
+                           "section": section_of(item.name),
+                           "section_name": section_name(section_of(item.name)),
                            "pantry_expiry": _iso(bought.get(item.name)),
                            "my_price": price_json(my_prices.get(ingredient_key(item.name)))}
                           for item in items],
@@ -50,6 +54,8 @@ def plan_json(plan, bought=None, *, plan_id=None, saved_on=None, my_prices=None)
         "within_limit": plan.is_within_spending_limit(),
         "spent": round(sum(item.estimated_price_sgd for item in ticked), 2),
         "bought_count": len(ticked),
+        "share_text": share_text(items, bought, title=f"Shopping list · "
+                                 f"{len(plan.meals)} meal{'s' if len(plan.meals) != 1 else ''}"),
         "item_count": len(items),
     }
 

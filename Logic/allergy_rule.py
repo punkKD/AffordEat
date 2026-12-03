@@ -18,7 +18,12 @@ class AllergyRule(MealRule):
                                     getattr(request, "custom_restrictions", []))
         if not words:
             return list(meals)
-        return [meal for meal in meals if not self.find_allergen(meal, words)]
+        # a spread's dish some people skip can ignore their diet-type restrictions (e.g.
+        # "No beef"), never an allergy (Meals/family_meals.py)
+        by_dish = {dish: [w for w in words if w[0] not in rule.skipped_restrictions]
+                   for dish, rule in getattr(request, "dish_rules", {}).items()
+                   if rule.skipped_restrictions}
+        return [meal for meal in meals if not self.find_allergen(meal, words, by_dish)]
 
     # the words to look for, as (label, word, exceptions) triples
     @classmethod
@@ -40,10 +45,11 @@ class AllergyRule(MealRule):
 
     # the first (ingredient, label) found in the meal, or None if the meal is safe
     @classmethod
-    def find_allergen(cls, meal, words):
+    def find_allergen(cls, meal, words, by_dish=None):
         for ingredient in meal.get("ingredients", []):
+            checked = (by_dish or {}).get(ingredient.get("dish") or "", words)
             for field in ("name", "product"):
-                label = cls.match_text(ingredient.get(field) or "", words)
+                label = cls.match_text(ingredient.get(field) or "", checked)
                 if label is not None:
                     return ingredient.get("name"), label
         return None

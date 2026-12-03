@@ -6,6 +6,7 @@ from PySide6.QtWidgets import (
     QScrollArea, QProgressBar, QMessageBox, QCheckBox, QDialog, QSpinBox
 )
 
+from Accounts import session
 from GUI.components.flow_layout import FlowLayout
 from GUI.components.recipe_view import clear_layout
 from Meals.family_meals import (DEFAULT_DISHES, FAMILY, FAMILY_DISHES, MAX_DISHES,
@@ -354,9 +355,118 @@ class MealFormMixin:
         self.dishes_hint = QLabel()
         self.dishes_hint.setObjectName("questionDescription")
         dishes_layout.addWidget(self.dishes_hint)
+        self._build_skips(dishes_layout)
         layout.addWidget(self.dishes_box)
         self._set_meal_style(SINGLE)
         self._refresh_eaters()
+
+    # ---------- dishes that don't have to suit everyone (Meals/family_meals.py) ----------
+
+    def _build_skips(self, layout):
+        self._skips = {}              # {dish: set of "user:2" / "guest:5"}
+        self.skip_boxes = {}          # {(dish, person): QCheckBox}
+        self.skips_toggle = QPushButton("Some dishes don't have to suit everyone  ▸")
+        self.skips_toggle.setObjectName("linkButton")
+        self.skips_toggle.setCheckable(True)
+        self.skips_toggle.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.skips_toggle.toggled.connect(lambda _on: self._show_skips())
+        layout.addWidget(self.skips_toggle, alignment=Qt.AlignmentFlag.AlignLeft)
+        self.skips_box = QWidget()
+        box_layout = QVBoxLayout(self.skips_box)
+        box_layout.setContentsMargins(0, 0, 0, 0)
+        box_layout.setSpacing(6)
+        hint = QLabel("Tick who skips a dish. That dish then only has to suit the others, "
+                      "e.g. a pork dish when Mum is vegetarian. Everyone's allergies still "
+                      "count, and the rest of the spread suits everyone.")
+        hint.setObjectName("questionDescription")
+        hint.setWordWrap(True)
+        box_layout.addWidget(hint)
+        self._skip_rows = QVBoxLayout()
+        self._skip_rows.setSpacing(4)
+        box_layout.addLayout(self._skip_rows)
+        layout.addWidget(self.skips_box)
+
+    # everyone eating: [(key, name)], the household members ticked and the guests ticked
+    def _eating(self):
+        names = {user_id: ("You" if me else name)
+                 for user_id, name, me in self._household_members()}
+        if len(self.eater_boxes) > 1:
+            people = [(f"user:{user_id}", names.get(user_id, ""))
+                      for user_id, box in self.eater_boxes.items() if box.isChecked()]
+        else:
+            people = [(f"user:{session.user_id()}", "You")]
+        guests = {guest.id: guest.name for guest in self._saved_guests()}
+        return people + [(f"guest:{guest_id}", guests.get(guest_id, "Guest"))
+                         for guest_id, box in self.guest_boxes.items() if box.isChecked()]
+
+    def _spread_dishes(self):
+        chosen = [d for d, button in self.dish_buttons.items() if button.isChecked()]
+        return chosen or list(DEFAULT_DISHES)
+
+    # only the skips that still make sense: dishes in the spread, people eating
+    def _current_skips(self):
+        keys = {key for key, _name in self._eating()}
+        skips = {dish: sorted(self._skips.get(dish, set()) & keys)
+                 for dish in self._spread_dishes()}
+        return {dish: people for dish, people in skips.items() if people}
+
+    def _show_skips(self):
+        if not hasattr(self, "skips_toggle"):
+            return
+        people = self._eating()
+        shown = self._style() == FAMILY and len(people) >= 2
+        self.skips_toggle.setVisible(shown)
+        self.skips_box.setVisible(shown and self.skips_toggle.isChecked())
+        chosen = self._current_skips()
+        self.skips_toggle.setText("Some dishes don't have to suit everyone"
+                                  + (f" · {len(chosen)} chosen" if chosen else "")
+                                  + ("  ▾" if self.skips_toggle.isChecked() else "  ▸"))
+        clear_layout(self._skip_rows)
+        self.skip_boxes = {}
+        if not shown:
+            return
+        for dish in self._spread_dishes():
+            skipping = chosen.get(dish, [])
+            row = QWidget()
+            row_layout = QHBoxLayout(row)
+            row_layout.setContentsMargins(0, 2, 0, 2)
+            label = QLabel(f"<b>{FAMILY_DISHES[dish][0]}</b> · " + (
+                "not for " + ", ".join(name for key, name in people if key in skipping)
+                if skipping else "for everyone"))
+            label.setMinimumWidth(220)
+            row_layout.addWidget(label)
+            for key, name in people:
+                box = QCheckBox("You skip" if name == "You" else f"{name} skips")
+                box.setChecked(key in skipping)
+                box.toggled.connect(
+                    lambda checked, d=dish, k=key, b=box: self._skip_toggled(d, k, b, checked))
+                self.skip_boxes[(dish, key)] = box
+                row_layout.addWidget(box)
+            row_layout.addStretch()
+            self._skip_rows.addWidget(row)
+
+    def _skip_toggled(self, dish, key, box, checked):
+        skips = self._current_skips()
+        if checked:
+            problem = ("Someone has to eat it."
+                       if len(skips.get(dish, [])) + 1 >= len(self._eating())
+                       else "Leave them at least one dish."
+                       if all(d == dish or key in skips.get(d, [])
+                              for d in self._spread_dishes()) else "")
+            if problem:
+                box.blockSignals(True)
+                box.setChecked(False)
+                box.blockSignals(False)
+                self._show_validation_error(problem)
+                return
+            self._skips.setdefault(dish, set()).add(key)
+        else:
+            self._skips.get(dish, set()).discard(key)
+        self._show_skips()
+
+    def _style(self):
+        return next((s for s, button in self.meal_style_buttons.items()
+                     if button.isChecked()), SINGLE)
 
     # the household's members, ticked to start with; hidden when it's just you
     def _refresh_eaters(self):
@@ -386,6 +496,7 @@ class MealFormMixin:
             self.guest_boxes[guest.id] = box
             self._eaters_row.addWidget(box)
         shown = len(members) > 1 or bool(guests)
+        self._show_skips()
         for widget in (self.eaters_title, self.eaters_hint):
             widget.setVisible(shown)
         self._fit_people()
@@ -404,6 +515,7 @@ class MealFormMixin:
 
     def _guest_toggled(self, checked):
         self._count_eater(checked)
+        self._show_skips()
 
     # one more or one fewer eating; raising the minimum first would count them twice
     def _count_eater(self, checked):
@@ -418,6 +530,7 @@ class MealFormMixin:
             box.blockSignals(False)
             return
         self._count_eater(checked)
+        self._show_skips()
 
     # at least the people ticked; more for guests
     def _fit_people(self):
@@ -432,6 +545,7 @@ class MealFormMixin:
         self.meal_style_description.setText(MEAL_STYLES[style][1])
         self.dishes_box.setVisible(style == FAMILY)
         self._show_dishes_hint()
+        self._show_skips()
 
     def _toggle_dish(self, dish):
         chosen = [d for d, button in self.dish_buttons.items() if button.isChecked()]
@@ -439,6 +553,7 @@ class MealFormMixin:
             self.dish_buttons[dish].setChecked(False)
             self._show_validation_error(f"Choose up to {MAX_DISHES} dishes.")
         self._show_dishes_hint()
+        self._show_skips()
 
     def _show_dishes_hint(self):
         chosen = [d for d, button in self.dish_buttons.items() if button.isChecked()]
@@ -447,8 +562,7 @@ class MealFormMixin:
 
     # what MealPlanRequest needs: people, eaters, meal_style and family_dishes
     def _read_family(self):
-        style = next((s for s, button in self.meal_style_buttons.items()
-                      if button.isChecked()), SINGLE)
+        style = self._style()
         eaters = [user_id for user_id, box in self.eater_boxes.items() if box.isChecked()]
         return {
             "people": self.people_input.value(),
@@ -457,6 +571,7 @@ class MealFormMixin:
             "meal_style": style,
             "family_dishes": [d for d, button in self.dish_buttons.items()
                               if button.isChecked()] if style == FAMILY else [],
+            "dish_skips": self._current_skips() if style == FAMILY else {},
         }
 
 

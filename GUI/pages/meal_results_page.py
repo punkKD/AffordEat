@@ -4,7 +4,7 @@ from datetime import datetime
 from PySide6.QtCore import QSignalBlocker, Qt
 from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QFrame,
-    QScrollArea, QProgressBar, QMessageBox, QCheckBox, QTabWidget
+    QScrollArea, QProgressBar, QMessageBox, QCheckBox, QTabWidget, QApplication
 )
 
 from GUI.components.app_message_box import AppMessageBox
@@ -18,6 +18,7 @@ from Meals.meal import Meal
 from Meals.meal_plan import MealPlan
 from Meals.meal_plan_notes import get_plan_notes
 from Meals.nutrition import MEAL_GUIDE_KCAL, plan_estimate
+from Meals.shop_sections import group, section_name, share_text
 from GUI.components.text import title_case
 
 
@@ -145,6 +146,12 @@ class MealResultsMixin:
         self.shopping_total_label.setObjectName("summaryValue")
         shopping_header.addWidget(self.shopping_total_label)
         shopping_header.addStretch()
+        self.copy_list_button = QPushButton("Copy the list")
+        self.copy_list_button.setObjectName("secondaryButton")
+        self.copy_list_button.setToolTip("Copy what's left to buy as text, sorted by "
+                                         "supermarket section, e.g. to send to a family chat")
+        self.copy_list_button.clicked.connect(self._copy_shopping_list)
+        shopping_header.addWidget(self.copy_list_button)
         self.shopping_progress_label = QLabel()
         self.shopping_progress_label.setObjectName("subtitle")
         shopping_header.addWidget(self.shopping_progress_label)
@@ -408,6 +415,16 @@ class MealResultsMixin:
         meal_title.setWordWrap(True)
         card_layout.addWidget(meal_title)
         card_layout.addWidget(RecipeBadgeRow(meal))
+        # a family-style spread: its dishes, and any that aren't for everyone
+        dishes = getattr(meal, "dishes", None) or []
+        if dishes:
+            text = QLabel("👪 Rice with " + ", ".join(
+                title_case(dish["name"])
+                + (f" (not for {', '.join(dish['not_for'])})" if dish.get("not_for") else "")
+                for dish in dishes))
+            text.setObjectName("mealSpreadDishes")
+            text.setWordWrap(True)
+            card_layout.addWidget(text)
 
         ingredients = list(getattr(meal, "ingredients", []))
         ingredient_names = [
@@ -587,6 +604,7 @@ class MealResultsMixin:
         self._shopping_cards = []
         self._pantry_tags = []
         self.basket_card.setVisible(bool(shopping_items))
+        self.copy_list_button.setVisible(bool(shopping_items))
 
         if not shopping_items:
             empty_state = QLabel(
@@ -598,59 +616,79 @@ class MealResultsMixin:
             self.shopping_list_layout.addStretch()
             return
 
-        for item in shopping_items:
-            card = QFrame()
-            card.setObjectName("shoppingItemCard")
-            row_layout = QHBoxLayout(card)
-            row_layout.setContentsMargins(16, 12, 16, 12)
-
-            checkbox = QCheckBox(title_case(item.name))
-            checkbox.setObjectName("shoppingItemCheck")
-            checkbox.setAccessibleDescription(item.product)
-            checkbox.setToolTip("Tick it when it's in your basket: it goes straight "
-                                "into your pantry")
-            # still ticked after a swap or save re-draws the list (not added twice)
-            checkbox.setChecked(item.name in self._bought)
-            checkbox.toggled.connect(
-                lambda bought, box=checkbox, chosen=item: self._mark_bought(chosen, box, bought))
-            checkbox.toggled.connect(self._update_shopping_progress)
-            self.shopping_checkboxes.append(checkbox)
-            self._shopping_prices.append(item.estimated_price_sgd or 0)
-            self._shopping_cards.append(card)
-            row_layout.addWidget(checkbox, 1)
-
-            product = QLabel(item.product)
-            product.setObjectName("shoppingProduct")
-            product.setWordWrap(True)
-            row_layout.addWidget(product, 2)
-
-            mine = self._my_price(item.name)
-            if mine is not None:
-                tag = QLabel("Your price")
-                tag.setObjectName("myPriceTag")
-                tag.setToolTip(f"You set this price: {mine.where}"
-                               + (", on promotion" if mine.on_promotion else ""))
-                row_layout.addWidget(tag)
-
-            pantry_tag = QLabel("✓ In pantry")
-            pantry_tag.setObjectName("atHomeTag")
-            pantry_tag.setVisible(checkbox.isChecked())
-            self._pantry_tags.append(pantry_tag)
-            row_layout.addWidget(pantry_tag)
-
-            price = QLabel(f"${item.estimated_price_sgd:.2f}")
-            price.setObjectName("ingredientPrice")
-            row_layout.addWidget(price)
-            if self._price_store is not None and not getattr(self, "_mock_mode_active", False):
-                edit = QPushButton("✎")
-                edit.setObjectName("editPriceButton")
-                edit.setToolTip("Wrong price? Correct it: your price is used in every plan")
-                edit.clicked.connect(lambda _checked=False, chosen=item: self._edit_price(chosen))
-                row_layout.addWidget(edit)
-            self.shopping_list_layout.addWidget(card)
+        # in the order of the shop, under each section's name (Meals/shop_sections.py)
+        for section, items in group(shopping_items):
+            heading = QLabel(section_name(section))
+            heading.setObjectName("shoppingSectionTitle")
+            self.shopping_list_layout.addWidget(heading)
+            for item in items:
+                self._add_shopping_item(item)
 
         self.shopping_list_layout.addStretch()
         self._update_shopping_progress()
+
+    def _add_shopping_item(self, item):
+        card = QFrame()
+        card.setObjectName("shoppingItemCard")
+        row_layout = QHBoxLayout(card)
+        row_layout.setContentsMargins(16, 12, 16, 12)
+
+        checkbox = QCheckBox(title_case(item.name))
+        checkbox.setObjectName("shoppingItemCheck")
+        checkbox.setAccessibleDescription(item.product)
+        checkbox.setToolTip("Tick it when it's in your basket: it goes straight "
+                            "into your pantry")
+        # still ticked after a swap or save re-draws the list (not added twice)
+        checkbox.setChecked(item.name in self._bought)
+        checkbox.toggled.connect(
+            lambda bought, box=checkbox, chosen=item: self._mark_bought(chosen, box, bought))
+        checkbox.toggled.connect(self._update_shopping_progress)
+        self.shopping_checkboxes.append(checkbox)
+        self._shopping_prices.append(item.estimated_price_sgd or 0)
+        self._shopping_cards.append(card)
+        row_layout.addWidget(checkbox, 1)
+
+        product = QLabel(item.product)
+        product.setObjectName("shoppingProduct")
+        product.setWordWrap(True)
+        row_layout.addWidget(product, 2)
+
+        mine = self._my_price(item.name)
+        if mine is not None:
+            tag = QLabel("Your price")
+            tag.setObjectName("myPriceTag")
+            tag.setToolTip(f"You set this price: {mine.where}"
+                           + (", on promotion" if mine.on_promotion else ""))
+            row_layout.addWidget(tag)
+
+        pantry_tag = QLabel("✓ In pantry")
+        pantry_tag.setObjectName("atHomeTag")
+        pantry_tag.setVisible(checkbox.isChecked())
+        self._pantry_tags.append(pantry_tag)
+        row_layout.addWidget(pantry_tag)
+
+        price = QLabel(f"${item.estimated_price_sgd:.2f}")
+        price.setObjectName("ingredientPrice")
+        row_layout.addWidget(price)
+        if self._price_store is not None and not getattr(self, "_mock_mode_active", False):
+            edit = QPushButton("✎")
+            edit.setObjectName("editPriceButton")
+            edit.setToolTip("Wrong price? Correct it: your price is used in every plan")
+            edit.clicked.connect(lambda _checked=False, chosen=item: self._edit_price(chosen))
+            row_layout.addWidget(edit)
+        self.shopping_list_layout.addWidget(card)
+
+    # what's left to buy as text, for a family chat or a note
+    def _copy_shopping_list(self):
+        plan = self._current_meal_plan
+        if plan is None:
+            return
+        count = len(plan.meals)
+        text = share_text(plan.shopping_list, self._bought,
+                          title=f"Shopping list · {count} meal{'s' if count != 1 else ''}")
+        QApplication.clipboard().setText(text)
+        self.last_copied = text
+        self.save_status_label.setText("Shopping list copied. Paste it into a chat or a note.")
 
 
     # ---------- prices the user corrected ----------

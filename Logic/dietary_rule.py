@@ -37,21 +37,32 @@ class DietaryRule(MealRule):
     }
 
     def apply(self, meals, request) -> list:
-        # Put the restrictions together if the user picked more than one requirement.
-        selected_restrictions = []
-        for requirement in request.dietary_requirements:
-            selected_restrictions.extend(self._RESTRICTED_INGREDIENTS.get(requirement, ()))
+        selected_restrictions = self._restricted(request.dietary_requirements)
+        # a spread's dish some people skip only has to suit the others eating it
+        # (Meals/family_meals.py); its ingredients say which dish they're for
+        by_dish = {dish: self._restricted(rule.diets)
+                   for dish, rule in getattr(request, "dish_rules", {}).items()}
 
         filtered_meals = []
         for meal in meals:
-            if self._allows_meal(meal, selected_restrictions):
+            if self._allows_meal(meal, selected_restrictions, by_dish):
                 filtered_meals.append(meal)
 
         return filtered_meals
 
-    def _allows_meal(self, meal, restricted_ingredients) -> bool:
+    # Put the restrictions together if the user picked more than one requirement.
+    @classmethod
+    def _restricted(cls, requirements):
+        restricted = []
+        for requirement in requirements:
+            restricted.extend(cls._RESTRICTED_INGREDIENTS.get(requirement, ()))
+        return restricted
+
+    def _allows_meal(self, meal, shared_restrictions, by_dish=None) -> bool:
         # Check every ingredient, including the ones already at home.
         for ingredient in meal["ingredients"]:
+            restricted_ingredients = (by_dish or {}).get(ingredient.get("dish") or "",
+                                                         shared_restrictions)
             # For example, "Chicken-Breast" becomes "chicken breast".
             ingredient_name = ingredient["name"].strip().lower()
             ingredient_name = re.sub(r"[\W_]+", " ", ingredient_name).strip()

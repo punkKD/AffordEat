@@ -25,16 +25,26 @@ def _flag(value):
     return value is True or str(value).strip().lower() in ("true", "yes", "1")
 
 
-# the dishes of a family-style spread: [{"name": "Soy Sauce Chicken", "kind": "meat"}, ...]
+# the dishes of a family-style spread: [{"name": "Soy Sauce Chicken", "kind": "meat"}, ...],
+# each with its own spice_level when the AI gave one, and not_for: the people it doesn't
+# have to suit (names), when the plan let it skip their diet
 def _dishes(value):
     if not isinstance(value, list):
         return []
     dishes = []
     for dish in value:
         name = str(dish.get("name") or "").strip() if isinstance(dish, dict) else str(dish).strip()
-        if name:
-            kind = str(dish.get("kind") or "").strip().lower() if isinstance(dish, dict) else ""
-            dishes.append({"name": name, "kind": kind})
+        if not name:
+            continue
+        found = {"name": name, "kind": ""}
+        if isinstance(dish, dict):
+            found["kind"] = str(dish.get("kind") or "").strip().lower()
+            if dish.get("spice_level") is not None:
+                found["spice_level"] = _whole_number(dish.get("spice_level"), 0, 3)
+            not_for = _text_list(dish.get("not_for"))
+            if not_for:
+                found["not_for"] = not_for
+        dishes.append(found)
     return dishes
 
 
@@ -117,6 +127,7 @@ class Meal:
                 _number_or_none(item.get("quantity")),
                 str(item.get("unit") or "").strip(),
                 _flag(item.get("agar_agar")),
+                str(item.get("dish") or ""),
             )
             for item in meal["ingredients"]
         ]

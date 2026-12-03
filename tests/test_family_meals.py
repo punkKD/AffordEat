@@ -5,8 +5,8 @@ import unittest
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from Accounts import session
-from Meals.family_meals import (DEFAULT_DISHES, FAMILY, clean_dishes, combine_diets,
-                                style_prompt)
+from Meals.family_meals import (DEFAULT_DISHES, FAMILY, clean_dishes, clean_skips,
+                                combine_diets, style_prompt)
 from Meals.meal import Meal
 from Meals.meal_plan_request import MealPlanRequest
 from meal_plan_service import MealPlanService
@@ -150,6 +150,105 @@ class WhosEatingTests(StoreTestCase):
         self.assertEqual([m.name for m in single.meals], ["Egg Rice"])
 
 
+# a beef, kailan and soup spread, each ingredient tagged with its dish
+def beef_spread(name="Black Pepper Beef, Garlic Kailan & Tofu Soup", beef_dish="meat",
+                extra=(), veg_spice=0):
+    data = recipe(name, (), servings=3, spice_level=1,
+                  dishes=[{"name": "Black Pepper Beef", "kind": "meat", "spice_level": 3},
+                          {"name": "Garlic Kailan", "kind": "vegetable", "spice_level": veg_spice},
+                          {"name": "Tofu Soup", "kind": "soup", "spice_level": 0}])
+    data["ingredients"] = [
+        {"name": name, "product": "", "estimated_price_sgd": 2.0, "quantity": 100, "unit": "g",
+         "dish": dish}
+        for name, dish in (("beef", beef_dish), ("kailan", "vegetable"), ("tofu", "soup"),
+                           ("rice", ""), *extra)]
+    return data
+
+
+class DishSkipTests(WhosEatingTests):
+    def family(self, skips, eaters=None):
+        with self.acting(self.me):
+            return self.profiles.apply_to(MealPlanRequest(
+                80, 3, [], [], eaters=eaters or [1, self.mum.id], meal_style=FAMILY,
+                dish_skips=skips))
+
+    def test_skips_are_checked(self):
+        dishes = ["meat", "vegetable", "soup"]
+        self.assertEqual(clean_skips({"meat": ["user:2", "user:2"], "egg": ["user:2"],
+                                      "soup": []}, dishes), {"meat": ["user:2"]})
+        with self.assertRaises(ValueError):                        # nothing left for Mum
+            clean_skips({d: ["user:2"] for d in dishes}, dishes)
+        single = MealPlanRequest(50, 3, [], [], dish_skips={"meat": ["user:2"]})
+        self.assertEqual(single.dish_skips, {})                    # not a spread
+        request = MealPlanRequest(50, 3, [], [], meal_style=FAMILY,
+                                  dish_skips={"meat": ["user:2"]})
+        self.assertEqual(request.copy_with(people=2).dish_skips, {"meat": ["user:2"]})
+
+    def test_a_dish_mum_skips_only_suits_the_rest(self):
+        request = self.family({"meat": [f"user:{self.mum.id}"]})
+        rule = request.dish_rules["meat"]
+        self.assertEqual((rule.not_for, rule.diets, rule.skipped_restrictions, rule.spice),
+                         (("Mum",), ("halal",), ("No beef",), 3))
+        self.assertEqual(request.dietary_requirements, ["halal", "vegetarian"])   # the rest
+        self.assertEqual(request.cooking_preferences.spice_tolerance, 1)
+        with self.assertRaises(ValueError):                        # nobody would eat it
+            self.family({"meat": ["user:1", f"user:{self.mum.id}"]})
+        self.assertEqual(self.family({"meat": ["user:99"]}).dish_rules, {})   # not eating
+
+    def test_a_guest_can_skip_a_dish(self):
+        with self.acting(self.me):
+            grandma = self.context.guest_store.add("Grandma", ["vegan"], [], 0)
+            request = self.profiles.apply_to(MealPlanRequest(
+                80, 3, [], [], eaters=[1], guests=[grandma.id], meal_style=FAMILY,
+                dish_skips={"meat": [f"guest:{grandma.id}"]}))
+        self.assertEqual(request.dish_rules["meat"].not_for, ("Grandma",))
+        self.assertEqual(request.dish_rules["meat"].diets, ("halal",))   # just mine
+        self.assertEqual(request.dietary_requirements, ["halal", "vegan"])
+
+    def test_the_rules_check_each_dish(self):
+        from Logic.allergy_rule import AllergyRule
+        from Logic.dietary_rule import DietaryRule
+        from Logic.spice_rule import SpiceRule
+        skipping = self.family({"meat": [f"user:{self.mum.id}"]})
+        everyone = self.family({})
+
+        def passes(meal, request):
+            meals = [meal]
+            for rule in (DietaryRule(), AllergyRule(), SpiceRule()):
+                meals = rule.apply(meals, request)
+            return bool(meals)
+
+        self.assertTrue(passes(beef_spread(), skipping))
+        self.assertFalse(passes(beef_spread(), everyone))                  # Mum's veg
+        self.assertFalse(passes(beef_spread(beef_dish=""), skipping))      # shared beef
+        self.assertFalse(passes(beef_spread(beef_dish="vegetable"), skipping))
+        self.assertFalse(passes(beef_spread(extra=(("peanuts", "meat"),)), skipping))  # allergy
+        self.assertFalse(passes(beef_spread(veg_spice=2), skipping))       # Mum eats the veg
+        meal = Meal.from_dict(beef_spread())                               # kept when saved
+        self.assertEqual(meal.to_dict()["ingredients"][0]["dish"], "meat")
+        self.assertEqual(meal.dishes[0]["spice_level"], 3)
+        self.assertTrue(passes(meal.to_dict(), skipping))
+
+    def test_the_ai_is_told_and_the_dish_is_labelled(self):
+        ai = AskedAI([beef_spread(f"Spread {n}") for n in range(1, 7)])
+        with self.acting(self.me):
+            plan = self.service(ai).generate_plan(MealPlanRequest(
+                80, 3, [], [], people=2, eaters=[1, self.mum.id], meal_style=FAMILY,
+                dish_skips={"meat": [f"user:{self.mum.id}"]}), persist=False)
+            exceptions = ai.asked["dish_exceptions"]
+            self.assertEqual(exceptions["meat"]["not_for"], ["Mum"])
+            self.assertEqual(exceptions["meat"]["ignore_custom_restrictions"], ["No beef"])
+            self.assertEqual(plan.meals[0].dishes[0]["not_for"], ["Mum"])
+            self.assertNotIn("not_for", plan.meals[0].dishes[1])
+            # planned again from saved spreads without the skip: the old label goes
+            saved = [Meal.from_dict(beef_spread("Veg Only", beef_dish="meat"))]
+            saved[0].dishes[0]["not_for"] = ["Mum"]
+            with self.assertRaises(RuntimeError):                         # beef for Mum
+                self.service(ai).generate_plan_from_saved(MealPlanRequest(
+                    80, 1, [], [], eaters=[1, self.mum.id], meal_style=FAMILY),
+                    saved, persist=False)
+
+
 class DesktopFormTests(StoreTestCase):
     @classmethod
     def setUpClass(cls):
@@ -167,7 +266,8 @@ class DesktopFormTests(StoreTestCase):
         page = self.page([(1, "Me", True)])
         self.assertFalse(page.eaters_title.isVisibleTo(page))
         self.assertEqual(page._read_family(), {"people": 1, "eaters": [], "guests": [],
-                                               "meal_style": "single", "family_dishes": []})
+                                               "meal_style": "single", "family_dishes": [],
+                                               "dish_skips": {}})
 
     def test_a_family_spread_for_the_household_and_a_guest(self):
         page = self.page([(1, "Me", True), (2, "Mum", False)])
@@ -184,7 +284,28 @@ class DesktopFormTests(StoreTestCase):
         page.dish_buttons["seafood"].click()
         self.assertEqual(page._read_family(), {"people": 3, "eaters": [1, 2], "guests": [],
                                                "meal_style": "family",
-                                               "family_dishes": ["seafood"]})
+                                               "family_dishes": ["seafood"],
+                                               "dish_skips": {}})
+
+    def test_choosing_who_skips_a_dish(self):
+        page = self.page([(1, "Me", True), (2, "Mum", False)])
+        self.assertTrue(page.skips_toggle.isHidden())               # one dish per meal
+        page.meal_style_buttons["family"].click()
+        self.assertFalse(page.skips_toggle.isHidden())
+        page.skips_toggle.setChecked(True)
+        page._show_validation_error = lambda message: setattr(self, "said", message)
+        page.skip_boxes[("meat", "user:2")].setChecked(True)
+        self.assertEqual(page._read_family()["dish_skips"], {"meat": ["user:2"]})
+        page.skip_boxes[("meat", "user:1")].setChecked(True)       # nobody left for it
+        self.assertEqual(self.said, "Someone has to eat it.")
+        page.skip_boxes[("vegetable", "user:2")].setChecked(True)
+        page.skip_boxes[("soup", "user:2")].setChecked(True)       # nothing left for Mum
+        self.assertEqual(self.said, "Leave them at least one dish.")
+        self.assertEqual(page._read_family()["dish_skips"],
+                         {"meat": ["user:2"], "vegetable": ["user:2"]})
+        page.eater_boxes[2].setChecked(False)                      # Mum isn't eating
+        self.assertEqual(page._read_family()["dish_skips"], {})
+        self.assertTrue(page.skips_toggle.isHidden())
 
 
 class ServerFamilyTests(ServerTestCase):
@@ -200,6 +321,12 @@ class ServerFamilyTests(ServerTestCase):
         self.assertEqual(len(meal["dishes"]), 3)
         self.assertEqual(ai.asked["family_dishes"], ["seafood", "soup"])
         self.assertEqual(ai.asked["people_eating"], 4)
+        skipped = self.make_plan(people=2, meal_style="family", dish_skips={"meat": ["user:1"]})
+        self.assertEqual(skipped["error"], "Someone has to eat the meat dish.")  # just me
+        too_many = self.client.post("/api/plan/jobs", json={
+            "budget": 40, "number_of_meals": 2, "meal_style": "family",
+            "dish_skips": {d: ["user:1"] for d in ("meat", "vegetable", "soup")}})
+        self.assertEqual(too_many.status_code, 400)
         bad = self.client.post("/api/plan/jobs", json={"budget": 40, "number_of_meals": 2,
                                                        "meal_style": "buffet"})
         self.assertEqual(bad.status_code, 400)

@@ -58,6 +58,9 @@ class MealPlanService:
                 "people_eating": request.people,
                 "meal_style": request.meal_style_prompt(),
                 **({"family_dishes": request.family_dishes} if request.family_dishes else {}),
+                **({"dish_exceptions": {dish: rule.to_prompt()
+                                        for dish, rule in request.dish_rules.items()}}
+                   if request.dish_rules else {}),
                 # the extra meals are spares the user can swap in
                 "meals_to_suggest": request.number_of_meals + SPARE_MEALS,
                 "ingredients_at_home": request.ingredients_at_home,
@@ -74,6 +77,7 @@ class MealPlanService:
             on_switch=on_switch,
         )
         meals = ai_result.get("meals", [])
+        self.__label_dishes(meals, request)
         self.__use_my_prices(meals)
         meal_plan = self.__logic_manager.build_final_meal_plan(meals, request)
         if not meal_plan.meals:
@@ -119,6 +123,7 @@ class MealPlanService:
                 if family else "All your recipes are family-style spreads. Choose "
                                "Family-style spread, or make a plan with the AI.")
         meals = [recipe.to_dict() for recipe in recipes]
+        self.__label_dishes(meals, request)
         self.__use_my_prices(meals)
         meal_plan = self.__logic_manager.build_final_meal_plan(meals, request)
         if not meal_plan.meals:
@@ -130,6 +135,21 @@ class MealPlanService:
         if persist:
             self.save_plan(meal_plan)
         return meal_plan
+
+    # who each spread's dishes aren't for this time, e.g. "Not for Mum" on a pork dish
+    # (Meals/family_meals.py); a saved spread's old labels are replaced
+    @staticmethod
+    def __label_dishes(meals, request):
+        rules = request.dish_rules
+        for meal in meals:
+            for dish in meal.get("dishes") or []:
+                if not isinstance(dish, dict):
+                    continue
+                rule = rules.get(str(dish.get("kind") or "").lower())
+                if rule is not None:
+                    dish["not_for"] = list(rule.not_for)
+                else:
+                    dish.pop("not_for", None)
 
     # what about one recipe doesn't suit the user (diet, allergies, kitchen, spice,
     # skill), e.g. to warn while they write their own. [] when it fits

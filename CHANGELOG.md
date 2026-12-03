@@ -8,17 +8,28 @@ AffordEat began as a team project at the Singapore Institute of Technology (see 
 
 Planned, in the order they'll be built. Earlier items cost nothing to run, protect data or build on what's already there.
 
-1. **A tidier shopping list.** Sorted by supermarket section, and shareable as text, e.g. to a family chat.
-2. **Barcode scanning** of groceries, using the free Open Food Facts database instead of an AI photo scan.
-3. **What you actually spent**, compared with each plan's estimate.
-4. **Receipt scanning.** 1 AI call per receipt fills in real prices, what you spent and the pantry at once.
-5. **Shared prices.** Combine many people's price reports into one reliable figure: the middle of at least 3 people's reports from the last 60 days, ignoring outliers, with promotions kept apart.
-6. **A shared online catalogue** of ingredients, prices, appliances and recipes, so the app relies on the AI less over time. Last, because it needs a paid server and care with privacy.
-7. **Scanning an appliance's label** to find the exact model from a photo.
+1. **Barcode scanning** of groceries, using the free Open Food Facts database instead of an AI photo scan.
+2. **What you actually spent**, compared with each plan's estimate.
+3. **Receipt scanning.** 1 AI call per receipt fills in real prices, what you spent and the pantry at once.
+4. **Shared prices.** Combine many people's price reports into one reliable figure: the middle of at least 3 people's reports from the last 60 days, ignoring outliers, with promotions kept apart.
+5. **A shared online catalogue** of ingredients, prices, appliances and recipes, so the app relies on the AI less over time. Last, because it needs a paid server and care with privacy.
+6. **Scanning an appliance's label** to find the exact model from a photo.
 
 Not possible: reading **TikTok and Instagram links** directly. Paste the caption or use screenshots instead.
 
 ## 2026-12-03
+
+### A Tidier Shopping List
+
+- **Sorted by supermarket section**, in the order you walk the shop: fruit and vegetables, meat and seafood, eggs, tofu and chilled, frozen, bread, rice and dry goods, cans and jars, sauces and spices, drinks. Worked out on the device from each item's name, no AI.
+- **Share the list as text**, e.g. to a family chat: the phone opens its share menu, and the desktop copies it. Only what's still to buy is shared, with prices and the total.
+
+### Dishes That Don't Have to Suit Everyone
+
+- In a family-style spread, **tick who skips a dish**, e.g. a pork dish Mum (vegetarian) won't eat. That dish then only has to suit the others' diets, diet-type restrictions and spice level. The rest of the spread still suits everyone.
+- **Allergies always count**, for every dish, since everything is cooked in one kitchen and shared at one table.
+- Everyone keeps at least one dish, and every dish has someone to eat it. The plan shows who each dish isn't for.
+- Each ingredient of a spread now says which dish it's for, so the app's own checks look at each dish separately. Still 1 AI call per plan.
 
 ### Nutrition for a Whole Plan
 

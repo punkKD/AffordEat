@@ -1,5 +1,5 @@
 from Meals.family_meals import (FAMILY, MAX_PEOPLE, MEAL_STYLES, SINGLE, clean_dishes,
-                                 style_prompt)
+                                 clean_skips, style_prompt)
 
 # how the budget is used: "strict" never goes over it; "best_value" spends close to it
 # and may go up to BEST_VALUE_STRETCH over when that clearly gives better meals
@@ -18,10 +18,11 @@ class MealPlanRequest:
                  pantry_expiry_dates=None, allergies=None, custom_restrictions=None,
                  cooking_preferences=None, budget_mode=STRICT, recipe_ratings=None,
                  people=1, eaters=None, meal_style=SINGLE, family_dishes=None,
-                 guests=None):
+                 guests=None, dish_skips=None, dish_rules=None):
         if budget_mode not in BUDGET_MODES:
             raise ValueError(f"Unknown budget mode: {budget_mode}")
-        if isinstance(people, bool) or not isinstance(people, int)                 or not 1 <= people <= MAX_PEOPLE:
+        if isinstance(people, bool) or not isinstance(people, int) \
+                or not 1 <= people <= MAX_PEOPLE:
             raise ValueError(f"Cook for between 1 and {MAX_PEOPLE} people.")
         if meal_style not in MEAL_STYLES:
             raise ValueError(f"Unknown meal style: {meal_style}")
@@ -34,6 +35,12 @@ class MealPlanRequest:
         self.__meal_style = meal_style
         # the shared dishes of a family-style spread, e.g. ["meat", "vegetable", "soup"]
         self.__family_dishes = clean_dishes(family_dishes) if meal_style == FAMILY else []
+        # dishes some people skip, so it needn't suit their diet: {dish: ["user:2", ...]}
+        self.__dish_skips = clean_skips(dish_skips, self.__family_dishes)
+        # what each of those dishes must suit instead: {dish: DishRule}, worked out from
+        # everyone's profiles (ProfileStore.apply_to); {} until then
+        self.__dish_rules = {dish: rule for dish, rule in (dish_rules or {}).items()
+                             if dish in self.__dish_skips}
         self.__budget_mode = budget_mode
         self.__budget = budget
         self.__number_of_meals = number_of_meals
@@ -125,6 +132,14 @@ class MealPlanRequest:
     def family_dishes(self):
         return list(self.__family_dishes)
 
+    @property
+    def dish_skips(self):
+        return {dish: list(people) for dish, people in self.__dish_skips.items()}
+
+    @property
+    def dish_rules(self):
+        return dict(self.__dish_rules)
+
     # what the AI is told about the meal style and how many it's for
     def meal_style_prompt(self):
         return style_prompt(self.__meal_style, self.__family_dishes, self.__people)
@@ -142,7 +157,8 @@ class MealPlanRequest:
             "budget_mode": self.__budget_mode, "recipe_ratings": self.__recipe_ratings,
             "people": self.__people, "eaters": self.__eaters,
             "meal_style": self.__meal_style, "family_dishes": self.__family_dishes,
-            "guests": self.__guests,
+            "guests": self.__guests, "dish_skips": self.__dish_skips,
+            "dish_rules": self.__dish_rules,
         }
         unknown = set(changes) - set(fields)
         if unknown:

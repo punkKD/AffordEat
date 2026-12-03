@@ -56,6 +56,8 @@ class PlanBody(BaseModel):
     guests: list[int] = []                 # saved guests eating (Profile/guest_store.py)
     meal_style: str = SINGLE               # "single" or "family" (a family-style spread)
     family_dishes: list[str] = Field([], max_length=MAX_DISHES)
+    # dishes of a spread some people skip: {"meat": ["user:2", "guest:5"]}
+    dish_skips: dict[str, list[str]] = Field({}, max_length=MAX_DISHES)
 
 
 class TickBody(BaseModel):
@@ -211,7 +213,7 @@ def create_app(context, *, token: str | None, run_job=None) -> FastAPI:
                                pantry_expiry_dates=expiry, budget_mode=body.budget_mode,
                                people=body.people, eaters=body.eaters,
                                meal_style=body.meal_style, family_dishes=body.family_dishes,
-                               guests=body.guests)
+                               guests=body.guests, dish_skips=body.dish_skips)
 
     def held_json(held):
         return None if held is None else plan_json(held.plan, held.bought,

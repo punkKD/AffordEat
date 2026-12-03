@@ -373,7 +373,7 @@ Add people in **Household**, on the phone's home screen or in the desktop sideba
 | Pantry, My Kitchen (appliances, cookware, abilities), recipes you write (with notes), meal plans and the shopping list, price corrections | Diet and allergies, cooking skill and spice, ratings, favourites |
 
 - **Allergies are safe for everyone.** A household's meal plans avoid every member's allergies, including allergy-type custom restrictions.
-- **Who's eating** is chosen with each plan. The diets of everyone eating apply, and the mildest spice level wins. Plans can also be a **family-style spread**: rice with shared dishes you choose (a meat, a vegetable and a soup if you choose none).
+- **Who's eating** is chosen with each plan. The diets of everyone eating apply, and the mildest spice level wins. Plans can also be a **family-style spread**: rice with shared dishes you choose (a meat, a vegetable and a soup if you choose none). A dish can be **skipped by someone**, so it only has to suit the others' diets; allergies always count for every dish.
 - **Guests** are people you cook for who don't use AffordEat, such as a grandparent who visits. Save their diet, allergies and spice level once in Household, then tick them under "Who's eating?" when they come. Their allergies only count in plans they're eating.
 - **Leaving** sends you back to your own space, as you left it, with a copy of the recipes you wrote. The pantry and kitchen stay with the household. Joining can bring a copy of your recipes in.
 - **A lost or shared link** can be replaced with **Get a new link**; the old one stops working. **New code** does the same for the invite code.

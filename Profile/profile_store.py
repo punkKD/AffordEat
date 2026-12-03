@@ -4,7 +4,7 @@ from contextlib import closing
 from datetime import datetime
 
 from Accounts import session
-from Meals.family_meals import combine_diets
+from Meals.family_meals import Eater, combine_diets, dish_rules, person_key
 from Profile.cooking_preferences import CookingPreferences
 from Profile.guest_store import GuestStore
 from Profile.user_profile import UserProfile
@@ -12,6 +12,11 @@ from Profile.user_profile import UserProfile
 # what the household shares in "My Kitchen"; the rest of CookingPreferences (cooking
 # skill and spice) is each person's own
 KITCHEN_KEYS = ("appliances", "cookware", "abilities")
+
+
+# the names of someone's diet-type custom restrictions, e.g. ("No beef",)
+def _diet_restrictions(restrictions):
+    return tuple(r.name for r in restrictions if r.kind == "diet")
 
 
 def _now():
@@ -179,37 +184,59 @@ class ProfileStore:
     #   - for the others eating (request.eaters) and saved guests (request.guests):
     #     their diets and dietary restrictions too, and the mildest spice tolerance.
     #     Cooking skill stays the cook's
+    #   - for a spread's dishes some people skip (request.dish_skips): what each of those
+    #     dishes must suit instead (request.dish_rules, Meals/family_meals.py)
     # Without a saved profile, only the others' parts are added
     def apply_to(self, request):
         profile = self.load()
         request = request if profile is None else profile.apply_to(request)
         who = session.who()
+        cooking = request.cooking_preferences
+        me = Eater(person_key("user", who.user_id), self.person_name(who.user_id),
+                   tuple(request.dietary_requirements),
+                   _diet_restrictions(request.custom_restrictions),
+                   cooking.spice_tolerance if cooking is not None else None)
+        eaters = [me]
         diets = [request.dietary_requirements]
         restrictions = list(request.custom_restrictions)
-        cooking = request.cooking_preferences
-        spice = cooking.spice_tolerance if cooking is not None else None
-        for eater in request.eaters:
-            if eater == who.user_id or eater not in who.members:
+        for user_id in request.eaters:
+            if user_id == who.user_id or user_id not in who.members:
                 continue
-            other = self.load(eater)
+            other = self.load(user_id)
             if other is None:
                 continue
             diets.append(other.dietary_requirements)
             restrictions += [r for r in other.custom_restrictions if r not in restrictions]
-            mild = other.cooking.spice_tolerance
-            spice = mild if spice is None else min(spice, mild)
+            eaters.append(Eater(person_key("user", user_id), self.person_name(user_id),
+                                tuple(other.dietary_requirements),
+                                _diet_restrictions(other.custom_restrictions),
+                                other.cooking.spice_tolerance))
         allergies, household = self.household_allergies()
         restrictions += [r for r in household if r not in restrictions]
         # saved guests eating this time: their diet, allergies and spice too
         for guest in self.guests.find(request.guests):
             diets.append(guest.dietary_requirements)
             allergies += [a for a in guest.allergies if a not in allergies]
-            spice = guest.spice_tolerance if spice is None else min(spice, guest.spice_tolerance)
-        if profile is None and len(diets) == 1 and not allergies                 and restrictions == request.custom_restrictions and spice is None:
+            eaters.append(Eater(person_key("guest", guest.id), guest.name,
+                                tuple(guest.dietary_requirements), (), guest.spice_tolerance))
+        spices = [eater.spice for eater in eaters if eater.spice is not None]
+        spice = min(spices) if spices else None
+        rules = dish_rules(request.dish_skips, eaters)
+        if profile is None and len(diets) == 1 and not allergies and not rules                 and restrictions == request.custom_restrictions and spice is None:
             return request                  # nothing to add
         if spice is not None and (cooking is None or spice != cooking.spice_tolerance):
             cooking = (cooking or CookingPreferences()).with_changes(spice_tolerance=spice)
         return request.copy_with(
             dietary_requirements=combine_diets(*diets),
             allergies=request.allergies + [a for a in allergies if a not in request.allergies],
-            custom_restrictions=restrictions, cooking_preferences=cooking)
+            custom_restrictions=restrictions, cooking_preferences=cooking, dish_rules=rules)
+
+    # a person's name, for "not for Mum" ("" when they can't be found)
+    def person_name(self, user_id) -> str:
+        try:
+            with closing(sqlite3.connect(self.__db_path)) as connection:
+                row = connection.execute("SELECT name FROM users WHERE id = ?",
+                                         (user_id,)).fetchone()
+        except sqlite3.Error:
+            return ""
+        return row[0] if row else ""
