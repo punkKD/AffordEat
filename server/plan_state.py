@@ -153,6 +153,14 @@ class PlanState:
                 if held is not None:
                     held.plan = self._service.reprice(held.plan)
 
+    # a past plan becomes the current plan again, as a fresh copy (see
+    # MealPlanService.reuse_plan); a draft being looked at is kept
+    def reuse(self, plan_id) -> HeldPlan:
+        with self.lock:
+            self._service.reuse_plan(plan_id)
+            self.reload()
+            return self.current
+
     def finish_current(self):
         with self.lock:
             held = self.held("current")

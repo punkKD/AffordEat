@@ -591,13 +591,13 @@ class MealFormMixin:
                         font-size: 14px;
                     }
                     QPushButton#dietaryCard:hover {
-                        background-color: #F0FDF4;
-                        border: 2px solid #22A05A;
+                        background-color: #FFF7ED;
+                        border: 2px solid #EA580C;
                     }
                     QPushButton#dietaryCard:checked {
-                        background-color: #DCFCE7;
-                        color: #166534;
-                        border: 2px solid #22A05A;
+                        background-color: #FFEDD5;
+                        color: #9A3412;
+                        border: 2px solid #EA580C;
                         font-weight: 600;
                     }
                 """)
@@ -631,9 +631,9 @@ class MealFormMixin:
                 padding: 10px;
             }
             QPushButton#dietaryCard:checked {
-                background-color: #DCFCE7;
-                color: #166534;
-                border: 2px solid #22A05A;
+                background-color: #FFEDD5;
+                color: #9A3412;
+                border: 2px solid #EA580C;
                 font-weight: 600;
             }
         """)

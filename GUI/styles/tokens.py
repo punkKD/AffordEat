@@ -6,8 +6,8 @@ class Spacing:
     XL = 32
 
 class Colors:
-    PRIMARY = "#176B48"
-    PRIMARY_SOFT = "#DCFCE7"
+    PRIMARY = "#C2410C"
+    PRIMARY_SOFT = "#FFEDD5"
     BACKGROUND = "#FFF6D9"      # pastel yellow page
     SURFACE = "#FFFDF7"         # warm near-white cards
     INPUT = "#FFFFFF"           # inputs stay white so they read as editable

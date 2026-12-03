@@ -152,6 +152,23 @@ class ServerTests(ServerTestCase):
         self.assertEqual(self.client.delete(f"/api/prices/{item['name']}").status_code, 204)
         self.assertEqual(self.client.delete(f"/api/prices/{item['name']}").status_code, 404)
 
+    def test_past_plans_can_be_used_again(self):
+        self.make_plan()
+        first = self.client.post("/api/plan/draft/save").json()
+        self.client.post("/api/plan/current/finish")
+        history = self.client.get("/api/history").json()["plans"]
+        self.assertEqual([(p["id"], p["status"]) for p in history], [(first["id"], "completed")])
+        seen = self.client.get(f"/api/history/{first['id']}").json()
+        self.assertEqual((seen["status"], len(seen["meals"])), ("completed", 2))
+        self.assertIsNone(self.client.get("/api/plan").json()["current"])
+
+        again = self.client.post(f"/api/history/{first['id']}/reuse").json()
+        self.assertNotEqual(again["id"], first["id"])
+        self.assertEqual(again["bought_count"], 0)
+        self.assertEqual(self.client.get("/api/plan").json()["current"]["id"], again["id"])
+        self.assertEqual(self.client.get("/api/history/999").status_code, 404)
+        self.assertEqual(self.client.post("/api/history/999/reuse").status_code, 404)
+
     def test_failed_ai_is_reported(self):
         self.use_ai(FakeAI(error="No AI provider is configured."))
         job = self.make_plan()

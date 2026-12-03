@@ -97,22 +97,61 @@ class DataManager:
     # (plan id, PastData, bought) for the plan the user is cooking from, or None.
     # bought: shopping-list name -> expiry of the pack put in the pantry (or None)
     def get_current_plan(self):
-        table = self.storage.table_name
+        found = self.__one(f"WHERE status = ? ORDER BY id DESC LIMIT 1", (ACTIVE,))
+        return None if found is None else found[:3]
+
+    # ---------- the history ----------
+
+    # (plan id, PastData, bought, status) for any saved plan, or None
+    def get_plan(self, plan_id: int):
+        return self.__one("WHERE id = ?", (plan_id,))
+
+    # the newest saved plans first, as short summaries for a list. A damaged row is
+    # left out rather than breaking the whole list
+    def list_plans(self, limit: int = 50) -> list[dict]:
         with self.__connect() as connection:
             connection.row_factory = sqlite3.Row
-            row = connection.execute(
-                f"SELECT * FROM {table} WHERE status = ? ORDER BY id DESC LIMIT 1",
-                (ACTIVE,)).fetchone()
+            rows = connection.execute(
+                f"SELECT * FROM {self.storage.table_name} ORDER BY id DESC LIMIT ?",
+                (limit,)).fetchall()
+        plans = []
+        for row in rows:
+            row = dict(row)
+            try:
+                data = self.__decode(row)
+            except RuntimeError:
+                continue
+            bought = self.__bought(row)
+            plans.append({
+                "id": row["id"], "date_created": data["date_created"],
+                "status": row.get("status") or ACTIVE,
+                "meal_names": [meal.get("name", "") for meal in data["meals"]],
+                "budget": data["budget"], "budget_mode": data.get("budget_mode") or "strict",
+                "estimated_total_sgd": data["estimated_total_sgd"],
+                "item_count": len(data["shopping_list"]),
+                "bought_count": sum(item.get("name") in bought
+                                    for item in data["shopping_list"]),
+            })
+        return plans
+
+    def __one(self, where, parameters):
+        with self.__connect() as connection:
+            connection.row_factory = sqlite3.Row
+            row = connection.execute(f"SELECT * FROM {self.storage.table_name} {where}",
+                                     parameters).fetchone()
         if row is None:
             return None
         row = dict(row)
+        return row["id"], PastData(self.__decode(row)), self.__bought(row),             row.get("status") or ACTIVE
+
+    @staticmethod
+    def __bought(row):
         try:
             saved = json.loads(row.get("bought") or "{}")
-            bought = {str(name): date.fromisoformat(expiry) if expiry else None
-                      for name, expiry in saved.items()}
+            return {str(name): date.fromisoformat(expiry) if expiry else None
+                    for name, expiry in saved.items()}
         except (ValueError, TypeError, AttributeError):
-            bought = {}
-        return row["id"], PastData(self.__decode(row)), bought
+            return {}
 
     def set_status(self, plan_id: int, status: str) -> None:
         if status not in (ACTIVE, COMPLETED, REPLACED):

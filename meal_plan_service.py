@@ -167,6 +167,10 @@ class MealPlanService:
         if found is None:
             return None
         plan_id, past, bought = found
+        return plan_id, self.__rebuild(plan_id, past), bought, past.get_data("date_created")
+
+    # a saved plan as a MealPlan again, with its spare meals and the user's latest prices
+    def __rebuild(self, plan_id, past):
         spares = []
         if self.__recipe_store is not None:
             try:
@@ -181,7 +185,32 @@ class MealPlanService:
             plan = self.reprice(plan)      # prices corrected since it was saved
         except sqlite3.Error:
             pass
-        return plan_id, plan, bought, past.get_data("date_created")
+        return plan
+
+    # ---------- past plans ----------
+
+    # the newest saved plans first: id, date, status, meal names, total, items bought
+    def past_plans(self, limit: int = 50) -> list[dict]:
+        return self.__data_manager.list_plans(limit)
+
+    # one saved plan to look at: (MealPlan, bought, date saved, status), or None
+    def past_plan(self, plan_id: int):
+        found = self.__data_manager.get_plan(plan_id)
+        if found is None:
+            return None
+        plan_id, past, bought, status = found
+        return self.__rebuild(plan_id, past), bought, past.get_data("date_created"), status
+
+    # cooks a past plan again: a fresh copy is saved and becomes the current plan
+    # (today's date, the user's latest prices, nothing bought yet). The old plan stays
+    # in the history as it was. Returns the new plan's id
+    def reuse_plan(self, plan_id: int) -> int | None:
+        found = self.past_plan(plan_id)
+        if found is None:
+            raise LookupError("That meal plan is no longer in your history.")
+        plan = found[0]
+        fresh = MealPlan(plan.meals, plan.shopping_list, plan.request, plan.spare_meals)
+        return self.save_plan(fresh)
 
     # the user finished cooking from this plan
     def finish_plan(self, plan_id: int) -> None:

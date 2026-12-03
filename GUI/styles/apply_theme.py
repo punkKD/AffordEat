@@ -28,7 +28,7 @@ def use_light_mode(app):
                          (QPalette.ColorRole.ButtonText, "#1F2937"),
                          (QPalette.ColorRole.ToolTipText, "#1F2937"),
                          (QPalette.ColorRole.PlaceholderText, "#9CA3AF"),
-                         (QPalette.ColorRole.Highlight, "#DCFCE7"),
-                         (QPalette.ColorRole.HighlightedText, "#166534")):
+                         (QPalette.ColorRole.Highlight, "#FFEDD5"),
+                         (QPalette.ColorRole.HighlightedText, "#9A3412")):
         palette.setColor(role, QColor(colour))
     app.setPalette(palette)

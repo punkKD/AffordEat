@@ -10,6 +10,7 @@ from PySide6.QtWidgets import (
 from GUI.components.app_message_box import AppMessageBox
 from GUI.components.recipe_badges import RecipeBadgeRow
 from GUI.components.recipe_view import RecipeView
+from GUI.dialogs.past_plans_dialog import PastPlansDialog
 from GUI.dialogs.price_dialog import PriceDialog
 from Meals.grocery_item import GroceryItem
 from Meals.meal import Meal
@@ -46,6 +47,12 @@ class MealResultsMixin:
                                         "recipe library.")
         self.new_plan_button.clicked.connect(self.start_new_plan)
         header.addWidget(self.new_plan_button)
+
+        self.past_plans_button = QPushButton("Past plans")
+        self.past_plans_button.setObjectName("secondaryButton")
+        self.past_plans_button.setToolTip("Cook a plan you saved before again")
+        self.past_plans_button.clicked.connect(self.open_past_plans)
+        header.addWidget(self.past_plans_button)
 
         self.save_plan_button = QPushButton("Save Final Plan")
         self.save_plan_button.setObjectName("greenButton")
@@ -793,6 +800,24 @@ class MealResultsMixin:
                     return False
         self._close_plan()
         return True
+
+
+    # a saved plan cooked again: a fresh copy becomes the current plan, after the open
+    # plan is saved or closed (start_new_plan asks)
+    def open_past_plans(self):
+        if self.is_busy or self._meal_plan_service is None:
+            return False
+        dialog = PastPlansDialog(self._meal_plan_service, self)
+        if dialog.exec() != PastPlansDialog.DialogCode.Accepted or dialog.chosen_id is None:
+            return False
+        if self._current_meal_plan is not None and not self.start_new_plan():
+            return False
+        try:
+            self._meal_plan_service.reuse_plan(dialog.chosen_id)
+        except (sqlite3.Error, LookupError, RuntimeError, ValueError) as error:
+            QMessageBox.critical(self, "Could not use this plan", str(error))
+            return False
+        return self._restore_current_plan()
 
 
     def save_current_plan(self):

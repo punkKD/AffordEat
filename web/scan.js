@@ -98,7 +98,7 @@ function showScanResult(found) {
         <p class="muted small">Untick anything that's wrong. You can fix a name by typing.</p>
         ${items.map((item, i) => `<div class="list-row" style="align-items:center">
           <input type="checkbox" data-action="keep" data-i="${i}" ${item.keep ? "checked" : ""}
-            style="width:22px;height:22px;accent-color:var(--green)" aria-label="Add ${esc(item.name)}">
+            style="width:22px;height:22px;accent-color:var(--brand)" aria-label="Add ${esc(item.name)}">
           <span class="swatch" style="background:${esc(item.colour)}">${item.number}</span>
           <input type="text" data-i="${i}" class="scan-name" value="${esc(item.name)}" maxlength="60"
             style="flex:1;min-height:40px" aria-label="Name of item ${item.number}">

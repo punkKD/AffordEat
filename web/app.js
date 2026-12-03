@@ -270,6 +270,7 @@ async function showPlanForm() {
     <p class="error-text" id="formError"></p>
     <button class="button wide" data-action="ai">Plan with the AI</button>
     <button class="button secondary wide" data-action="saved" style="margin-top:10px">Plan from my recipes (no AI)</button>
+    <a class="button quiet wide" href="#/history" style="margin-top:6px">Or cook a past plan again</a>
   `);
   const showMode = () => { $("#modeText").textContent = modes[form.mode].description; };
   showMode();
@@ -400,7 +401,7 @@ function showPlanDetail(plan, hasOther = false) {
           <span class="box">${item.bought ? "✓" : ""}</span>
           <span class="info"><span class="name">${esc(titleCase(item.name))}</span><br>
           <span class="muted small">${esc(item.product)}${item.bought ? " · in your pantry" : ""}</span>
-          ${item.my_price ? `<br><span class="tag">Your price · ${esc(item.my_price.store)}</span>` : ""}</span>
+          ${item.my_price ? `<br><span class="tag brand">Your price · ${esc(item.my_price.store)}</span>` : ""}</span>
         </button>
         <button class="price" data-action="price" data-index="${plan.shopping_list.indexOf(item)}"
           aria-label="Correct the price of ${esc(item.name)}">${money(item.estimated_price_sgd)}<span class="pen">✎</span></button>
@@ -433,6 +434,7 @@ function showPlanDetail(plan, hasOther = false) {
               : `<button class="button secondary" data-action="finish">✓ Finish plan</button>
                  <a class="button quiet" href="#/plan/new">New plan</a>`}
     </div>
+    <a class="button quiet small" href="#/history" style="margin-top:8px">Past plans</a>
   `);
   window.scrollTo(0, scroll);
   const which = draft ? "draft" : "current";
@@ -541,7 +543,7 @@ function renderRecipeList() {
     <article class="card recipe-card" data-action="open" data-name="${esc(r.name)}">
       <div class="row between" style="align-items:flex-start">
         <div style="min-width:0">
-          <h3>${esc(titleCase(r.name))} ${r.own ? `<span class="tag">Mine</span>` : ""}</h3>
+          <h3>${esc(titleCase(r.name))} ${r.own ? `<span class="tag brand">Mine</span>` : ""}</h3>
           <div class="badges">
             ${r.facts.minutes ? `<span class="tag plain">⏱ ${r.facts.minutes} min</span>` : ""}
             ${r.facts.spice ? `<span class="tag amber">${SPICE[r.facts.spice]}</span>` : ""}
@@ -581,7 +583,7 @@ async function showRecipe(name) {
           aria-label="${recipe.favourite ? "Remove from favourites" : "Add to favourites"}">${recipe.favourite ? "♥" : "♡"}</button>` : ""}
       </div>
       <div class="badges">
-        ${recipe.own ? `<span class="tag">Mine</span>` : ""}
+        ${recipe.own ? `<span class="tag brand">Mine</span>` : ""}
         ${recipe.total_minutes ? `<span class="tag plain">⏱ ${recipe.total_minutes} min</span>` : ""}
         ${recipe.difficulty_label ? `<span class="tag plain">${esc(recipe.difficulty_label)}</span>` : ""}
         <span class="tag ${recipe.spice_level ? "amber" : "plain"}">${SPICE[recipe.spice_level || 0]}</span>
@@ -715,7 +717,7 @@ async function route() {
   stopTimers();
   document.querySelectorAll(".backdrop").forEach((b) => b.remove());
   const [name = "home", ...rest] = location.hash.replace(/^#\/?/, "").split("/");
-  const tab = { recipe: "recipes", scan: "pantry" }[name] || (NAV.includes(name) ? name : "home");
+  const tab = { recipe: "recipes", scan: "pantry", history: "plan" }[name] || (NAV.includes(name) ? name : "home");
   document.querySelectorAll("#nav a").forEach((link) => {
     if (link.dataset.tab === tab) link.setAttribute("aria-current", "page");
     else link.removeAttribute("aria-current");
@@ -730,6 +732,8 @@ async function route() {
     else if (name === "kitchen") await showKitchen();
     else if (name === "diet") await showDiet();
     else if (name === "scan") await showScan();
+    else if (name === "history" && rest[0]) await showPastPlan(Number(rest[0]));
+    else if (name === "history") await showHistory();
     else await showHome();
     document.body.classList.remove("locked");
   } catch (error) {

@@ -54,6 +54,13 @@ class PlanningModeMixin:
             "that fit your budget, diet, allergies and kitchen.")
         self.saved_recipes_button.clicked.connect(lambda: self._choose_source(True))
         card_layout.addWidget(self.saved_recipes_button)
+
+        self.past_plan_button = QPushButton("Cook a past plan again")
+        self.past_plan_button.setObjectName("linkButton")
+        self.past_plan_button.setToolTip("Pick a plan you saved before; it comes back with "
+                                         "your latest prices")
+        self.past_plan_button.clicked.connect(self.open_past_plans)
+        card_layout.addWidget(self.past_plan_button, alignment=Qt.AlignmentFlag.AlignLeft)
         layout.addWidget(card)
         layout.addStretch()
         self._stack.addWidget(page)

@@ -11,15 +11,15 @@ QLabel#mealTitle { font-size: 16px; font-weight: 600; }
 QLabel#mealNumber { color: #6B7280; font-size: 12px; font-weight: 700; }
 QLabel#mealIngredientPreview, QLabel#ingredientProduct, QLabel#shoppingProduct { color: #6B7280; font-size: 14px; }
 QLabel#summaryValue { font-size: 17px; font-weight: 600; }
-QLabel#budgetRemainingValue { color: #176B48; font-size: 22px; font-weight: 700; }
-QLabel#ingredientPrice { color: #176B48; font-size: 16px; font-weight: 700; }
+QLabel#budgetRemainingValue { color: #C2410C; font-size: 22px; font-weight: 700; }
+QLabel#ingredientPrice { color: #C2410C; font-size: 16px; font-weight: 700; }
 QLabel#budgetMetricCaption { color: #6B7280; font-size: 14px; }
 QLabel#budgetStatus { background: #DCFCE7; border-radius: 8px; color: #166534; font-size: 12px; font-weight: 600; padding: 2px 12px; }
 QLabel#budgetStatus[overBudget="true"] { background: #FEE2E2; color: #991B1B; }
 QLabel#formError { color: #B42318; }
 QLabel#emptyState { background: #FBF1D3; border-radius: 10px; color: #6B7280; padding: 20px; }
-QPushButton#greenButton { background: #176B48; color: white; border: 0; border-radius: 9px; padding: 12px 20px; font-weight: 600; }
-QPushButton#greenButton:hover { background: #125638; }
+QPushButton#greenButton { background: #C2410C; color: white; border: 0; border-radius: 9px; padding: 12px 20px; font-weight: 600; }
+QPushButton#greenButton:hover { background: #9A3412; }
 QPushButton#greenButton:disabled { background: #A3B8AD; }
 QPushButton#secondaryButton { background: #FFFFFF; border: 1px solid #D1D5DB; border-radius: 9px; padding: 11px 18px; }
 QPushButton#secondaryButton:hover { background: #FBF1D3; }
@@ -27,12 +27,12 @@ QPushButton#secondaryButton:disabled { background: #FBF1D3; color: #9CA3AF; bord
 QPushButton#dangerButton { background: #FEF2F2; color: #991B1B; border: 1px solid #FECACA; border-radius: 9px; padding: 11px 18px; font-weight: 600; }
 QPushButton#dangerButton:hover { background: #FEE2E2; }
 QPushButton#dangerButton:disabled { background: #FDF6E1; color: #9CA3AF; border-color: #EFE3BF; }
-QPushButton#linkButton { background: transparent; border: 0; color: #176B48; padding: 6px 0; text-align: left; }
-QPushButton#linkButton:hover { color: #125638; text-decoration: underline; }
+QPushButton#linkButton { background: transparent; border: 0; color: #C2410C; padding: 6px 0; text-align: left; }
+QPushButton#linkButton:hover { color: #9A3412; text-decoration: underline; }
 QLineEdit, QSpinBox, QTextEdit { background: #FFFFFF; border: 1px solid #D1D5DB; border-radius: 8px; padding: 9px; }
-QLineEdit:focus, QSpinBox:focus, QTextEdit:focus { border: 2px solid #176B48; }
+QLineEdit:focus, QSpinBox:focus, QTextEdit:focus { border: 2px solid #C2410C; }
 QComboBox { background: #FFFFFF; border: 1px solid #D1D5DB; border-radius: 8px; padding: 7px 9px; }
-QComboBox:focus { border: 2px solid #176B48; }
+QComboBox:focus { border: 2px solid #C2410C; }
 QComboBox QLineEdit { border: none; padding: 2px; background: transparent; }
 QComboBox::drop-down { border: none; width: 24px; }
 /* a required field left empty */
@@ -40,14 +40,14 @@ QLineEdit[invalid="true"], QComboBox[invalid="true"] { border: 2px solid #DC2626
 QFrame#kindPicker { background: transparent; border: 2px solid transparent; border-radius: 12px; }
 QFrame#kindPicker[invalid="true"] { border: 2px solid #DC2626; background: #FEF2F2; }
 QLabel#fieldError { color: #B42318; font-weight: 600; }
-QTableWidget#pantryTable { background: #FFFDF7; alternate-background-color: #FDF6E1; border: 0; selection-background-color: #DCFCE7; selection-color: #14532D; }
+QTableWidget#pantryTable { background: #FFFDF7; alternate-background-color: #FDF6E1; border: 0; selection-background-color: #FFEDD5; selection-color: #7C2D12; }
 QTableWidget#pantryTable::item { border-bottom: 1px solid #EFE3BF; padding: 9px 8px; }
-QTableWidget#pantryTable::item:selected { background: #DCFCE7; color: #14532D; }
+QTableWidget#pantryTable::item:selected { background: #FFEDD5; color: #7C2D12; }
 QHeaderView::section { background: #FBF1D3; border: 0; border-bottom: 1px solid #EFE3BF; color: #4B5563; font-weight: 600; padding: 9px 10px; }
 QSlider::groove:horizontal { background: #EFE3BF; height: 6px; border-radius: 3px; }
-QSlider::sub-page:horizontal { background: #176B48; border-radius: 3px; }
-QSlider::handle:horizontal { background: #176B48; border: 2px solid white; width: 18px; margin: -8px 0; border-radius: 10px; }
-QSlider::handle:horizontal:hover { background: #125638; }
+QSlider::sub-page:horizontal { background: #C2410C; border-radius: 3px; }
+QSlider::handle:horizontal { background: #C2410C; border: 2px solid white; width: 18px; margin: -8px 0; border-radius: 10px; }
+QSlider::handle:horizontal:hover { background: #9A3412; }
 QSlider::tick-mark:horizontal { background: #9CA3AF; width: 2px; height: 5px; }
 QFrame#budgetMetricCard { background: #FBF1D3; border: 0; border-radius: 12px; }
 QFrame#ingredientDetailRow { background: #FDF6E1; border: 0; border-radius: 8px; }
@@ -60,30 +60,30 @@ QCheckBox#shoppingItemCheck:checked { color: #9CA3AF; }
 QFrame#shoppingItemCard[done="true"] { background: #F0FAF3; border: 2px solid #BBF7D0; }
 QFrame#basketCard { background: #FBF1D3; border: 0; border-radius: 12px; }
 QLabel#basketValue { color: #1F2937; font-size: 15px; font-weight: 700; background: transparent; }
-QLabel#basketBudget { color: #176B48; font-weight: 600; background: transparent; }
+QLabel#basketBudget { color: #C2410C; font-weight: 600; background: transparent; }
 QLabel#basketBudget[overBudget="true"] { color: #B42318; }
 QProgressBar#basketProgress { background: #FFFDF7; }
 /* loading panel: a moving bar with changing messages */
-QFrame#loadingPanel { background: #ECFDF3; border: 2px solid #BBF7D0; border-radius: 12px; }
-QLabel#loadingMessage { color: #14532D; font-weight: 600; background: transparent; }
+QFrame#loadingPanel { background: #FFF7ED; border: 2px solid #FED7AA; border-radius: 12px; }
+QLabel#loadingMessage { color: #7C2D12; font-weight: 600; background: transparent; }
 QLabel#loadingTime { color: #6B7280; background: transparent; }
-QProgressBar#loadingBar { background: #D1FAE5; border-radius: 4px; }
-QProgressBar#loadingBar::chunk { background: #22A05A; border-radius: 4px; }
+QProgressBar#loadingBar { background: #FFEDD5; border-radius: 4px; }
+QProgressBar#loadingBar::chunk { background: #EA580C; border-radius: 4px; }
 QTabWidget#mealResultsTabs::pane { background: #FFFDF7; border: 2px solid #EFE3BF; border-radius: 10px; }
 QTabWidget#mealResultsTabs QTabBar::tab { background: #FBF1D3; border: 0; color: #4B5563; margin-right: 4px; padding: 10px 18px; }
-QTabWidget#mealResultsTabs QTabBar::tab:selected { background: #FFFDF7; border-bottom: 2px solid #176B48; color: #176B48; font-weight: 700; }
+QTabWidget#mealResultsTabs QTabBar::tab:selected { background: #FFFDF7; border-bottom: 2px solid #C2410C; color: #C2410C; font-weight: 700; }
 QProgressBar { border: none; background: #EFE3BF; border-radius: 6px; height: 14px; }
 QProgressBar::chunk { background: #238A5A; border-radius: 4px; }
 QFrame#imageUploadZone { background: #FFF6D9; border: 2px dashed #EFE3BF; border-radius: 16px; }
-QLabel#uploadIconCircle { background: #FFFDF7; border-radius: 36px; color: #176B48; font-size: 24px; font-weight: 600; }
+QLabel#uploadIconCircle { background: #FFFDF7; border-radius: 36px; color: #C2410C; font-size: 24px; font-weight: 600; }
 QLabel#uploadTitle { color: #1F2937; font-size: 24px; font-weight: 600; }
 QFrame#selectedImageCard, QFrame#reviewCard { background: #FFFDF7; border: 2px solid #EFE3BF; border-radius: 16px; }
 QLabel#selectedImagePreview { background: #FBF1D3; border-radius: 12px; color: #6B7280; }
 QLabel#imageFileIcon { color: #6B7280; font-size: 20px; }
 QLabel#selectedImageFilename { color: #1F2937; font-size: 16px; font-weight: 600; }
 QLabel#reviewTitle { color: #1F2937; font-size: 24px; font-weight: 600; }
-QLabel#scanDetectedBadge { background: #DCFCE7; border-radius: 12px; color: #176B48; font-weight: 600; padding: 6px 12px; }
-QLabel#scanCompleteLabel { background: #FFF6D9; border-radius: 10px; color: #176B48; font-size: 18px; font-weight: 600; padding: 10px; }
+QLabel#scanDetectedBadge { background: #FFEDD5; border-radius: 12px; color: #C2410C; font-weight: 600; padding: 6px 12px; }
+QLabel#scanCompleteLabel { background: #FFF6D9; border-radius: 10px; color: #C2410C; font-size: 18px; font-weight: 600; padding: 10px; }
 QFrame#scanItemRow { border-bottom: 1px solid #EFE3BF; }
 QFrame#scanResultsContent, QScrollArea#scanResultsArea { background: #FFFDF7; }
 QCheckBox#scanItemCheck { font-size: 16px; spacing: 10px; }
@@ -101,13 +101,13 @@ QLabel#scanHighlightImage { background: #FBF1D3; border-radius: 12px; color: #6B
 /* Diet & Allergies page */
 QScrollArea#profileScroll, QWidget#profileContent { background: transparent; }
 QFrame#statusBar { background: #FFFDF7; border-top: 1px solid #EFE3BF; }
-QLabel#savedStatus { color: #176B48; font-weight: 600; }
+QLabel#savedStatus { color: #C2410C; font-weight: 600; }
 QLabel#groupLabel { color: #4B5563; font-size: 13px; font-weight: 600; margin-top: 4px; }
 QPushButton#choiceChip { background: #FFFFFF; border: 1px solid #D1D5DB; border-radius: 18px; padding: 8px 18px; }
-QPushButton#choiceChip:hover { background: #F0FDF4; border-color: #22A05A; }
-QPushButton#choiceChip:checked { background: #DCFCE7; border: 2px solid #22A05A; color: #166534; }
+QPushButton#choiceChip:hover { background: #FFF7ED; border-color: #EA580C; }
+QPushButton#choiceChip:checked { background: #FFEDD5; border: 2px solid #EA580C; color: #9A3412; }
 QPushButton#addChip { background: #FDF6E1; border: 1px dashed #9CA3AF; border-radius: 16px; color: #374151; padding: 7px 14px; }
-QPushButton#addChip:hover { background: #ECFDF3; border: 1px solid #22A05A; color: #166534; }
+QPushButton#addChip:hover { background: #FFF7ED; border: 1px solid #EA580C; color: #9A3412; }
 QLineEdit#allergySearch { font-size: 15px; padding: 12px 14px; }
 QFrame#allergyCard { background: #FFF1E8; border: 2px solid #FDBA8C; border-radius: 12px; }
 QFrame#customCard { background: #FFFBF0; border: 2px solid #EFE3BF; border-radius: 12px; }
@@ -136,33 +136,33 @@ QLabel#recipeTitle { background: transparent; font-size: 26px; font-weight: 700;
 QLabel#difficultyNote { background: #EEF6E7; border-radius: 10px; color: #3F5A2A; padding: 8px 12px; }
 QFrame#prepBanner { background: #EEF0FF; border: 2px solid #C7CBF7; border-radius: 14px; }
 QLabel#prepText { background: transparent; color: #312E81; }
-QLabel#ingredientAmount { background: transparent; color: #176B48; font-weight: 700; }
+QLabel#ingredientAmount { background: transparent; color: #C2410C; font-weight: 700; }
 QLabel#agarAgarTag { background: #DDF4F0; border-radius: 8px; color: #0E6B60; font-size: 12px; font-weight: 600; padding: 2px 8px; }
 QLabel#atHomeTag { background: #DCFCE7; border-radius: 8px; color: #166534; font-size: 12px; font-weight: 600; padding: 2px 8px; }
 QLabel#equipmentChip { background: #FBF1D3; border-radius: 12px; color: #5B4A1F; padding: 5px 12px; }
 QFrame#stepRow { background: #F9FAFB; border: 2px solid #E5E7EB; border-radius: 12px; }
-QFrame#stepRow:hover { border: 2px solid #22A05A; }
+QFrame#stepRow:hover { border: 2px solid #EA580C; }
 QFrame#stepRow[done="true"] { background: #F0FAF3; border: 2px solid #BBF7D0; }
 QLabel#stepNumber { background: #9CA3AF; border-radius: 15px; color: white; font-weight: 700; }
 QLabel#stepNumber[done="true"] { background: #86C9A3; }
 QLabel#stepText { background: transparent; font-size: 15px; }
 QLabel#stepText[done="true"] { color: #9CA3AF; text-decoration: line-through; }
-QLabel#stepProgress { color: #176B48; font-weight: 600; }
+QLabel#stepProgress { color: #C2410C; font-weight: 600; }
 /* first-run Getting started: grey until a step is done, then green */
 QFrame#setupCard { background: #FFFDF7; border: 2px solid #EFE3BF; border-radius: 14px; }
 QFrame#setupCard[done="true"] { background: #F0FAF3; border: 2px solid #BBF7D0; }
 QLabel#setupNumber { background: #9CA3AF; border-radius: 15px; color: white; font-weight: 700; }
-QLabel#setupNumber[done="true"] { background: #22A05A; }
+QLabel#setupNumber[done="true"] { background: #EA580C; }
 QLabel#setupStatus { color: #6B7280; font-weight: 600; background: transparent; }
 QLabel#setupStatus[done="true"] { color: #166534; }
-QLabel#setupIcon { color: #176B48; font-size: 26px; background: transparent; }
+QLabel#setupIcon { color: #C2410C; font-size: 26px; background: transparent; }
 QLabel#setupTitle { color: #1F2937; font-size: 18px; font-weight: 700; background: transparent; }
 QLabel#setupText { color: #4B5563; background: transparent; }
-QLabel#setupProgress { color: #176B48; font-weight: 600; }
+QLabel#setupProgress { color: #C2410C; font-weight: 600; }
 /* recipe servings stepper */
 QFrame#servingsStepper { background: #FBF1D3; border: 0; border-radius: 16px; }
-QPushButton#servingsButton { background: #FFFFFF; border: 1px solid #EFE3BF; border-radius: 13px; color: #176B48; font-size: 16px; font-weight: 700; min-width: 26px; max-width: 26px; min-height: 26px; max-height: 26px; padding: 0; }
-QPushButton#servingsButton:hover { background: #ECFDF3; border-color: #22A05A; }
+QPushButton#servingsButton { background: #FFFFFF; border: 1px solid #EFE3BF; border-radius: 13px; color: #C2410C; font-size: 16px; font-weight: 700; min-width: 26px; max-width: 26px; min-height: 26px; max-height: 26px; padding: 0; }
+QPushButton#servingsButton:hover { background: #FFF7ED; border-color: #EA580C; }
 QPushButton#servingsButton:disabled { color: #C9C2B0; border-color: #F3EBD3; }
 QLabel#servingsValue { background: transparent; color: #1F2937; font-weight: 700; }
 QLabel#servingsNote { background: #FDF6E1; border-radius: 8px; color: #7C6F57; padding: 6px 10px; }
@@ -175,12 +175,12 @@ QLabel#expiryBadge[urgency="medium"] { background: #FEF3C7; color: #92400E; }
 QLabel#expiryBadge[urgency="low"] { background: #DCFCE7; color: #166534; }
 QLabel#expiringName { background: transparent; color: #1F2937; font-size: 16px; font-weight: 700; }
 QLabel#expiringQuantity { background: transparent; color: #6B7280; }
-QLabel#expiringIdea { background: transparent; color: #176B48; font-weight: 600; }
+QLabel#expiringIdea { background: transparent; color: #C2410C; font-weight: 600; }
 QLabel#expiringNoIdea { background: transparent; color: #9CA3AF; }
 QScrollArea#expiringScroll QScrollBar:horizontal { background: #FBF1D3; border: 0; border-radius: 4px; height: 8px; }
 QScrollArea#expiringScroll QScrollBar::handle:horizontal { background: #D6C79A; border-radius: 4px; min-width: 40px; }
 QScrollArea#expiringScroll QScrollBar::add-line:horizontal, QScrollArea#expiringScroll QScrollBar::sub-line:horizontal { width: 0; }
-QLabel#cardIcon { background: transparent; color: #176B48; font-size: 22px; }
+QLabel#cardIcon { background: transparent; color: #C2410C; font-size: 22px; }
 QLabel#cardTitle { background: transparent; color: #1F2937; font-size: 17px; font-weight: 700; }
 QLabel#cardDescription { background: transparent; color: #4B5563; }
 /* dashboard: budget ring (status always written out, never colour alone) */
@@ -192,8 +192,8 @@ QLabel#budgetRingDetail { background: transparent; color: #4B5563; }
 QPushButton#choiceChip[invalid="true"] { border: 2px solid #DC2626; background: #FEF2F2; }
 /* prices the user corrected */
 QLabel#myPriceTag { background: #E0F2FE; border-radius: 8px; color: #075985; font-size: 12px; font-weight: 600; padding: 2px 8px; }
-QPushButton#editPriceButton { background: transparent; border: 0; color: #176B48; padding: 2px 4px; }
-QPushButton#editPriceButton:hover { color: #125638; text-decoration: underline; }
+QPushButton#editPriceButton { background: transparent; border: 0; color: #C2410C; padding: 2px 4px; }
+QPushButton#editPriceButton:hover { color: #9A3412; text-decoration: underline; }
 
 /* recipe editor */
 QFrame#editorRow { background: #F9FAFB; border: 1px solid #E5E7EB; border-radius: 10px; }
@@ -205,7 +205,7 @@ QSpinBox { padding-right: 30px; }
 QSpinBox::up-button, QSpinBox::down-button { subcontrol-origin: border; width: 26px; border-left: 1px solid #E5E7EB; background: #F9FAFB; }
 QSpinBox::up-button { subcontrol-position: top right; border-top-right-radius: 8px; border-bottom: 1px solid #E5E7EB; }
 QSpinBox::down-button { subcontrol-position: bottom right; border-bottom-right-radius: 8px; }
-QSpinBox::up-button:hover, QSpinBox::down-button:hover { background: #ECFDF3; }
+QSpinBox::up-button:hover, QSpinBox::down-button:hover { background: #FFF7ED; }
 QSpinBox::up-arrow { image: url(@ICONS@/chevron_up.svg); width: 12px; height: 12px; }
 QSpinBox::down-arrow { image: url(@ICONS@/chevron_down.svg); width: 12px; height: 12px; }
 
@@ -215,4 +215,4 @@ QPushButton#greenButton, QPushButton#secondaryButton { min-height: 22px; font-si
 QLabel#budgetStatus[stretched="true"] { background: #FEF3C7; color: #92400E; }
 QComboBox::down-arrow { image: url(@ICONS@/chevron_down.svg); width: 12px; height: 12px; }
 QComboBox::down-arrow:on { image: url(@ICONS@/chevron_up.svg); }
-QLabel#recipeMeta { color: #176B48; font-size: 13px; font-weight: 600; }
+QLabel#recipeMeta { color: #C2410C; font-size: 13px; font-weight: 600; }

@@ -273,6 +273,29 @@ def create_app(context, *, token: str | None, run_job=None) -> FastAPI:
     def finish():
         state.finish_current()
 
+    # ---------- past plans ----------
+
+    @app.get("/api/history")
+    @locked
+    def history():
+        return {"plans": service.past_plans()}
+
+    @app.get("/api/history/{plan_id}")
+    @locked
+    def past_plan(plan_id: int):
+        found = service.past_plan(plan_id)
+        if found is None:
+            raise LookupError("That meal plan is no longer in your history.")
+        plan, bought, saved_on, status = found
+        return {**plan_json(plan, bought, plan_id=plan_id, saved_on=saved_on,
+                            my_prices=context.price_store.my_prices()),
+                "status": status}
+
+    @app.post("/api/history/{plan_id}/reuse")
+    @locked
+    def reuse(plan_id: int):
+        return held_json(state.reuse(plan_id))
+
     # ---------- recipes ----------
 
     @app.get("/api/recipes")

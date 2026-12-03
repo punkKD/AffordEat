@@ -181,7 +181,7 @@ class ProfilePage(QWidget):
             "QListView { background: white; border: 1px solid #D1D5DB; border-radius: 8px; "
             "padding: 4px; font-size: 14px; }"
             "QListView::item { padding: 8px 10px; border-radius: 6px; }"
-            "QListView::item:selected { background: #DCFCE7; color: #14532D; }")
+            "QListView::item:selected { background: #FFEDD5; color: #7C2D12; }")
 
         common_label = QLabel("Common allergies · click to add")
         common_label.setObjectName("groupLabel")

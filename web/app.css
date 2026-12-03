@@ -1,9 +1,14 @@
-/* AffordEat on a phone: the desktop app's colours (GUI/styles/theme.qss) */
+/* AffordEat on a phone: the desktop app's colours (GUI/styles/theme.qss).
+   Orange is the brand (buttons, links, chosen chips); green only ever means "good"
+   (fresh, within budget, bought) so the two never get mixed up. */
 :root {
-  --green: #176B48;
-  --green-dark: #125638;
-  --green-soft: #DCFCE7;
-  --green-text: #166534;
+  --brand: #C2410C;
+  --brand-dark: #9A3412;
+  --brand-soft: #FFEDD5;
+  --brand-text: #9A3412;
+  --good: #15803D;
+  --good-soft: #DCFCE7;
+  --good-text: #166534;
   --page: #FBF1D3;
   --card: #FFFDF7;
   --line: #EFE3BF;
@@ -28,13 +33,13 @@ h1 { font-size: 1.45rem; }
 h2 { font-size: 1.15rem; }
 h3 { font-size: 1rem; }
 p { margin: 0 0 8px; line-height: 1.45; }
-a { color: var(--green); }
+a { color: var(--brand); }
 button, input, select { font: inherit; color: inherit; }
 
 .topbar {
   position: sticky; top: 0; z-index: 5;
   padding: calc(10px + env(safe-area-inset-top)) 18px 10px;
-  background: var(--green); color: white;
+  background: var(--brand); color: white;
 }
 .brand { font-weight: 700; font-size: 1.1rem; letter-spacing: 0.2px; }
 
@@ -59,9 +64,9 @@ main {
   width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.8;
   stroke-linecap: round; stroke-linejoin: round;
 }
-.bottom-nav a[aria-current="page"] { color: var(--green); }
+.bottom-nav a[aria-current="page"] { color: var(--brand); }
 .bottom-nav a[aria-current="page"] span {
-  background: var(--green-soft); border-radius: 999px; padding: 1px 10px;
+  background: var(--brand-soft); border-radius: 999px; padding: 1px 10px;
 }
 body.locked .bottom-nav { display: none; }
 
@@ -70,7 +75,7 @@ body.locked .bottom-nav { display: none; }
   background: var(--card); border: 1px solid var(--line); border-radius: var(--radius);
   padding: 14px; margin-bottom: 12px;
 }
-.card.highlight { border-color: var(--green); box-shadow: 0 0 0 1px var(--green) inset; }
+.card.highlight { border-color: var(--brand); box-shadow: 0 0 0 1px var(--brand) inset; }
 .muted { color: var(--muted); }
 .small { font-size: 0.85rem; }
 .center { text-align: center; }
@@ -82,12 +87,12 @@ body.locked .bottom-nav { display: none; }
 .button {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px;
   min-height: 44px; padding: 0 18px; border-radius: 12px; border: 1px solid transparent;
-  background: var(--green); color: white; font-weight: 600; text-decoration: none;
+  background: var(--brand); color: white; font-weight: 600; text-decoration: none;
   cursor: pointer; -webkit-tap-highlight-color: transparent;
 }
-.button:active { background: var(--green-dark); }
-.button.secondary { background: var(--card); color: var(--green); border-color: var(--green); }
-.button.quiet { background: transparent; color: var(--green); border-color: transparent; padding: 0 10px; }
+.button:active { background: var(--brand-dark); }
+.button.secondary { background: var(--card); color: var(--brand); border-color: var(--brand); }
+.button.quiet { background: transparent; color: var(--brand); border-color: transparent; padding: 0 10px; }
 .button.danger { background: var(--card); color: var(--red); border-color: var(--red); }
 .button.wide { width: 100%; }
 .button.small { min-height: 36px; padding: 0 12px; font-size: 0.9rem; }
@@ -103,11 +108,12 @@ body.locked .bottom-nav { display: none; }
   border: 1px solid var(--line); background: var(--card); color: var(--text);
   font-size: 0.9rem; font-weight: 500; cursor: pointer; white-space: nowrap;
 }
-.chip[aria-pressed="true"] { background: var(--green); border-color: var(--green); color: white; }
+.chip[aria-pressed="true"] { background: var(--brand); border-color: var(--brand); color: white; }
 .tag {
   display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: 0.78rem;
-  font-weight: 600; background: var(--green-soft); color: var(--green-text);
+  font-weight: 600; background: var(--good-soft); color: var(--good-text);
 }
+.tag.brand { background: var(--brand-soft); color: var(--brand-text); }
 .tag.amber { background: var(--amber-soft); color: var(--amber); }
 .tag.red { background: var(--red-soft); color: var(--red); }
 .tag.plain { background: #F3F4F6; color: var(--muted); }
@@ -120,7 +126,7 @@ body.locked .bottom-nav { display: none; }
   flex: 1; min-height: 38px; border: 0; border-radius: 10px; background: transparent;
   font-weight: 600; font-size: 0.92rem; color: var(--muted); cursor: pointer;
 }
-.segmented button[aria-pressed="true"] { background: var(--card); color: var(--green); }
+.segmented button[aria-pressed="true"] { background: var(--card); color: var(--brand); }
 
 /* ---------- forms ---------- */
 .field { display: block; margin-bottom: 14px; }
@@ -129,7 +135,7 @@ input[type=text], input[type=number], input[type=date], input[type=search], sele
   width: 100%; min-height: 46px; padding: 0 12px; border-radius: 12px;
   border: 1px solid var(--line); background: white; font-size: 16px; /* no zoom on iOS */
 }
-input:focus, select:focus { outline: 2px solid var(--green); outline-offset: 0; }
+input:focus, select:focus { outline: 2px solid var(--brand); outline-offset: 0; }
 .money-input { position: relative; }
 .money-input::before {
   content: "$"; position: absolute; left: 12px; top: 50%; transform: translateY(-50%);
@@ -138,17 +144,17 @@ input:focus, select:focus { outline: 2px solid var(--green); outline-offset: 0; 
 .money-input input { padding-left: 26px; }
 .stepper { display: flex; align-items: center; gap: 12px; }
 .stepper button {
-  width: 44px; height: 44px; border-radius: 12px; border: 1px solid var(--green);
-  background: var(--card); color: var(--green); font-size: 1.3rem; cursor: pointer;
+  width: 44px; height: 44px; border-radius: 12px; border: 1px solid var(--brand);
+  background: var(--card); color: var(--brand); font-size: 1.3rem; cursor: pointer;
 }
 .stepper output { min-width: 2.5ch; text-align: center; font-size: 1.25rem; font-weight: 700; }
 .check { display: flex; gap: 8px; align-items: center; margin: 4px 0 12px; }
-.check input { width: 20px; height: 20px; accent-color: var(--green); }
+.check input { width: 20px; height: 20px; accent-color: var(--brand); }
 .error-text { color: var(--red); }
 
 /* ---------- plan ---------- */
 .budget-bar { height: 10px; border-radius: 999px; background: var(--line); overflow: hidden; margin: 8px 0 6px; }
-.budget-bar > div { height: 100%; background: var(--green); border-radius: 999px; }
+.budget-bar > div { height: 100%; background: var(--good); border-radius: 999px; }
 .budget-bar.stretched > div { background: var(--amber); }
 .meal-card h3 { margin-bottom: 2px; }
 .meal-card .ingredients { color: var(--muted); font-size: 0.88rem; }
@@ -165,14 +171,14 @@ input:focus, select:focus { outline: 2px solid var(--green); outline-offset: 0; 
   border: 0; border-left: 1px dashed var(--line); background: transparent;
   color: var(--text); cursor: pointer;
 }
-.shop-item .pen { color: var(--green); font-size: 0.9rem; }
+.shop-item .pen { color: var(--brand); font-size: 0.9rem; }
 .shop-item .tag { margin-top: 4px; }
 .shop-item .box {
-  flex: none; width: 24px; height: 24px; border-radius: 7px; border: 2px solid var(--green);
+  flex: none; width: 24px; height: 24px; border-radius: 7px; border: 2px solid var(--brand);
   display: grid; place-items: center; color: white; font-size: 0.9rem;
 }
 .shop-item.done { opacity: 0.6; }
-.shop-item.done .box { background: var(--green); }
+.shop-item.done .box { background: var(--good); border-color: var(--good); }
 .shop-item.done .name { text-decoration: line-through; }
 .shop-item .info { flex: 1; min-width: 0; }
 .shop-item .name { font-weight: 600; }
@@ -190,7 +196,7 @@ input:focus, select:focus { outline: 2px solid var(--green); outline-offset: 0; 
 
 /* ---------- recipes ---------- */
 .recipe-card { display: block; text-decoration: none; color: inherit; }
-.recipe-card .meta { color: var(--green-text); font-size: 0.85rem; margin-top: 4px; }
+.recipe-card .meta { color: var(--text); font-weight: 600; font-size: 0.85rem; margin-top: 4px; }
 .heart {
   flex: none; width: 40px; height: 40px; border-radius: 999px; border: 1px solid var(--line);
   background: var(--card); color: var(--red); font-size: 1.15rem; cursor: pointer;
@@ -203,7 +209,7 @@ input:focus, select:focus { outline: 2px solid var(--green); outline-offset: 0; 
 .step-list li { counter-increment: step; display: flex; gap: 12px; padding: 8px 0; line-height: 1.45; }
 .step-list li::before {
   content: counter(step); flex: none; width: 28px; height: 28px; border-radius: 999px;
-  background: var(--green); color: white; display: grid; place-items: center; font-weight: 700;
+  background: var(--brand); color: white; display: grid; place-items: center; font-weight: 700;
   font-size: 0.85rem;
 }
 .back { margin: -4px 0 8px -10px; }
@@ -235,7 +241,7 @@ input:focus, select:focus { outline: 2px solid var(--green); outline-offset: 0; 
 .toast.error { background: var(--red); }
 
 /* ---------- kitchen, diet ---------- */
-.chip.add { border-style: dashed; border-color: var(--green); color: var(--green); background: transparent; }
+.chip.add { border-style: dashed; border-color: var(--brand); color: var(--brand); background: transparent; }
 .list-row {
   display: flex; align-items: flex-start; gap: 10px; padding: 10px 0;
   border-bottom: 1px solid var(--line);
@@ -243,7 +249,7 @@ input:focus, select:focus { outline: 2px solid var(--green); outline-offset: 0; 
 .list-row:last-of-type { border-bottom: 0; }
 button.list-row.pick {
   width: 100%; border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px;
-  background: white; align-items: center; color: var(--green); font-weight: 600; cursor: pointer;
+  background: white; align-items: center; color: var(--brand); font-weight: 600; cursor: pointer;
 }
 button.list-row.pick b { color: var(--text); }
 .icon-button {

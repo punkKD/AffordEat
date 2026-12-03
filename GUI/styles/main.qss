@@ -5,7 +5,7 @@ QMainWindow {
 
 /* Sidebar */
 QFrame#sidebar {
-    background-color: #1E293B;
+    background-color: #7C2D12;
 }
 
 QLabel#logo {
@@ -17,7 +17,7 @@ QLabel#logo {
 /* Navigation */
 QPushButton#navButton {
     background-color: transparent;
-    color: #D5DCE7;
+    color: #FFEDD5;
     border: none;
     border-radius: 10px;
     text-align: left;
@@ -26,7 +26,7 @@ QPushButton#navButton {
 }
 
 QPushButton#navButton:checked {
-    background-color: #3B485E;
+    background-color: #9A3412;
     color: white;
     font-weight: bold;
 }
@@ -52,7 +52,7 @@ QFrame#dashboardCard {
 
 /* Primary buttons */
 QPushButton#greenButton {
-    background-color: #27803C;
+    background-color: #C2410C;
     color: white;
     border: none;
     border-radius: 10px;
@@ -63,12 +63,12 @@ QPushButton#greenButton {
 }
 
 QPushButton#greenButton:hover {
-    background-color: #216E34;
+    background-color: #9A3412;
 }
 /* Pastel-yellow page behind every card */
 QFrame#setupBar {
-    background-color: #ECFDF3;
-    border-bottom: 2px solid #BBF7D0;
+    background-color: #FFF7ED;
+    border-bottom: 2px solid #FED7AA;
 }
 
 QFrame#setupBar QLabel, QFrame#setupBar QPushButton {
@@ -77,12 +77,12 @@ QFrame#setupBar QLabel, QFrame#setupBar QPushButton {
 }
 
 QLabel#setupBarText {
-    color: #14532D;
+    color: #7C2D12;
     font-weight: 600;
 }
 
 QPushButton#setupBarButton {
-    background-color: #176B48;
+    background-color: #C2410C;
     color: white;
     border: 0;
     border-radius: 8px;
@@ -91,7 +91,7 @@ QPushButton#setupBarButton {
 }
 
 QPushButton#setupBarButton:hover {
-    background-color: #125638;
+    background-color: #9A3412;
 }
 
 QStackedWidget#contentArea {
@@ -101,5 +101,5 @@ QStackedWidget#contentArea {
 /* Light everywhere, even when Windows is in dark mode */
 QDialog, QMessageBox { background-color: #FFFDF7; color: #1F2937; }
 QToolTip { background-color: #FFFFFF; color: #1F2937; border: 1px solid #EFE3BF; padding: 4px 6px; }
-QAbstractItemView { background-color: #FFFFFF; color: #1F2937; selection-background-color: #DCFCE7; selection-color: #166534; }
+QAbstractItemView { background-color: #FFFFFF; color: #1F2937; selection-background-color: #FFEDD5; selection-color: #9A3412; }
 QScrollArea, QScrollArea > QWidget > QWidget { background: transparent; }

@@ -19,14 +19,14 @@ class AppMessageBox(QDialog):
     Icon = QMessageBox.Icon
 
     COLORS = {
-        "primary": "#218344",
+        "primary": "#C2410C",
         "primary_hover": "#176B38",
         "text": "#1F2937",
         "muted": "#64748B",
         "border": "#E2E8F0",
         "background": "#FFFDF7",
         "info": "#2563EB",
-        "success": "#218344",
+        "success": "#C2410C",
         "warning": "#D97706",
         "error": "#DC2626",
     }
